@@ -34,7 +34,7 @@ export class ApiRequestError extends Error {
  * Returns the new access token or null on failure.
  */
 async function tryRefresh(): Promise<string | null> {
-  const { refreshToken, setAccessToken, clearAuth } =
+  const { refreshToken, setAccessToken, setRefreshToken, clearAuth } =
     useAuthStore.getState();
   if (!refreshToken) return null;
 
@@ -50,8 +50,12 @@ async function tryRefresh(): Promise<string | null> {
       return null;
     }
 
-    const data = (await res.json()) as { accessToken: string };
+    const data = (await res.json()) as {
+      accessToken: string;
+      refreshToken: string;
+    };
     setAccessToken(data.accessToken);
+    setRefreshToken(data.refreshToken);
     return data.accessToken;
   } catch {
     clearAuth();

@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { pgTable, uuid, integer, boolean } from 'drizzle-orm/pg-core';
-import { characters } from './characters';
+import { characters } from './characters.js';
 
 /**
  * One-to-one mapping from characters. `characterId` is both the PK and a FK

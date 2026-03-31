@@ -20,6 +20,7 @@ interface AuthState {
   // Actions
   setAuth: (user: User, accessToken: string, refreshToken: string) => void;
   setAccessToken: (accessToken: string) => void;
+  setRefreshToken: (refreshToken: string) => void;
   clearAuth: () => void;
   setHydrated: (hydrated: boolean) => void;
 }
@@ -36,6 +37,8 @@ export const useAuthStore = create<AuthState>()(
         set({ user, accessToken, refreshToken }),
 
       setAccessToken: (accessToken) => set({ accessToken }),
+
+      setRefreshToken: (refreshToken) => set({ refreshToken }),
 
       clearAuth: () =>
         set({ user: null, accessToken: null, refreshToken: null }),

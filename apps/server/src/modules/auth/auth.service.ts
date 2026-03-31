@@ -23,13 +23,7 @@ import {
   NotFoundError,
 } from '../../utils/errors.js';
 
-import type { User, AuthResponse, MeResponse } from '@baldur/shared';
-
-/** Extended response type for refresh that includes new refresh token */
-export interface RefreshResponseWithToken {
-  accessToken: string;
-  refreshToken: string;
-}
+import type { User, AuthResponse, RefreshResponse, MeResponse } from '@baldur/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -155,7 +149,7 @@ export async function login(
 export async function refresh(
   app: FastifyInstance,
   input: { refreshToken: string },
-): Promise<RefreshResponseWithToken> {
+): Promise<RefreshResponse> {
   const config = env();
 
   // Parse refresh token: format is `userId:tokenId`

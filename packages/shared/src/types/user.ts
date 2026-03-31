@@ -46,6 +46,7 @@ export interface AuthResponse {
 
 export interface RefreshResponse {
   accessToken: string;
+  refreshToken: string;
 }
 
 export interface MeResponse {

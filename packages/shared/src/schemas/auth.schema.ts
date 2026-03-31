@@ -52,6 +52,7 @@ export const authResponseSchema = z.object({
 
 export const refreshResponseSchema = z.object({
   accessToken: z.string(),
+  refreshToken: z.string(),
 });
 
 export const meResponseSchema = z.object({

@@ -10,7 +10,7 @@ import {
   boolean,
   index,
 } from 'drizzle-orm/pg-core';
-import { characters } from './characters';
+import { characters } from './characters.js';
 
 /**
  * A character may have multiple classes (multiclass).
