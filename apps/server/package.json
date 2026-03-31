@@ -10,7 +10,7 @@
     "lint": "echo \"lint not configured yet\"",
     "test": "echo \"no tests yet\"",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },

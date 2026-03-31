@@ -1,0 +1,83 @@
+PS C:\BALDUR> pnpm --filter @baldur/server db:migrate
+
+> @baldur/server@0.0.0 db:migrate C:\BALDUR\apps\server
+> dotenv -e ../../.env -- drizzle-kit migrate
+
+No config path provided, using default 'drizzle.config.ts'
+Reading config file 'C:\BALDUR\apps\server\drizzle.config.ts'
+Using 'postgres' driver for database querying
+[⣷] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P06',
+  message: 'schema "drizzle" already exists, skipping',
+  file: 'schemacmds.c',
+  line: '132',
+  routine: 'CreateSchemaCommand'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P07',
+  message: 'relation "__drizzle_migrations" already exists, skipping',
+  file: 'parse_utilcmd.c',
+  line: '207',
+  routine: 'transformCreateStmt'
+}
+[✓] migrations applied successfully!
+PS C:\BALDUR> pnpm dev                                      
+
+> baldur@ dev C:\BALDUR
+> turbo run dev
+
+
+Attention:
+Turborepo now collects completely anonymous telemetry regarding usage.
+This information is used to shape the Turborepo roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://turborepo.dev/docs/telemetry
+
+• turbo 2.9.2
+
+   • Packages in scope: @baldur/client, @baldur/server, @baldur/shared
+   • Running dev in 3 packages
+   • Remote caching disabled
+
+@baldur/shared:build: cache miss, executing 50bf7f04fcb23ce0
+@baldur/shared:build: 
+@baldur/shared:build: > @baldur/shared@0.0.0 build C:\BALDUR\packages\shared
+@baldur/shared:build: > tsc --project tsconfig.json
+@baldur/shared:build:
+@baldur/client:dev: cache bypass, force executing 7616b87223782e4d
+@baldur/server:dev: cache bypass, force executing 992b0468a1996f79
+@baldur/client:dev:
+@baldur/client:dev: > @baldur/client@0.0.0 dev C:\BALDUR\apps\client
+@baldur/client:dev: > vite
+@baldur/client:dev:
+@baldur/server:dev:
+@baldur/server:dev: > @baldur/server@0.0.0 dev C:\BALDUR\apps\server
+@baldur/server:dev: > tsx watch src/server.ts
+@baldur/server:dev:
+@baldur/client:dev:
+@baldur/client:dev:   VITE v6.4.1  ready in 298 ms
+@baldur/client:dev:
+@baldur/client:dev:   ➜  Local:   http://localhost:3000/
+@baldur/client:dev:   ➜  Network: use --host to expose
+@baldur/server:dev: Failed to start server: Error: ❌ Invalid environment variables:
+@baldur/server:dev:   • DATABASE_URL: Required
+@baldur/server:dev:   • REDIS_URL: Required
+@baldur/server:dev:   • JWT_SECRET: Required
+@baldur/server:dev:     at loadEnv (C:\BALDUR\apps\server\src\config\env.ts:57:11)
+@baldur/server:dev:     at main (C:\BALDUR\apps\server\src\server.ts:12:3)
+@baldur/server:dev:     at <anonymous> (C:\BALDUR\apps\server\src\server.ts:44:1)
+@baldur/server:dev:     at ModuleJob.run (node:internal/modules/esm/module_job:430:25)
+@baldur/server:dev:     at async node:internal/modules/esm/loader:639:26
+@baldur/server:dev:     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+@baldur/client:dev: 01:48:49 [vite] http proxy error: /api/v1/auth/register
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 01:49:31 [vite] http proxy error: /api/v1/auth/register
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
