@@ -2,13 +2,24 @@
 // @baldur/server — Entry point — Milestone 1
 // ---------------------------------------------------------------------------
 
+// Load .env file BEFORE any other imports that use env vars.
+// Searches for .env in the server dir first, then the monorepo root.
+import dotenv from 'dotenv';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+// Try server-local .env first, then monorepo root .env
+dotenv.config({ path: resolve(__dirname, '../../.env') });
+dotenv.config({ path: resolve(__dirname, '../../../.env') });
+
 import { loadEnv, env } from './config/index.js';
 import { buildApp } from './app.js';
 import { closeDb } from './db/index.js';
 import { closeRedis, getRedis } from './db/redis.js';
 
 async function main() {
-  // Load and validate environment variables
+  // Validate environment variables (already loaded by dotenv above)
   loadEnv();
 
   const config = env();
