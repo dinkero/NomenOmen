@@ -1,0 +1,74 @@
+# ---------------------------------------------------------------------------
+# docker/Dockerfile.server — Multi-stage build for @baldur/server
+# ---------------------------------------------------------------------------
+# Build context: repository root (so pnpm workspace files are accessible)
+# ---------------------------------------------------------------------------
+
+# ── Stage 1: Install dependencies ──────────────────────────────────────────
+FROM node:22-alpine AS deps
+
+RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+
+WORKDIR /app
+
+# Copy workspace manifests first for layer caching
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/server/package.json apps/server/package.json
+COPY packages/shared/package.json packages/shared/package.json
+# Client manifest is needed for pnpm workspace resolution
+COPY apps/client/package.json apps/client/package.json
+
+RUN pnpm install --frozen-lockfile
+
+# ── Stage 2: Build ─────────────────────────────────────────────────────────
+FROM node:22-alpine AS build
+
+RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/server/node_modules ./apps/server/node_modules
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
+
+# Copy source files
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json tsconfig.base.json ./
+COPY packages/shared/ packages/shared/
+COPY apps/server/ apps/server/
+
+# Build shared package first, then server
+RUN pnpm --filter @baldur/shared build && \
+    pnpm --filter @baldur/server build
+
+# ── Stage 3: Production runtime ────────────────────────────────────────────
+FROM node:22-alpine AS runtime
+
+RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Copy workspace manifests for pnpm workspace linking
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/server/package.json apps/server/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY apps/client/package.json apps/client/package.json
+
+# Install production dependencies only
+RUN pnpm install --frozen-lockfile --prod
+
+# Copy compiled output
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/apps/server/dist apps/server/dist
+
+# Copy migration SQL files (needed for drizzle-kit migrate at runtime)
+COPY apps/server/src/db/migrations apps/server/src/db/migrations
+COPY apps/server/drizzle.config.ts apps/server/drizzle.config.ts
+
+EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:3001/health || exit 1
+
+CMD ["node", "apps/server/dist/server.js"]

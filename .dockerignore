@@ -1,0 +1,44 @@
+# ===========================================================================
+# .dockerignore — Exclude from Docker build context
+# ===========================================================================
+
+# Dependencies (reinstalled inside container)
+node_modules
+**/node_modules
+
+# Build output (rebuilt inside container)
+dist
+**/dist
+
+# Environment files (injected via compose env)
+.env
+.env.local
+.env.*.local
+
+# Version control
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Plans and docs (not needed in images)
+plans/
+*.pdf
+*.md
+!README.md
+
+# Docker files themselves
+docker-compose*.yml
+.dockerignore
+
+# Test/CI artifacts
+coverage/
+.nyc_output/

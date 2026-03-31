@@ -1,0 +1,365 @@
+// ---------------------------------------------------------------------------
+// Characters service — Milestone 1
+// ---------------------------------------------------------------------------
+
+import { eq } from 'drizzle-orm';
+
+import {
+  getDb,
+  characters,
+  characterAbilityScores,
+  characterClasses,
+} from '../../db/index.js';
+import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
+
+import type {
+  Character,
+  CharacterAbilityScores,
+  CharacterClass,
+  CharacterDetailResponse,
+  CharacterResponse,
+  CharacterListResponse,
+  CreateCharacterInput,
+  UpdateCharacterInput,
+  SpeedMap,
+  CharacterSource,
+} from '@baldur/shared';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function toCharacterDto(row: typeof characters.$inferSelect): Character {
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    race: row.race,
+    subrace: row.subrace,
+    background: row.background,
+    alignment: row.alignment,
+    level: row.level,
+    experiencePoints: row.experiencePoints,
+    hitPointsMax: row.hitPointsMax,
+    hitPointsCurrent: row.hitPointsCurrent,
+    hitPointsTemp: row.hitPointsTemp,
+    armorClass: row.armorClass,
+    speed: (row.speed ?? { walk: 30 }) as SpeedMap,
+    initiativeBonus: row.initiativeBonus,
+    proficiencyBonus: row.proficiencyBonus,
+    inspiration: row.inspiration,
+    portraitUrl: row.portraitUrl,
+    notes: row.notes,
+    source: row.source as CharacterSource,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toAbilityScoresDto(
+  row: typeof characterAbilityScores.$inferSelect,
+): CharacterAbilityScores {
+  return {
+    characterId: row.characterId,
+    strength: row.strength,
+    dexterity: row.dexterity,
+    constitution: row.constitution,
+    intelligence: row.intelligence,
+    wisdom: row.wisdom,
+    charisma: row.charisma,
+    strengthSaveProficient: row.strengthSaveProficient,
+    dexteritySaveProficient: row.dexteritySaveProficient,
+    constitutionSaveProficient: row.constitutionSaveProficient,
+    intelligenceSaveProficient: row.intelligenceSaveProficient,
+    wisdomSaveProficient: row.wisdomSaveProficient,
+    charismaSaveProficient: row.charismaSaveProficient,
+  };
+}
+
+function toCharacterClassDto(
+  row: typeof characterClasses.$inferSelect,
+): CharacterClass {
+  return {
+    id: row.id,
+    characterId: row.characterId,
+    className: row.className,
+    subclassName: row.subclassName,
+    level: row.level,
+    isPrimary: row.isPrimary,
+  };
+}
+
+// ── Service functions ──────────────────────────────────────────────────────
+
+/**
+ * List all characters owned by the user.
+ */
+export async function listCharacters(
+  userId: string,
+): Promise<CharacterListResponse> {
+  const db = getDb();
+
+  const rows = await db
+    .select()
+    .from(characters)
+    .where(eq(characters.userId, userId))
+    .orderBy(characters.createdAt);
+
+  return { characters: rows.map(toCharacterDto) };
+}
+
+/**
+ * Create a new character with ability scores and optional class.
+ * All records are created in a single transaction.
+ */
+export async function createCharacter(
+  userId: string,
+  input: CreateCharacterInput,
+): Promise<CharacterDetailResponse> {
+  const db = getDb();
+
+  // Use transaction for atomicity
+  return await db.transaction(async (tx) => {
+    // 1. Create the character
+    const [character] = await tx
+      .insert(characters)
+      .values({
+        userId,
+        name: input.name,
+        race: input.race ?? null,
+        subrace: input.subrace ?? null,
+        background: input.background ?? null,
+        alignment: input.alignment ?? null,
+      })
+      .returning();
+
+    if (!character) throw new Error('Failed to create character');
+
+    // 2. Create ability scores (defaults or provided)
+    const abilityScores = input.abilityScores ?? {
+      strength: 10,
+      dexterity: 10,
+      constitution: 10,
+      intelligence: 10,
+      wisdom: 10,
+      charisma: 10,
+    };
+
+    const [scores] = await tx
+      .insert(characterAbilityScores)
+      .values({
+        characterId: character.id,
+        strength: abilityScores.strength,
+        dexterity: abilityScores.dexterity,
+        constitution: abilityScores.constitution,
+        intelligence: abilityScores.intelligence,
+        wisdom: abilityScores.wisdom,
+        charisma: abilityScores.charisma,
+      })
+      .returning();
+
+    if (!scores) throw new Error('Failed to create ability scores');
+
+    // 3. Create class entry if provided
+    let classRows: (typeof characterClasses.$inferSelect)[] = [];
+    if (input.className) {
+      const [classRow] = await tx
+        .insert(characterClasses)
+        .values({
+          characterId: character.id,
+          className: input.className,
+          subclassName: input.subclassName ?? null,
+          level: 1,
+          isPrimary: true,
+        })
+        .returning();
+
+      if (classRow) {
+        classRows = [classRow];
+      }
+    }
+
+    return {
+      character: toCharacterDto(character),
+      abilityScores: toAbilityScoresDto(scores),
+      classes: classRows.map(toCharacterClassDto),
+    };
+  });
+}
+
+/**
+ * Get a character by ID with ability scores and classes.
+ * User must be the owner.
+ */
+export async function getCharacter(
+  userId: string,
+  characterId: string,
+): Promise<CharacterDetailResponse> {
+  const db = getDb();
+
+  const character = await db.query.characters.findFirst({
+    where: eq(characters.id, characterId),
+  });
+
+  if (!character) {
+    throw new NotFoundError('Character not found');
+  }
+
+  if (character.userId !== userId) {
+    throw new ForbiddenError('You do not own this character');
+  }
+
+  const scores = await db.query.characterAbilityScores.findFirst({
+    where: eq(characterAbilityScores.characterId, characterId),
+  });
+
+  if (!scores) {
+    throw new Error('Character ability scores not found');
+  }
+
+  const classes = await db
+    .select()
+    .from(characterClasses)
+    .where(eq(characterClasses.characterId, characterId));
+
+  return {
+    character: toCharacterDto(character),
+    abilityScores: toAbilityScoresDto(scores),
+    classes: classes.map(toCharacterClassDto),
+  };
+}
+
+/**
+ * Update a character and optionally its ability scores.
+ * User must be the owner.
+ */
+export async function updateCharacter(
+  userId: string,
+  characterId: string,
+  input: UpdateCharacterInput,
+): Promise<CharacterDetailResponse> {
+  const db = getDb();
+
+  const character = await db.query.characters.findFirst({
+    where: eq(characters.id, characterId),
+  });
+
+  if (!character) {
+    throw new NotFoundError('Character not found');
+  }
+
+  if (character.userId !== userId) {
+    throw new ForbiddenError('You do not own this character');
+  }
+
+  // Build update payload for character
+  const characterUpdate: Partial<typeof characters.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  if (input.name !== undefined) characterUpdate.name = input.name;
+  if (input.race !== undefined) characterUpdate.race = input.race;
+  if (input.subrace !== undefined) characterUpdate.subrace = input.subrace;
+  if (input.background !== undefined) characterUpdate.background = input.background;
+  if (input.alignment !== undefined) characterUpdate.alignment = input.alignment;
+  if (input.level !== undefined) characterUpdate.level = input.level;
+  if (input.experiencePoints !== undefined)
+    characterUpdate.experiencePoints = input.experiencePoints;
+  if (input.hitPointsMax !== undefined)
+    characterUpdate.hitPointsMax = input.hitPointsMax;
+  if (input.hitPointsCurrent !== undefined)
+    characterUpdate.hitPointsCurrent = input.hitPointsCurrent;
+  if (input.hitPointsTemp !== undefined)
+    characterUpdate.hitPointsTemp = input.hitPointsTemp;
+  if (input.armorClass !== undefined) characterUpdate.armorClass = input.armorClass;
+  if (input.speed !== undefined) characterUpdate.speed = input.speed;
+  if (input.initiativeBonus !== undefined)
+    characterUpdate.initiativeBonus = input.initiativeBonus;
+  if (input.proficiencyBonus !== undefined)
+    characterUpdate.proficiencyBonus = input.proficiencyBonus;
+  if (input.inspiration !== undefined) characterUpdate.inspiration = input.inspiration;
+  if (input.notes !== undefined) characterUpdate.notes = input.notes;
+
+  // Update character
+  const [updatedCharacter] = await db
+    .update(characters)
+    .set(characterUpdate)
+    .where(eq(characters.id, characterId))
+    .returning();
+
+  if (!updatedCharacter) throw new Error('Failed to update character');
+
+  // Update ability scores if provided
+  if (input.abilityScores || input.saveProficiencies) {
+    const scoresUpdate: Partial<typeof characterAbilityScores.$inferInsert> = {};
+
+    if (input.abilityScores) {
+      if (input.abilityScores.strength !== undefined)
+        scoresUpdate.strength = input.abilityScores.strength;
+      if (input.abilityScores.dexterity !== undefined)
+        scoresUpdate.dexterity = input.abilityScores.dexterity;
+      if (input.abilityScores.constitution !== undefined)
+        scoresUpdate.constitution = input.abilityScores.constitution;
+      if (input.abilityScores.intelligence !== undefined)
+        scoresUpdate.intelligence = input.abilityScores.intelligence;
+      if (input.abilityScores.wisdom !== undefined)
+        scoresUpdate.wisdom = input.abilityScores.wisdom;
+      if (input.abilityScores.charisma !== undefined)
+        scoresUpdate.charisma = input.abilityScores.charisma;
+    }
+
+    if (input.saveProficiencies) {
+      if (input.saveProficiencies.strengthSaveProficient !== undefined)
+        scoresUpdate.strengthSaveProficient =
+          input.saveProficiencies.strengthSaveProficient;
+      if (input.saveProficiencies.dexteritySaveProficient !== undefined)
+        scoresUpdate.dexteritySaveProficient =
+          input.saveProficiencies.dexteritySaveProficient;
+      if (input.saveProficiencies.constitutionSaveProficient !== undefined)
+        scoresUpdate.constitutionSaveProficient =
+          input.saveProficiencies.constitutionSaveProficient;
+      if (input.saveProficiencies.intelligenceSaveProficient !== undefined)
+        scoresUpdate.intelligenceSaveProficient =
+          input.saveProficiencies.intelligenceSaveProficient;
+      if (input.saveProficiencies.wisdomSaveProficient !== undefined)
+        scoresUpdate.wisdomSaveProficient =
+          input.saveProficiencies.wisdomSaveProficient;
+      if (input.saveProficiencies.charismaSaveProficient !== undefined)
+        scoresUpdate.charismaSaveProficient =
+          input.saveProficiencies.charismaSaveProficient;
+    }
+
+    if (Object.keys(scoresUpdate).length > 0) {
+      await db
+        .update(characterAbilityScores)
+        .set(scoresUpdate)
+        .where(eq(characterAbilityScores.characterId, characterId));
+    }
+  }
+
+  // Fetch updated data
+  return getCharacter(userId, characterId);
+}
+
+/**
+ * Delete a character. User must be the owner.
+ * Cascades to ability scores and classes.
+ */
+export async function deleteCharacter(
+  userId: string,
+  characterId: string,
+): Promise<void> {
+  const db = getDb();
+
+  const character = await db.query.characters.findFirst({
+    where: eq(characters.id, characterId),
+  });
+
+  if (!character) {
+    throw new NotFoundError('Character not found');
+  }
+
+  if (character.userId !== userId) {
+    throw new ForbiddenError('You do not own this character');
+  }
+
+  await db.delete(characters).where(eq(characters.id, characterId));
+}

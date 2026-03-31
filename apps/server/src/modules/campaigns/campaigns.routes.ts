@@ -1,0 +1,123 @@
+// ---------------------------------------------------------------------------
+// Campaigns routes — Milestone 1
+// ---------------------------------------------------------------------------
+
+import type { FastifyInstance } from 'fastify';
+import {
+  createCampaignSchema,
+  updateCampaignSchema,
+  joinCampaignSchema,
+} from '@baldur/shared';
+
+import * as campaignsService from './campaigns.service.js';
+
+// Route param/body types
+interface CampaignParams {
+  id: string;
+}
+
+interface PlayerParams {
+  id: string;
+  userId: string;
+}
+
+interface CreateCampaignBody {
+  name: string;
+  description?: string;
+}
+
+interface UpdateCampaignBody {
+  name?: string;
+  description?: string;
+  status?: 'active' | 'paused' | 'completed';
+}
+
+interface JoinCampaignBody {
+  inviteCode: string;
+}
+
+export default async function campaignsRoutes(app: FastifyInstance) {
+  // All campaign routes require authentication
+  app.addHook('preHandler', app.authenticate);
+
+  // ── GET /campaigns ─────────────────────────────────────────────────────────
+  app.get('/', async (request, reply) => {
+    const userId = request.user.sub;
+    const result = await campaignsService.listCampaigns(userId);
+    return reply.send(result);
+  });
+
+  // ── POST /campaigns ────────────────────────────────────────────────────────
+  app.post<{ Body: CreateCampaignBody }>('/', async (request, reply) => {
+    const userId = request.user.sub;
+    const body = createCampaignSchema.parse(request.body);
+    const result = await campaignsService.createCampaign(userId, body);
+    return reply.status(201).send(result);
+  });
+
+  // ── GET /campaigns/:id ─────────────────────────────────────────────────────
+  app.get<{ Params: CampaignParams }>('/:id', async (request, reply) => {
+    const userId = request.user.sub;
+    const { id } = request.params;
+    const result = await campaignsService.getCampaign(userId, id);
+    return reply.send(result);
+  });
+
+  // ── PATCH /campaigns/:id ───────────────────────────────────────────────────
+  app.patch<{ Params: CampaignParams; Body: UpdateCampaignBody }>(
+    '/:id',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const body = updateCampaignSchema.parse(request.body);
+      const result = await campaignsService.updateCampaign(userId, id, body);
+      return reply.send(result);
+    },
+  );
+
+  // ── DELETE /campaigns/:id ──────────────────────────────────────────────────
+  app.delete<{ Params: CampaignParams }>('/:id', async (request, reply) => {
+    const userId = request.user.sub;
+    const { id } = request.params;
+    await campaignsService.deleteCampaign(userId, id);
+    return reply.status(204).send();
+  });
+
+  // ── POST /campaigns/:id/join ───────────────────────────────────────────────
+  app.post<{ Params: CampaignParams; Body: JoinCampaignBody }>(
+    '/:id/join',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const body = joinCampaignSchema.parse(request.body);
+      const result = await campaignsService.joinCampaign(
+        userId,
+        id,
+        body.inviteCode,
+      );
+      return reply.status(201).send(result);
+    },
+  );
+
+  // ── GET /campaigns/:id/players ─────────────────────────────────────────────
+  app.get<{ Params: CampaignParams }>(
+    '/:id/players',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const result = await campaignsService.getCampaignPlayers(userId, id);
+      return reply.send(result);
+    },
+  );
+
+  // ── DELETE /campaigns/:id/players/:userId ──────────────────────────────────
+  app.delete<{ Params: PlayerParams }>(
+    '/:id/players/:userId',
+    async (request, reply) => {
+      const requesterId = request.user.sub;
+      const { id, userId: targetUserId } = request.params;
+      await campaignsService.removePlayer(requesterId, id, targetUserId);
+      return reply.status(204).send();
+    },
+  );
+}

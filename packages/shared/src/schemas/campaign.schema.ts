@@ -1,0 +1,94 @@
+// ---------------------------------------------------------------------------
+// Campaign Zod schemas — Milestone 1
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod';
+
+// ── Enum schemas ───────────────────────────────────────────────────────────
+
+export const campaignStatusSchema = z.enum(['active', 'paused', 'completed']);
+export const levelingModeSchema = z.enum(['xp', 'milestone']);
+export const campaignRoleSchema = z.enum(['dm', 'player']);
+
+// ── Request schemas ────────────────────────────────────────────────────────
+
+export const createCampaignSchema = z.object({
+  name: z
+    .string()
+    .min(1, 'Campaign name is required')
+    .max(255, 'Campaign name must be at most 255 characters'),
+  description: z
+    .string()
+    .max(5000, 'Description must be at most 5000 characters')
+    .optional(),
+});
+
+export const updateCampaignSchema = z.object({
+  name: z
+    .string()
+    .min(1, 'Campaign name is required')
+    .max(255, 'Campaign name must be at most 255 characters')
+    .optional(),
+  description: z
+    .string()
+    .max(5000, 'Description must be at most 5000 characters')
+    .optional(),
+  status: campaignStatusSchema.optional(),
+});
+
+export const joinCampaignSchema = z.object({
+  inviteCode: z
+    .string()
+    .min(1, 'Invite code is required')
+    .max(20, 'Invite code must be at most 20 characters'),
+});
+
+// ── Inferred types ─────────────────────────────────────────────────────────
+
+export type CreateCampaignSchema = z.infer<typeof createCampaignSchema>;
+export type UpdateCampaignSchema = z.infer<typeof updateCampaignSchema>;
+export type JoinCampaignSchema = z.infer<typeof joinCampaignSchema>;
+
+// ── Response schemas ───────────────────────────────────────────────────────
+
+export const campaignEntitySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  dmUserId: z.string().uuid(),
+  inviteCode: z.string(),
+  status: campaignStatusSchema,
+  settings: z.record(z.unknown()),
+  levelingMode: levelingModeSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const campaignPlayerEntitySchema = z.object({
+  campaignId: z.string().uuid(),
+  userId: z.string().uuid(),
+  characterId: z.string().uuid().nullable(),
+  role: campaignRoleSchema,
+  joinedAt: z.string(),
+});
+
+export const campaignResponseSchema = z.object({
+  campaign: campaignEntitySchema,
+});
+
+export const campaignDetailResponseSchema = z.object({
+  campaign: campaignEntitySchema,
+  players: z.array(campaignPlayerEntitySchema),
+});
+
+export const campaignListResponseSchema = z.object({
+  campaigns: z.array(campaignEntitySchema),
+});
+
+export const campaignPlayersResponseSchema = z.object({
+  players: z.array(campaignPlayerEntitySchema),
+});
+
+export const campaignPlayerResponseSchema = z.object({
+  campaignPlayer: campaignPlayerEntitySchema,
+});

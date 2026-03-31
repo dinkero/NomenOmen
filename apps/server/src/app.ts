@@ -1,0 +1,104 @@
+// ---------------------------------------------------------------------------
+// Fastify application factory — Milestone 1
+// ---------------------------------------------------------------------------
+
+import Fastify from 'fastify';
+import type { FastifyInstance, FastifyError } from 'fastify';
+import { ZodError } from 'zod';
+
+import { env } from './config/index.js';
+import { AppError } from './utils/errors.js';
+
+// Plugins
+import corsPlugin from './plugins/cors.plugin.js';
+import authPlugin from './plugins/auth.plugin.js';
+
+// Route modules
+import authRoutes from './modules/auth/auth.routes.js';
+import campaignsRoutes from './modules/campaigns/campaigns.routes.js';
+import charactersRoutes from './modules/characters/characters.routes.js';
+
+/**
+ * Build and return the Fastify application instance.
+ */
+export async function buildApp(): Promise<FastifyInstance> {
+  const config = env();
+
+  const app = Fastify({
+    logger: {
+      level: config.LOG_LEVEL,
+      transport:
+        config.NODE_ENV === 'development'
+          ? {
+              target: 'pino-pretty',
+              options: {
+                translateTime: 'HH:MM:ss Z',
+                ignore: 'pid,hostname',
+              },
+            }
+          : undefined,
+    },
+  });
+
+  // ── Global error handler ───────────────────────────────────────────────────
+
+  app.setErrorHandler(
+    (error: FastifyError | AppError | ZodError, _request, reply) => {
+      const log = app.log;
+
+      // Zod validation errors
+      if (error instanceof ZodError) {
+        const details = error.errors.map((e) => ({
+          field: e.path.join('.'),
+          message: e.message,
+        }));
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Validation failed',
+          details,
+        });
+      }
+
+      // Custom application errors
+      if (error instanceof AppError) {
+        return reply.status(error.statusCode).send({
+          statusCode: error.statusCode,
+          error: error.name,
+          message: error.message,
+          details: error.details,
+        });
+      }
+
+      // Fastify errors (e.g., validation, 404)
+      const statusCode =
+        (error as FastifyError).statusCode ?? 500;
+      if (statusCode >= 500) {
+        log.error(error);
+      }
+
+      return reply.status(statusCode).send({
+        statusCode,
+        error: (error as FastifyError).code ?? 'InternalServerError',
+        message: error.message,
+      });
+    },
+  );
+
+  // ── Plugins ────────────────────────────────────────────────────────────────
+
+  await app.register(corsPlugin);
+  await app.register(authPlugin);
+
+  // ── Health check ───────────────────────────────────────────────────────────
+
+  app.get('/health', async () => ({ status: 'ok' }));
+
+  // ── API routes ─────────────────────────────────────────────────────────────
+
+  await app.register(authRoutes, { prefix: '/api/v1/auth' });
+  await app.register(campaignsRoutes, { prefix: '/api/v1/campaigns' });
+  await app.register(charactersRoutes, { prefix: '/api/v1/characters' });
+
+  return app;
+}
