@@ -5,7 +5,14 @@
 // Or:       dotenv -e ../../.env -- tsx src/db/seed/seed.ts
 // ---------------------------------------------------------------------------
 
-import 'dotenv/config';
+// Load .env from monorepo root (../../.env relative to this file at src/db/seed/)
+import dotenv from 'dotenv';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: resolve(__dirname, '../../../../.env') }); // monorepo root
+dotenv.config({ path: resolve(__dirname, '../../../.env') });     // server root fallback
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { eq } from 'drizzle-orm';

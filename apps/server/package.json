@@ -10,10 +10,10 @@
     "lint": "echo \"lint not configured yet\"",
     "test": "echo \"no tests yet\"",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
+    "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "dotenv -e ../../.env -- tsx src/db/seed/seed.ts"
+    "db:seed": "tsx src/db/seed/seed.ts"
   },
   "dependencies": {
     "@baldur/shared": "workspace:*",
