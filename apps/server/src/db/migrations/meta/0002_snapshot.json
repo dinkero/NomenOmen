@@ -1,0 +1,271 @@
+{
+  "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "prevId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.classes_ref": {
+      "name": "classes_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(100)", "primaryKey": false, "notNull": true },
+        "hit_die": { "name": "hit_die", "type": "integer", "primaryKey": false, "notNull": true },
+        "primary_ability": { "name": "primary_ability", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "saving_throw_proficiencies": { "name": "saving_throw_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "armor_proficiencies": { "name": "armor_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "weapon_proficiencies": { "name": "weapon_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "tool_proficiencies": { "name": "tool_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "skill_choices": { "name": "skill_choices", "type": "jsonb", "primaryKey": false, "notNull": false },
+        "spellcasting_ability": { "name": "spellcasting_ability", "type": "varchar(3)", "primaryKey": false, "notNull": false },
+        "is_spellcaster": { "name": "is_spellcaster", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "spell_progression": { "name": "spell_progression", "type": "text", "primaryKey": false, "notNull": true, "default": "'none'" },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "classes_ref_name_unique": { "name": "classes_ref_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.class_features_ref": {
+      "name": "class_features_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "class_id": { "name": "class_id", "type": "uuid", "primaryKey": false, "notNull": true },
+        "subclass_name": { "name": "subclass_name", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "name": { "name": "name", "type": "varchar(255)", "primaryKey": false, "notNull": true },
+        "level": { "name": "level", "type": "integer", "primaryKey": false, "notNull": true },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "has_uses": { "name": "has_uses", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "uses_formula": { "name": "uses_formula", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "recharge": { "name": "recharge", "type": "text", "primaryKey": false, "notNull": true, "default": "'none'" }
+      },
+      "indexes": {
+        "class_features_ref_class_id_idx": { "name": "class_features_ref_class_id_idx", "columns": [{ "expression": "class_id", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} }
+      },
+      "foreignKeys": {
+        "class_features_ref_class_id_classes_ref_id_fk": { "name": "class_features_ref_class_id_classes_ref_id_fk", "tableFrom": "class_features_ref", "tableTo": "classes_ref", "columnsFrom": ["class_id"], "columnsTo": ["id"], "onDelete": "cascade", "onUpdate": "no action" }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.subclasses_ref": {
+      "name": "subclasses_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "class_id": { "name": "class_id", "type": "uuid", "primaryKey": false, "notNull": true },
+        "name": { "name": "name", "type": "varchar(100)", "primaryKey": false, "notNull": true },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "subclass_level": { "name": "subclass_level", "type": "integer", "primaryKey": false, "notNull": true, "default": 3 }
+      },
+      "indexes": {
+        "subclasses_ref_class_id_idx": { "name": "subclasses_ref_class_id_idx", "columns": [{ "expression": "class_id", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} }
+      },
+      "foreignKeys": {
+        "subclasses_ref_class_id_classes_ref_id_fk": { "name": "subclasses_ref_class_id_classes_ref_id_fk", "tableFrom": "subclasses_ref", "tableTo": "classes_ref", "columnsFrom": ["class_id"], "columnsTo": ["id"], "onDelete": "cascade", "onUpdate": "no action" }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.races_ref": {
+      "name": "races_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(100)", "primaryKey": false, "notNull": true },
+        "size": { "name": "size", "type": "text", "primaryKey": false, "notNull": true, "default": "'medium'" },
+        "speed": { "name": "speed", "type": "integer", "primaryKey": false, "notNull": true, "default": 30 },
+        "ability_bonuses": { "name": "ability_bonuses", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'{}'::jsonb" },
+        "traits": { "name": "traits", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "languages": { "name": "languages", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "darkvision": { "name": "darkvision", "type": "integer", "primaryKey": false, "notNull": true, "default": 0 },
+        "subraces": { "name": "subraces", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "races_ref_name_unique": { "name": "races_ref_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.backgrounds_ref": {
+      "name": "backgrounds_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(100)", "primaryKey": false, "notNull": true },
+        "skill_proficiencies": { "name": "skill_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "tool_proficiencies": { "name": "tool_proficiencies", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "languages": { "name": "languages", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "equipment": { "name": "equipment", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "feature_name": { "name": "feature_name", "type": "varchar(255)", "primaryKey": false, "notNull": false },
+        "feature_description": { "name": "feature_description", "type": "text", "primaryKey": false, "notNull": false },
+        "personality_traits": { "name": "personality_traits", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "ideals": { "name": "ideals", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "bonds": { "name": "bonds", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "flaws": { "name": "flaws", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "backgrounds_ref_name_unique": { "name": "backgrounds_ref_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.spells": {
+      "name": "spells",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(255)", "primaryKey": false, "notNull": true },
+        "level": { "name": "level", "type": "integer", "primaryKey": false, "notNull": true },
+        "school": { "name": "school", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "casting_time": { "name": "casting_time", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "casting_time_type": { "name": "casting_time_type", "type": "text", "primaryKey": false, "notNull": true, "default": "'action'" },
+        "range": { "name": "range", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "range_feet": { "name": "range_feet", "type": "integer", "primaryKey": false, "notNull": false },
+        "components": { "name": "components", "type": "varchar(20)", "primaryKey": false, "notNull": false },
+        "material": { "name": "material", "type": "text", "primaryKey": false, "notNull": false },
+        "material_cost": { "name": "material_cost", "type": "integer", "primaryKey": false, "notNull": false },
+        "material_consumed": { "name": "material_consumed", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "duration": { "name": "duration", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "duration_rounds": { "name": "duration_rounds", "type": "integer", "primaryKey": false, "notNull": false },
+        "concentration": { "name": "concentration", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "ritual": { "name": "ritual", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "higher_levels": { "name": "higher_levels", "type": "text", "primaryKey": false, "notNull": false },
+        "damage": { "name": "damage", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "damage_scaling": { "name": "damage_scaling", "type": "jsonb", "primaryKey": false, "notNull": false },
+        "damage_type": { "name": "damage_type", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "healing": { "name": "healing", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "healing_scaling": { "name": "healing_scaling", "type": "jsonb", "primaryKey": false, "notNull": false },
+        "save_ability": { "name": "save_ability", "type": "varchar(3)", "primaryKey": false, "notNull": false },
+        "save_effect": { "name": "save_effect", "type": "varchar(100)", "primaryKey": false, "notNull": false },
+        "attack_type": { "name": "attack_type", "type": "text", "primaryKey": false, "notNull": false },
+        "aoe_shape": { "name": "aoe_shape", "type": "text", "primaryKey": false, "notNull": false },
+        "aoe_size": { "name": "aoe_size", "type": "integer", "primaryKey": false, "notNull": false },
+        "conditions_applied": { "name": "conditions_applied", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "classes": { "name": "classes", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'[]'::jsonb" },
+        "vfx_category": { "name": "vfx_category", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "vfx_data": { "name": "vfx_data", "type": "jsonb", "primaryKey": false, "notNull": false },
+        "is_srd": { "name": "is_srd", "type": "boolean", "primaryKey": false, "notNull": true, "default": true },
+        "source": { "name": "source", "type": "varchar(100)", "primaryKey": false, "notNull": false }
+      },
+      "indexes": {
+        "spells_level_idx": { "name": "spells_level_idx", "columns": [{ "expression": "level", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} },
+        "spells_school_idx": { "name": "spells_school_idx", "columns": [{ "expression": "school", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "spells_name_unique": { "name": "spells_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.items": {
+      "name": "items",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(255)", "primaryKey": false, "notNull": true },
+        "type": { "name": "type", "type": "text", "primaryKey": false, "notNull": true, "default": "'adventuring_gear'" },
+        "rarity": { "name": "rarity", "type": "text", "primaryKey": false, "notNull": true, "default": "'common'" },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "weight": { "name": "weight", "type": "real", "primaryKey": false, "notNull": false },
+        "cost": { "name": "cost", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "requires_attunement": { "name": "requires_attunement", "type": "boolean", "primaryKey": false, "notNull": true, "default": false },
+        "attunement_requirement": { "name": "attunement_requirement", "type": "text", "primaryKey": false, "notNull": false },
+        "properties": { "name": "properties", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'{}'::jsonb" },
+        "damage": { "name": "damage", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "damage_type": { "name": "damage_type", "type": "varchar(50)", "primaryKey": false, "notNull": false },
+        "is_srd": { "name": "is_srd", "type": "boolean", "primaryKey": false, "notNull": true, "default": true },
+        "is_magic": { "name": "is_magic", "type": "boolean", "primaryKey": false, "notNull": true, "default": false }
+      },
+      "indexes": {
+        "items_type_idx": { "name": "items_type_idx", "columns": [{ "expression": "type", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} },
+        "items_rarity_idx": { "name": "items_rarity_idx", "columns": [{ "expression": "rarity", "isExpression": false, "asc": true, "nulls": "last" }], "isUnique": false, "concurrently": false, "method": "btree", "with": {} }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "items_name_unique": { "name": "items_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.feats_ref": {
+      "name": "feats_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(255)", "primaryKey": false, "notNull": true },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "prerequisite": { "name": "prerequisite", "type": "text", "primaryKey": false, "notNull": false },
+        "ability_increase": { "name": "ability_increase", "type": "jsonb", "primaryKey": false, "notNull": false },
+        "benefits": { "name": "benefits", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'{}'::jsonb" }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "feats_ref_name_unique": { "name": "feats_ref_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.conditions_ref": {
+      "name": "conditions_ref",
+      "schema": "",
+      "columns": {
+        "id": { "name": "id", "type": "uuid", "primaryKey": true, "notNull": true, "default": "gen_random_uuid()" },
+        "name": { "name": "name", "type": "varchar(50)", "primaryKey": false, "notNull": true },
+        "description": { "name": "description", "type": "text", "primaryKey": false, "notNull": false },
+        "effects": { "name": "effects", "type": "jsonb", "primaryKey": false, "notNull": true, "default": "'{}'::jsonb" }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "conditions_ref_name_unique": { "name": "conditions_ref_name_unique", "nullsNotDistinct": false, "columns": ["name"] }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

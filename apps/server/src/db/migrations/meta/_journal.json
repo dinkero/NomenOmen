@@ -15,6 +15,20 @@
       "when": 1775006400000,
       "tag": "0001_map_vtt_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1743503200000,
+      "tag": "0002_srd_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1743503260000,
+      "tag": "0003_character_depth",
+      "breakpoints": true
     }
   ]
 }

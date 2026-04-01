@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Drizzle schema barrel — Milestones 1 + 3-4
+// Drizzle schema barrel — Milestones 1 + 2 + 3-4
 // ---------------------------------------------------------------------------
 
 // ── Milestone 1 ────────────────────────────────────────────────────────────
@@ -9,6 +9,29 @@ export { campaignPlayers } from './campaign-players.js';
 export { characters } from './characters.js';
 export { characterAbilityScores } from './character-ability-scores.js';
 export { characterClasses } from './character-classes.js';
+
+// ── Milestone 2 — SRD Reference Tables ─────────────────────────────────────
+// SRD tables must be exported before character depth tables that reference them
+export { srdClasses } from './srd-classes.js';
+export { srdClassFeatures } from './srd-class-features.js';
+export { srdSubclasses } from './srd-subclasses.js';
+export { srdRaces } from './srd-races.js';
+export { srdBackgrounds } from './srd-backgrounds.js';
+export { srdSpells } from './srd-spells.js';
+export { srdItems } from './srd-items.js';
+export { srdFeats } from './srd-feats.js';
+export { srdConditions } from './srd-conditions.js';
+
+// ── Milestone 2 — Character Depth Tables ───────────────────────────────────
+export { characterSkills } from './character-skills.js';
+export { characterProficiencies } from './character-proficiencies.js';
+export { characterCurrencies } from './character-currencies.js';
+export { characterResources } from './character-resources.js';
+export { characterSpells } from './character-spells.js';
+export { characterSpellSlots } from './character-spell-slots.js';
+export { characterItems } from './character-items.js';
+export { characterFeatures } from './character-features.js';
+export { characterAttacks } from './character-attacks.js';
 
 // ── Milestones 3-4 (Map / VTT) ────────────────────────────────────────────
 export { maps } from './maps.js';
