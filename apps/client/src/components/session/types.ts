@@ -84,7 +84,8 @@ export type RightPanelTab = 'sheet' | 'inventory' | 'spells';
 
 export interface SessionInfo {
   campaignId: string;
-  mapId: string;
+  /** Active map ID — may be null when no map is set yet for the session. */
+  mapId: string | null;
   campaignName: string;
   mapName: string;
   /** User is the DM of this session. */

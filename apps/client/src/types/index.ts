@@ -21,6 +21,8 @@ export type {
   CreateCampaignInput,
   UpdateCampaignInput,
   JoinCampaignInput,
+  TransferDmInput,
+  SetActiveMapInput,
   CampaignResponse,
   CampaignDetailResponse,
   CampaignListResponse,
@@ -111,5 +113,7 @@ export type {
   ChatMessage,
   DiceRollResult,
   PresenceEntry,
+  MapChangePayload,
+  CampaignPlayersUpdatePayload,
 } from '@baldur/shared';
 export { WS_EVENTS } from '@baldur/shared';

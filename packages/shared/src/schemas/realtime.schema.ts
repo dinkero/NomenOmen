@@ -228,6 +228,28 @@ export const wsErrorPayloadSchema = z.object({
   message: z.string(),
 });
 
+// ── Campaign session broadcast schemas ────────────────────────────────────
+
+export const mapChangePayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  mapId: z.string().uuid().nullable(),
+});
+
+export const campaignPlayersUpdatePayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  players: z.array(
+    z.object({
+      campaignId: z.string().uuid(),
+      userId: z.string().uuid(),
+      characterId: z.string().uuid().nullable(),
+      role: z.enum(['dm', 'player']),
+      joinedAt: z.string(),
+      username: z.string().optional(),
+      email: z.string().optional(),
+    }),
+  ),
+});
+
 // ── Inferred types ─────────────────────────────────────────────────────────
 
 export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;
@@ -237,3 +259,5 @@ export type JoinCampaignPayloadSchema = z.infer<typeof joinCampaignPayloadSchema
 export type JoinMapPayloadSchema = z.infer<typeof joinMapPayloadSchema>;
 export type TokenMovePayloadSchema = z.infer<typeof tokenMovePayloadSchema>;
 export type CursorMovePayloadSchema = z.infer<typeof cursorMovePayloadSchema>;
+export type MapChangePayloadSchema = z.infer<typeof mapChangePayloadSchema>;
+export type CampaignPlayersUpdatePayloadSchema = z.infer<typeof campaignPlayersUpdatePayloadSchema>;

@@ -36,6 +36,16 @@ export const updateCampaignSchema = z.object({
   status: campaignStatusSchema.optional(),
 });
 
+/** Request body for transferring DM ownership. */
+export const transferDmSchema = z.object({
+  newDmUserId: z.string().uuid('newDmUserId must be a valid UUID'),
+});
+
+/** Request body for setting the campaign's active map. */
+export const setActiveMapSchema = z.object({
+  mapId: z.string().uuid('mapId must be a valid UUID').nullable(),
+});
+
 export const joinCampaignSchema = z.object({
   inviteCode: z
     .string()
@@ -48,6 +58,8 @@ export const joinCampaignSchema = z.object({
 export type CreateCampaignSchema = z.infer<typeof createCampaignSchema>;
 export type UpdateCampaignSchema = z.infer<typeof updateCampaignSchema>;
 export type JoinCampaignSchema = z.infer<typeof joinCampaignSchema>;
+export type TransferDmSchema = z.infer<typeof transferDmSchema>;
+export type SetActiveMapSchema = z.infer<typeof setActiveMapSchema>;
 
 // ── Response schemas ───────────────────────────────────────────────────────
 
@@ -60,6 +72,8 @@ export const campaignEntitySchema = z.object({
   status: campaignStatusSchema,
   settings: z.record(z.unknown()),
   levelingMode: levelingModeSchema,
+  /** Currently active map for the campaign session (null = none). */
+  activeMapId: z.string().uuid().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

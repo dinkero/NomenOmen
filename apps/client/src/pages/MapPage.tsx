@@ -1,6 +1,14 @@
 // ---------------------------------------------------------------------------
 // MapPage — Full-screen VTT game session view — Milestones 3-4
 //
+// Supports two URL patterns:
+//   1. /campaigns/:campaignId/session  — primary session route; resolves the
+//      active map from campaign.activeMapId. DM can switch the active map via
+//      the top bar map selector and the change propagates to all connected
+//      clients via the map:change socket event.
+//   2. /campaigns/:campaignId/maps/:mapId  — legacy route; behaves exactly
+//      as before so existing deep-links are not broken.
+//
 // Layout:
 //   ┌─────────────────────────── SessionTopBar ───────────────────────────┐
 //   │ PartyPanel │       Map viewport (PixiJS)         │   RightPanel      │
@@ -31,14 +39,18 @@
 //  6. `useMoveToken` no longer invalidates the React Query cache on success,
 //     preventing the HTTP response from racing against the RT state.
 //     The detail query has a 60-second staleTime so refetches are rare.
+//  7. map:change — when the DM changes the active map via socket, all clients
+//     update their activeMapId state causing the map detail to be re-fetched.
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams } from 'react-router';
-import { useMapDetail, useMoveToken } from '../hooks/useMaps';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMapDetail, useMoveToken, useMaps } from '../hooks/useMaps';
 import { useMapSocket } from '../hooks/useMapSocket';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
+import { useCampaign } from '../hooks/useCampaigns';
 import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
@@ -50,6 +62,8 @@ import type {
   TokenDeletePayload,
   ChatMessageBroadcast,
   DiceRollBroadcast,
+  MapChangePayload,
+  CampaignPlayersUpdatePayload,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -98,14 +112,34 @@ function ErrorScreen({ campaignId }: { campaignId: string }) {
   );
 }
 
-/** Shown when the route is missing the mapId param (shouldn't normally happen,
- *  but guards against broken deep links). */
+/** Shown when navigating to the session route but no active map is set yet. */
+function NoActiveMapScreen({ campaignId, isDm }: { campaignId: string; isDm: boolean }) {
+  return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
+      <span className="text-4xl">🗺</span>
+      <p className="text-base font-semibold">No active map</p>
+      <p className="text-sm text-[var(--color-text-muted)]">
+        {isDm
+          ? 'Select a map from the campaign page to start the session.'
+          : 'The DM has not set an active map yet. Please wait.'}
+      </p>
+      <a
+        href={`/campaigns/${campaignId}`}
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
+      >
+        ← Back to campaign
+      </a>
+    </div>
+  );
+}
+
+/** Shown when the route is missing the campaignId param. */
 function MissingParamsScreen() {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
       <span className="text-3xl">🗺</span>
       <p className="text-sm text-[var(--color-text-muted)]">
-        No map specified. Please open a session via the campaign page.
+        No campaign specified. Please open a session via the campaign page.
       </p>
       <a
         href="/"
@@ -120,21 +154,109 @@ function MissingParamsScreen() {
 // ── Main page ──────────────────────────────────────────────────────────────
 
 export function MapPage() {
-  const { campaignId, mapId } = useParams<{ campaignId: string; mapId: string }>();
+  const { campaignId, mapId: urlMapId } = useParams<{
+    campaignId: string;
+    mapId?: string;
+  }>();
   const userId = useAuthStore((s) => s.user?.id);
   const username = useAuthStore((s) => s.user?.username) ?? 'You';
 
-  // Guard against missing route params
-  if (!campaignId || !mapId) {
+  // Guard against missing campaignId
+  if (!campaignId) {
     return <MissingParamsScreen />;
+  }
+
+  return (
+    <MapPageResolver
+      campaignId={campaignId}
+      urlMapId={urlMapId ?? null}
+      userId={userId}
+      username={username}
+    />
+  );
+}
+
+// ── Resolver: determines the active mapId from URL or campaign.activeMapId ──
+
+interface MapPageResolverProps {
+  campaignId: string;
+  /** Map ID from the URL (legacy route), or null for the session route. */
+  urlMapId: string | null;
+  userId: string | undefined;
+  username: string;
+}
+
+function MapPageResolver({
+  campaignId,
+  urlMapId,
+  userId,
+  username,
+}: MapPageResolverProps) {
+  const queryClient = useQueryClient();
+  const campaignQuery = useCampaign(campaignId);
+
+  // Determine active map ID:
+  //  - If urlMapId is provided (legacy /maps/:mapId route), use it directly.
+  //  - Otherwise derive from campaign.activeMapId (session route).
+  const campaignActiveMapId = campaignQuery.data?.campaign?.activeMapId ?? null;
+  const isDm = campaignQuery.data?.campaign?.dmUserId === userId;
+
+  // Local override: set when the DM changes the map via socket event.
+  // This is the canonical in-session "current map" state.
+  const [activeMapId, setActiveMapId] = useState<string | null>(
+    urlMapId ?? campaignActiveMapId,
+  );
+
+  // Sync with campaign data on first load (and when campaignActiveMapId changes
+  // while not using a URL-specified map)
+  useEffect(() => {
+    if (urlMapId) {
+      // Legacy route: always use the URL map
+      setActiveMapId(urlMapId);
+    } else if (campaignActiveMapId && activeMapId === null) {
+      // Session route: adopt campaign's active map on first load
+      setActiveMapId(campaignActiveMapId);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlMapId, campaignActiveMapId]);
+
+  // Handle map:change socket event — update active map for all clients.
+  const handleMapChange = useCallback((payload: MapChangePayload) => {
+    if (payload.campaignId === campaignId) {
+      setActiveMapId(payload.mapId);
+      // Invalidate campaign query so dmUserId / activeMapId reflect the new state
+      queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
+    }
+  }, [campaignId, queryClient]);
+
+  // Handle campaign:players_update — invalidate player list
+  const handlePlayersUpdate = useCallback((_payload: CampaignPlayersUpdatePayload) => {
+    queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
+  }, [campaignId, queryClient]);
+
+  // While campaign is loading show spinner
+  if (campaignQuery.isLoading) return <LoadingScreen />;
+
+  // No active map on session route — show friendly message
+  if (!activeMapId) {
+    return (
+      <NoActiveMapScreen
+        campaignId={campaignId}
+        isDm={isDm}
+      />
+    );
   }
 
   return (
     <MapPageInner
       campaignId={campaignId}
-      mapId={mapId}
+      mapId={activeMapId}
       userId={userId}
       username={username}
+      isDmOverride={isDm}
+      onMapChange={handleMapChange}
+      onPlayersUpdate={handlePlayersUpdate}
+      onActiveMapChange={setActiveMapId}
     />
   );
 }
@@ -149,13 +271,34 @@ interface MapPageInnerProps {
   mapId: string;
   userId: string | undefined;
   username: string;
+  /** Whether the current user is the DM (pre-resolved in the resolver). */
+  isDmOverride: boolean;
+  /** Called when the server broadcasts a map:change event. */
+  onMapChange: (payload: MapChangePayload) => void;
+  /** Called when the server broadcasts a campaign:players_update event. */
+  onPlayersUpdate: (payload: CampaignPlayersUpdatePayload) => void;
+  /** Called when the DM changes the active map via the top bar selector. */
+  onActiveMapChange: (mapId: string | null) => void;
 }
 
-function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps) {
+function MapPageInner({
+  campaignId,
+  mapId,
+  userId,
+  username,
+  isDmOverride,
+  onMapChange,
+  onPlayersUpdate,
+  onActiveMapChange,
+}: MapPageInnerProps) {
   // ── HTTP data ─────────────────────────────────────────────────────────────
 
   const { data, isLoading, error } = useMapDetail(campaignId, mapId);
   const moveTokenMutation = useMoveToken(campaignId, mapId);
+
+  // Maps list — needed for the DM map selector in the top bar
+  const mapsQuery = useMaps(campaignId);
+  const maps = mapsQuery.data ?? [];
 
   // ── Realtime token state ───────────────────────────────────────────────────
   //
@@ -181,6 +324,16 @@ function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps
       setRtTokens(data.tokens);
     }
   }, [data?.tokens]);
+
+  // When the active map changes (DM switches maps), reset rt tokens so the
+  // new map's socket state takes over.
+  const prevMapIdRef = useRef(mapId);
+  useEffect(() => {
+    if (prevMapIdRef.current !== mapId) {
+      setRtTokens(null);
+      prevMapIdRef.current = mapId;
+    }
+  }, [mapId]);
 
   // ── Socket event handlers ─────────────────────────────────────────────────
 
@@ -303,7 +456,7 @@ function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps
 
   // ── Wire up the socket ────────────────────────────────────────────────────
 
-  const { emitTokenMove, emitChatMessage, emitDiceRoll } = useMapSocket({
+  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange } = useMapSocket({
     campaignId,
     mapId,
     onMapState: handleMapState,
@@ -313,6 +466,8 @@ function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps
     onTokenDelete: handleRtTokenDelete,
     onChatMessage: handleChatMessage,
     onDiceRoll: handleDiceRoll,
+    onMapChange,
+    onPlayersUpdate,
   });
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
@@ -339,6 +494,23 @@ function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps
       emitDiceRoll(msg.rollDetails.notation);
     },
     [emitDiceRoll],
+  );
+
+  // ── DM map change handler ─────────────────────────────────────────────────
+
+  /**
+   * Called by SessionTopBar when the DM selects a different map.
+   * Emits map:change which the server persists and broadcasts back to all
+   * campaign room members, causing their activeMapId state to update.
+   */
+  const handleDmMapChange = useCallback(
+    (newMapId: string | null) => {
+      emitMapChange(newMapId);
+      // Optimistic local update so the DM sees the map switch immediately
+      // without waiting for the server round-trip.
+      onActiveMapChange(newMapId);
+    },
+    [emitMapChange, onActiveMapChange],
   );
 
   // ── Derived token list for the canvas ─────────────────────────────────────
@@ -491,7 +663,11 @@ function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps
       style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
     >
       {/* ── Top bar ──────────────────────────────────────────────────────── */}
-      <SessionTopBar session={session} />
+      <SessionTopBar
+        session={session}
+        maps={isDmOverride ? maps : undefined}
+        onMapChange={isDmOverride ? handleDmMapChange : undefined}
+      />
 
       {/* ── Middle: left panel + map + right panel ───────────────────────── */}
       <div className="flex min-h-0 flex-1 overflow-hidden">

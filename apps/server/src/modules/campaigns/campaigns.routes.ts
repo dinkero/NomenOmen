@@ -7,6 +7,8 @@ import {
   createCampaignSchema,
   updateCampaignSchema,
   joinCampaignSchema,
+  transferDmSchema,
+  setActiveMapSchema,
 } from '@baldur/shared';
 
 import * as campaignsService from './campaigns.service.js';
@@ -34,6 +36,14 @@ interface UpdateCampaignBody {
 
 interface JoinCampaignBody {
   inviteCode: string;
+}
+
+interface TransferDmBody {
+  newDmUserId: string;
+}
+
+interface SetActiveMapBody {
+  mapId: string | null;
 }
 
 export default async function campaignsRoutes(app: FastifyInstance) {
@@ -137,6 +147,32 @@ export default async function campaignsRoutes(app: FastifyInstance) {
       const { id, userId: targetUserId } = request.params;
       await campaignsService.removePlayer(requesterId, id, targetUserId);
       return reply.status(204).send();
+    },
+  );
+
+  // ── POST /campaigns/:id/transfer-dm ────────────────────────────────────────
+  // Transfer DM ownership to another campaign member. DM only.
+  app.post<{ Params: CampaignParams; Body: TransferDmBody }>(
+    '/:id/transfer-dm',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const body = transferDmSchema.parse(request.body);
+      const result = await campaignsService.transferDm(userId, id, body);
+      return reply.send(result);
+    },
+  );
+
+  // ── POST /campaigns/:id/active-map ─────────────────────────────────────────
+  // Set or clear the active map for the campaign session. DM only.
+  app.post<{ Params: CampaignParams; Body: SetActiveMapBody }>(
+    '/:id/active-map',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const body = setActiveMapSchema.parse(request.body);
+      const result = await campaignsService.setActiveMap(userId, id, body);
+      return reply.send(result);
     },
   );
 }

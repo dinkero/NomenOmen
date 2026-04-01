@@ -22,6 +22,8 @@ export interface Campaign {
   status: CampaignStatus;
   settings: Record<string, unknown>;
   levelingMode: LevelingMode;
+  /** The map currently active for the campaign session (null = no map active). */
+  activeMapId: string | null;
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -48,6 +50,17 @@ export interface UpdateCampaignInput {
   name?: string;
   description?: string;
   status?: CampaignStatus;
+}
+
+/** Input for transferring DM ownership to another campaign member. */
+export interface TransferDmInput {
+  newDmUserId: string;
+}
+
+/** Input for setting the active map for a campaign session. */
+export interface SetActiveMapInput {
+  /** Map UUID to set as active, or null to clear the active map. */
+  mapId: string | null;
 }
 
 export interface JoinCampaignInput {

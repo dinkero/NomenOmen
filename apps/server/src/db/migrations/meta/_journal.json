@@ -29,6 +29,13 @@
       "when": 1743503260000,
       "tag": "0003_character_depth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1743600000000,
+      "tag": "0004_campaign_active_map",
+      "breakpoints": true
     }
   ]
 }

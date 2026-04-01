@@ -80,3 +80,25 @@ export function removePlayer(
     method: 'DELETE',
   });
 }
+
+/** Transfer DM role to another campaign member. DM only. */
+export function transferDm(
+  campaignId: string,
+  newDmUserId: string,
+): Promise<CampaignResponse> {
+  return apiFetch<CampaignResponse>(`/campaigns/${campaignId}/transfer-dm`, {
+    method: 'POST',
+    body: JSON.stringify({ newDmUserId }),
+  });
+}
+
+/** Set or clear the active map for the campaign session. DM only. */
+export function setActiveMap(
+  campaignId: string,
+  mapId: string | null,
+): Promise<CampaignResponse> {
+  return apiFetch<CampaignResponse>(`/campaigns/${campaignId}/active-map`, {
+    method: 'POST',
+    body: JSON.stringify({ mapId }),
+  });
+}

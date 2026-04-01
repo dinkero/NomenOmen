@@ -7,6 +7,9 @@ import { v4 as uuidv4 } from 'uuid';
 
 import {
   getDb,
+  campaigns,
+  campaignPlayers,
+  users,
   maps,
   mapTokens,
   mapFogRegions,
@@ -39,6 +42,7 @@ import {
   chatMessagePayloadSchema,
   diceRollPayloadSchema,
   cursorMovePayloadSchema,
+  mapChangePayloadSchema,
 } from '@baldur/shared';
 
 import type {
@@ -58,6 +62,7 @@ import type {
   TerrainShape,
   TerrainDifficulty,
   Point,
+  CampaignRole,
   WS_EVENTS,
 } from '@baldur/shared';
 
@@ -190,6 +195,48 @@ function guard(
   });
 }
 
+// ── Campaign player list helpers ────────────────────────────────────────────
+
+/**
+ * Fetch all campaign players with user info and broadcast
+ * CAMPAIGN_PLAYERS_UPDATE to the campaign room.
+ */
+async function broadcastCampaignPlayers(
+  io: BaldurIO,
+  campaignId: string,
+): Promise<void> {
+  const db = getDb();
+
+  const playerRows = await db
+    .select({
+      campaignId: campaignPlayers.campaignId,
+      userId: campaignPlayers.userId,
+      characterId: campaignPlayers.characterId,
+      role: campaignPlayers.role,
+      joinedAt: campaignPlayers.joinedAt,
+      username: users.username,
+      email: users.email,
+    })
+    .from(campaignPlayers)
+    .innerJoin(users, eq(campaignPlayers.userId, users.id))
+    .where(eq(campaignPlayers.campaignId, campaignId));
+
+  const players = playerRows.map((p) => ({
+    campaignId: p.campaignId,
+    userId: p.userId,
+    characterId: p.characterId,
+    role: p.role as CampaignRole,
+    joinedAt: p.joinedAt.toISOString(),
+    username: p.username,
+    email: p.email,
+  }));
+
+  io.to(campaignRoom(campaignId)).emit(EV.CAMPAIGN_PLAYERS_UPDATE, {
+    campaignId,
+    players,
+  });
+}
+
 // ── Full map state fetch ────────────────────────────────────────────────────
 
 /**
@@ -257,6 +304,9 @@ export function registerSocketHandlers(
         campaignId: data.campaignId,
         users: presence,
       });
+
+      // Broadcast updated player list so clients can refresh without reload
+      await broadcastCampaignPlayers(io, data.campaignId);
     });
   });
 
@@ -273,6 +323,9 @@ export function registerSocketHandlers(
         campaignId: data.campaignId,
         users: presence,
       });
+
+      // Broadcast updated player list
+      await broadcastCampaignPlayers(io, data.campaignId);
     });
   });
 
@@ -924,6 +977,49 @@ export function registerSocketHandlers(
         username,
         mapId: data.mapId,
         position: data.position,
+      });
+    });
+  });
+
+  // ── map:change ─────────────────────────────────────────────────────────────
+  // DM-only: sets the campaign's active map and broadcasts to all campaign members.
+  socket.on(EV.MAP_CHANGE, (payload) => {
+    guard(socket, async () => {
+      const data = mapChangePayloadSchema.parse(payload);
+
+      // Only the campaign DM may change the active map
+      await assertCampaignDm(userId, data.campaignId);
+
+      const db = getDb();
+
+      if (data.mapId !== null) {
+        // Verify map belongs to the campaign
+        const map = await db.query.maps.findFirst({
+          where: eq(maps.id, data.mapId),
+        });
+
+        if (!map) {
+          throw new SocketAuthError('MAP_NOT_FOUND', 'Map not found');
+        }
+
+        if (map.campaignId !== data.campaignId) {
+          throw new SocketAuthError(
+            'MAP_NOT_IN_CAMPAIGN',
+            'Map does not belong to this campaign',
+          );
+        }
+      }
+
+      // Persist the change
+      await db
+        .update(campaigns)
+        .set({ activeMapId: data.mapId, updatedAt: new Date() })
+        .where(eq(campaigns.id, data.campaignId));
+
+      // Broadcast to all sockets in the campaign room (including sender)
+      io.to(campaignRoom(data.campaignId)).emit(EV.MAP_CHANGE, {
+        campaignId: data.campaignId,
+        mapId: data.mapId,
       });
     });
   });

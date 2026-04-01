@@ -29,6 +29,8 @@ export const campaigns = pgTable(
     settings: jsonb('settings').notNull().default({}),
     /** TEXT column: 'xp' | 'milestone' */
     levelingMode: text('leveling_mode').notNull().default('xp'),
+    /** Currently active map for the campaign session (nullable). */
+    activeMapId: uuid('active_map_id'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

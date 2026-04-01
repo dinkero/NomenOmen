@@ -13,7 +13,8 @@ import type { Campaign, GameMap } from '../types';
 
 interface UseSessionDataOptions {
   campaignId: string;
-  mapId: string;
+  /** Active map ID — null when no map is set for the session. */
+  mapId: string | null;
   map: GameMap | null;
   tokens: CanvasToken[];
 }
@@ -52,7 +53,7 @@ export function useSessionData({
       campaignId,
       mapId,
       campaignName: campaign?.name ?? 'Campaign',
-      mapName: map?.name ?? 'Map',
+      mapName: map?.name ?? (mapId ? 'Map' : 'No Map'),
       isDm,
       userId,
     }),

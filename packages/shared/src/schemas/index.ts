@@ -26,6 +26,8 @@ export {
   createCampaignSchema,
   updateCampaignSchema,
   joinCampaignSchema,
+  transferDmSchema,
+  setActiveMapSchema,
   campaignEntitySchema,
   campaignPlayerEntitySchema,
   campaignResponseSchema,
@@ -38,6 +40,8 @@ export type {
   CreateCampaignSchema,
   UpdateCampaignSchema,
   JoinCampaignSchema,
+  TransferDmSchema,
+  SetActiveMapSchema,
 } from './campaign.schema.js';
 
 // ── Character ──────────────────────────────────────────────────────────────
@@ -239,6 +243,8 @@ export {
   cursorMoveBroadcastSchema,
   presenceUpdatePayloadSchema,
   wsErrorPayloadSchema,
+  mapChangePayloadSchema,
+  campaignPlayersUpdatePayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,
@@ -248,4 +254,6 @@ export type {
   JoinMapPayloadSchema,
   TokenMovePayloadSchema,
   CursorMovePayloadSchema,
+  MapChangePayloadSchema,
+  CampaignPlayersUpdatePayloadSchema,
 } from './realtime.schema.js';

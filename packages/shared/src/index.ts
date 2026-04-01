@@ -22,6 +22,8 @@ export type {
   CreateCampaignInput,
   UpdateCampaignInput,
   JoinCampaignInput,
+  TransferDmInput,
+  SetActiveMapInput,
   CampaignResponse,
   CampaignDetailResponse,
   CampaignListResponse,
@@ -152,6 +154,8 @@ export type {
   CursorMoveBroadcast,
   PresenceEntry,
   PresenceUpdatePayload,
+  MapChangePayload,
+  CampaignPlayersUpdatePayload,
   WsErrorPayload,
   ServerToClientEvents,
   ClientToServerEvents,
@@ -176,6 +180,8 @@ export {
   createCampaignSchema,
   updateCampaignSchema,
   joinCampaignSchema,
+  transferDmSchema,
+  setActiveMapSchema,
   campaignEntitySchema,
   campaignPlayerEntitySchema,
   campaignResponseSchema,
@@ -311,6 +317,8 @@ export {
   cursorMoveBroadcastSchema,
   presenceUpdatePayloadSchema,
   wsErrorPayloadSchema,
+  mapChangePayloadSchema,
+  campaignPlayersUpdatePayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,
@@ -319,6 +327,8 @@ export type {
   CreateCampaignSchema,
   UpdateCampaignSchema,
   JoinCampaignSchema,
+  TransferDmSchema,
+  SetActiveMapSchema,
   CreateCharacterSchema,
   UpdateCharacterSchema,
   AbilityScoresSchema,
@@ -361,6 +371,8 @@ export type {
   JoinMapPayloadSchema,
   TokenMovePayloadSchema,
   CursorMovePayloadSchema,
+  MapChangePayloadSchema,
+  CampaignPlayersUpdatePayloadSchema,
 } from './schemas/index.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────

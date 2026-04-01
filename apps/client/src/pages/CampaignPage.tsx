@@ -3,13 +3,20 @@
 // Milestones 1 + 3-4 integration pass
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
-import { useCampaign, useDeleteCampaign } from '../hooks/useCampaigns';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  useCampaign,
+  useDeleteCampaign,
+  useTransferDm,
+} from '../hooks/useCampaigns';
 import { useMaps, useCreateMap, useDeleteMap } from '../hooks/useMaps';
 import { CampaignPlayerList } from '../components/campaign/CampaignPlayerList';
 import { useAuthStore } from '../stores/authStore';
+import { useMapSocket } from '../hooks/useMapSocket';
 import { capitalize, formatDate } from '../utils/format';
+import type { CampaignPlayersUpdatePayload } from '../types';
 
 // ── Create Map dialog (inline, modal-less for simplicity) ─────────────────
 
@@ -56,13 +63,48 @@ function CreateMapForm({ onSubmit, onCancel, isPending }: CreateMapFormProps) {
   );
 }
 
+// ── Invite Code copy widget ─────────────────────────────────────────────────
+
+function InviteCodeDisplay({ inviteCode }: { inviteCode: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(inviteCode).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <div className="flex-1">
+        <p className="mb-0.5 text-xs font-medium text-[var(--color-text-muted)]">
+          Invite Code — share this with players
+        </p>
+        <code className="rounded bg-[var(--color-surface-alt)] px-3 py-1.5 font-mono text-base font-bold tracking-widest text-[var(--color-primary)]">
+          {inviteCode}
+        </code>
+      </div>
+      <button
+        onClick={handleCopy}
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
+        title="Copy invite code"
+      >
+        {copied ? '✓ Copied' : 'Copy'}
+      </button>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────
 
 export function CampaignPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const campaignQuery = useCampaign(id!);
   const deleteMutation = useDeleteCampaign();
+  const transferDmMutation = useTransferDm(id!);
   const currentUserId = useAuthStore((s) => s.user?.id);
 
   // ── Maps ───────────────────────────────────────────────────────────────
@@ -70,6 +112,22 @@ export function CampaignPage() {
   const createMapMutation = useCreateMap(id!);
   const deleteMapMutation = useDeleteMap(id!);
   const [showCreateMap, setShowCreateMap] = useState(false);
+
+  // ── Socket: listen for campaign:players_update to refresh player list ───
+  // We only need the campaign room join for this page — no map room needed.
+  const handlePlayersUpdate = useCallback(
+    (_payload: CampaignPlayersUpdatePayload) => {
+      // Invalidate campaign query so player list refreshes automatically
+      queryClient.invalidateQueries({ queryKey: ['campaigns', id] });
+    },
+    [id, queryClient],
+  );
+
+  useMapSocket({
+    campaignId: id!,
+    mapId: null, // campaign lobby only — no map room on the campaign page
+    onPlayersUpdate: handlePlayersUpdate,
+  });
 
   if (campaignQuery.isLoading) {
     return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>;
@@ -111,7 +169,20 @@ export function CampaignPage() {
     deleteMapMutation.mutate(mapId);
   };
 
+  const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
+    if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`))
+      return;
+    transferDmMutation.mutate(newDmUserId, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['campaigns', campaign.id] });
+      },
+    });
+  };
+
   const maps = mapsQuery.data ?? [];
+
+  // Determine session launch target: the campaign session route.
+  const sessionUrl = `/campaigns/${campaign.id}/session`;
 
   return (
     <div className="space-y-6">
@@ -162,14 +233,40 @@ export function CampaignPage() {
         </div>
       </div>
 
-      {/* ── Invite code ─────────────────────────────────────────────────── */}
+      {/* ── Invite code — prominently displayed for DM ──────────────────── */}
+      {isDM ? (
+        <InviteCodeDisplay inviteCode={campaign.inviteCode} />
+      ) : (
+        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <span className="text-sm text-[var(--color-text-muted)]">
+            Invite Code:{' '}
+          </span>
+          <code className="rounded bg-[var(--color-surface-alt)] px-2 py-1 font-mono text-sm text-[var(--color-primary)]">
+            {campaign.inviteCode}
+          </code>
+        </div>
+      )}
+
+      {/* ── Session launch ───────────────────────────────────────────────── */}
       <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-        <span className="text-sm text-[var(--color-text-muted)]">
-          Invite Code:{' '}
-        </span>
-        <code className="rounded bg-[var(--color-surface-alt)] px-2 py-1 font-mono text-sm text-[var(--color-primary)]">
-          {campaign.inviteCode}
-        </code>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold">Campaign Session</p>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {campaign.activeMapId
+                ? `Active map: ${maps.find((m) => m.id === campaign.activeMapId)?.name ?? campaign.activeMapId}`
+                : isDM
+                  ? 'No active map set. Select a map below to start the session.'
+                  : 'Waiting for DM to set an active map.'}
+            </p>
+          </div>
+          <Link
+            to={sessionUrl}
+            className="shrink-0 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+          >
+            ▶ Join Session
+          </Link>
+        </div>
       </div>
 
       {/* ── Maps section ────────────────────────────────────────────────── */}
@@ -240,55 +337,69 @@ export function CampaignPage() {
 
         {maps.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {maps.map((map) => (
-              <div
-                key={map.id}
-                className="group relative overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] transition hover:border-[var(--color-primary)]"
-              >
-                {/* Map thumbnail placeholder */}
-                <div className="flex h-28 items-center justify-center bg-[var(--color-surface-alt)] text-4xl text-[var(--color-text-muted)]">
-                  {map.imageUrl ? (
-                    <img
-                      src={map.imageUrl}
-                      alt={map.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    '🗺'
-                  )}
-                </div>
-
-                {/* Map info */}
-                <div className="p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{map.name}</p>
-                      <p className="text-[10px] text-[var(--color-text-muted)]">
-                        {map.gridWidth}×{map.gridHeight} grid · {map.gridType}
-                      </p>
+            {maps.map((map) => {
+              const isActive = campaign.activeMapId === map.id;
+              return (
+                <div
+                  key={map.id}
+                  className={`group relative overflow-hidden rounded-lg border bg-[var(--color-surface)] transition ${
+                    isActive
+                      ? 'border-[var(--color-primary)]'
+                      : 'border-[var(--color-border)] hover:border-[var(--color-primary)]'
+                  }`}
+                >
+                  {/* Active indicator */}
+                  {isActive && (
+                    <div className="absolute right-2 top-2 z-10 rounded-full bg-[var(--color-primary)] px-2 py-0.5 text-[10px] font-semibold text-white">
+                      Active
                     </div>
-                    {isDM && (
-                      <button
-                        onClick={() => handleDeleteMap(map.id, map.name)}
-                        disabled={deleteMapMutation.isPending}
-                        title="Delete map"
-                        className="shrink-0 rounded p-1 text-[10px] text-[var(--color-text-muted)] opacity-0 transition hover:text-red-400 group-hover:opacity-100 disabled:opacity-50"
-                      >
-                        ✕
-                      </button>
+                  )}
+
+                  {/* Map thumbnail placeholder */}
+                  <div className="flex h-28 items-center justify-center bg-[var(--color-surface-alt)] text-4xl text-[var(--color-text-muted)]">
+                    {map.imageUrl ? (
+                      <img
+                        src={map.imageUrl}
+                        alt={map.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      '🗺'
                     )}
                   </div>
 
-                  {/* Launch session button */}
-                  <Link
-                    to={`/campaigns/${campaign.id}/maps/${map.id}`}
-                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
-                  >
-                    ▶ Launch Session
-                  </Link>
+                  {/* Map info */}
+                  <div className="p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{map.name}</p>
+                        <p className="text-[10px] text-[var(--color-text-muted)]">
+                          {map.gridWidth}×{map.gridHeight} grid · {map.gridType}
+                        </p>
+                      </div>
+                      {isDM && (
+                        <button
+                          onClick={() => handleDeleteMap(map.id, map.name)}
+                          disabled={deleteMapMutation.isPending}
+                          title="Delete map"
+                          className="shrink-0 rounded p-1 text-[10px] text-[var(--color-text-muted)] opacity-0 transition hover:text-red-400 group-hover:opacity-100 disabled:opacity-50"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Launch session button — navigates to the campaign session route */}
+                    <Link
+                      to={sessionUrl}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
+                    >
+                      ▶ {isActive ? 'Join Session' : 'Launch Session'}
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -298,7 +409,18 @@ export function CampaignPage() {
         <h2 className="mb-3 text-lg font-semibold">
           Players ({players.length})
         </h2>
-        <CampaignPlayerList players={players} />
+        {transferDmMutation.isError && (
+          <p className="mb-2 text-xs text-red-400">
+            Failed to transfer DM role. Please try again.
+          </p>
+        )}
+        <CampaignPlayerList
+          players={players}
+          currentUserId={currentUserId}
+          dmUserId={campaign.dmUserId}
+          onTransferDm={isDM ? handleTransferDm : undefined}
+          isTransferPending={transferDmMutation.isPending}
+        />
       </div>
     </div>
   );

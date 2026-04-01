@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import type { MapToken, FogRegion, Wall, LightSource, TerrainZone, Point } from './map.js';
+import type { CampaignPlayer } from './campaign.js';
 
 // ── Chat ───────────────────────────────────────────────────────────────────
 
@@ -102,6 +103,12 @@ export const WS_EVENTS = {
   // ── Cursor / presence ────────────────────────────────────────────────
   CURSOR_MOVE: 'cursor:move',
   PRESENCE_UPDATE: 'presence:update',
+
+  // ── Campaign session events ──────────────────────────────────────────
+  /** Broadcast to campaign room when active map changes. */
+  MAP_CHANGE: 'map:change',
+  /** Broadcast to campaign room when player list membership changes. */
+  CAMPAIGN_PLAYERS_UPDATE: 'campaign:players_update',
 
   // ── Ping ─────────────────────────────────────────────────────────────
   PING: 'ping',
@@ -296,6 +303,21 @@ export interface PresenceUpdatePayload {
   users: PresenceEntry[];
 }
 
+// -- Campaign session payloads ----------------------------------------------
+
+/** Broadcast when the DM sets a new active map for the campaign. */
+export interface MapChangePayload {
+  campaignId: string;
+  /** New active map UUID, or null if cleared. */
+  mapId: string | null;
+}
+
+/** Broadcast when the campaign player list changes (join, leave, DM transfer). */
+export interface CampaignPlayersUpdatePayload {
+  campaignId: string;
+  players: CampaignPlayer[];
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -327,6 +349,8 @@ export interface ServerToClientEvents {
   [WS_EVENTS.DICE_ROLL]: (payload: DiceRollBroadcast) => void;
   [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMoveBroadcast) => void;
   [WS_EVENTS.PRESENCE_UPDATE]: (payload: PresenceUpdatePayload) => void;
+  [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
+  [WS_EVENTS.CAMPAIGN_PLAYERS_UPDATE]: (payload: CampaignPlayersUpdatePayload) => void;
   [WS_EVENTS.PONG]: () => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
@@ -357,5 +381,10 @@ export interface ClientToServerEvents {
   [WS_EVENTS.CHAT_MESSAGE]: (payload: ChatMessagePayload) => void;
   [WS_EVENTS.DICE_ROLL]: (payload: DiceRollPayload) => void;
   [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMovePayload) => void;
+  /**
+   * DM sends this to set the active map for the campaign session.
+   * Server persists the change and broadcasts MAP_CHANGE to the campaign room.
+   */
+  [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
   [WS_EVENTS.PING]: () => void;
 }

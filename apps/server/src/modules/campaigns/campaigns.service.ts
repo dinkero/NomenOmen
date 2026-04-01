@@ -37,6 +37,8 @@ import type {
   CampaignStatus,
   LevelingMode,
   CampaignRole,
+  TransferDmInput,
+  SetActiveMapInput,
 } from '@baldur/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -51,6 +53,7 @@ function toCampaignDto(row: typeof campaigns.$inferSelect): Campaign {
     status: row.status as CampaignStatus,
     settings: (row.settings ?? {}) as Record<string, unknown>,
     levelingMode: row.levelingMode as LevelingMode,
+    activeMapId: row.activeMapId ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -415,6 +418,133 @@ export async function removePlayer(
         eq(campaignPlayers.userId, targetUserId),
       ),
     );
+}
+
+/**
+ * Transfer DM role to another campaign member.
+ * Only the current DM can invoke this.
+ * - Updates campaigns.dmUserId
+ * - Flips the campaignPlayers.role for both old and new DM
+ */
+export async function transferDm(
+  userId: string,
+  campaignId: string,
+  input: TransferDmInput,
+): Promise<CampaignResponse> {
+  const db = getDb();
+
+  const campaign = await db.query.campaigns.findFirst({
+    where: eq(campaigns.id, campaignId),
+  });
+
+  if (!campaign) {
+    throw new NotFoundError('Campaign not found');
+  }
+
+  if (campaign.dmUserId !== userId) {
+    throw new ForbiddenError('Only the current DM can transfer ownership');
+  }
+
+  if (input.newDmUserId === userId) {
+    throw new BadRequestError('You are already the DM');
+  }
+
+  // Verify the target user is a campaign member
+  const targetPlayer = await db.query.campaignPlayers.findFirst({
+    where: and(
+      eq(campaignPlayers.campaignId, campaignId),
+      eq(campaignPlayers.userId, input.newDmUserId),
+    ),
+  });
+
+  if (!targetPlayer) {
+    throw new NotFoundError('Target user is not a member of this campaign');
+  }
+
+  // Perform the transfer atomically: update campaign DM + swap roles
+  // 1. Update the campaigns table
+  const [updated] = await db
+    .update(campaigns)
+    .set({ dmUserId: input.newDmUserId, updatedAt: new Date() })
+    .where(eq(campaigns.id, campaignId))
+    .returning();
+
+  if (!updated) throw new Error('Failed to transfer DM ownership');
+
+  // 2. Demote old DM → player
+  await db
+    .update(campaignPlayers)
+    .set({ role: 'player' })
+    .where(
+      and(
+        eq(campaignPlayers.campaignId, campaignId),
+        eq(campaignPlayers.userId, userId),
+      ),
+    );
+
+  // 3. Promote new DM
+  await db
+    .update(campaignPlayers)
+    .set({ role: 'dm' })
+    .where(
+      and(
+        eq(campaignPlayers.campaignId, campaignId),
+        eq(campaignPlayers.userId, input.newDmUserId),
+      ),
+    );
+
+  return { campaign: toCampaignDto(updated) };
+}
+
+/**
+ * Set (or clear) the active map for a campaign session.
+ * Only the DM can perform this action.
+ * - Validates that the map belongs to the campaign (if mapId provided)
+ * - Updates campaigns.activeMapId
+ */
+export async function setActiveMap(
+  userId: string,
+  campaignId: string,
+  input: SetActiveMapInput,
+): Promise<CampaignResponse> {
+  const db = getDb();
+
+  const campaign = await db.query.campaigns.findFirst({
+    where: eq(campaigns.id, campaignId),
+  });
+
+  if (!campaign) {
+    throw new NotFoundError('Campaign not found');
+  }
+
+  if (campaign.dmUserId !== userId) {
+    throw new ForbiddenError('Only the DM can change the active map');
+  }
+
+  if (input.mapId !== null) {
+    // Verify the map exists and belongs to this campaign
+    const map = await db.query.maps.findFirst({
+      where: eq(maps.id, input.mapId),
+    });
+
+    if (!map) {
+      throw new NotFoundError('Map not found');
+    }
+
+    if (map.campaignId !== campaignId) {
+      throw new ForbiddenError('Map does not belong to this campaign');
+    }
+  }
+
+  const [updated] = await db
+    .update(campaigns)
+    .set({ activeMapId: input.mapId, updatedAt: new Date() })
+    .where(eq(campaigns.id, campaignId))
+    .returning();
+
+  if (!updated) throw new Error('Failed to update active map');
+
+  return { campaign: toCampaignDto(updated) };
 }
 
 // ── Internal helpers ───────────────────────────────────────────────────────

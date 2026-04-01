@@ -24,6 +24,8 @@ import type {
   TokenDeletePayload,
   ChatMessageBroadcast,
   DiceRollBroadcast,
+  MapChangePayload,
+  CampaignPlayersUpdatePayload,
 } from '@baldur/shared';
 // Re-export WS_EVENTS for consumers.
 export { WS_EVENTS } from '@baldur/shared';
@@ -45,6 +47,10 @@ export interface UseMapSocketOptions {
   onChatMessage?: (payload: ChatMessageBroadcast) => void;
   /** Called when the server broadcasts an authoritative dice roll result. */
   onDiceRoll?: (payload: DiceRollBroadcast) => void;
+  /** Called when the DM changes the active map for the campaign. */
+  onMapChange?: (payload: MapChangePayload) => void;
+  /** Called when campaign player list membership changes (join/leave/DM transfer). */
+  onPlayersUpdate?: (payload: CampaignPlayersUpdatePayload) => void;
 }
 
 // ── Singleton socket ────────────────────────────────────────────────────────
@@ -87,6 +93,8 @@ export function useMapSocket({
   onTokenDelete,
   onChatMessage,
   onDiceRoll,
+  onMapChange,
+  onPlayersUpdate,
 }: UseMapSocketOptions) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const socketRef = useRef<AppSocket | null>(null);
@@ -100,6 +108,8 @@ export function useMapSocket({
   const onTokenDeleteRef = useRef(onTokenDelete);
   const onChatMessageRef = useRef(onChatMessage);
   const onDiceRollRef = useRef(onDiceRoll);
+  const onMapChangeRef = useRef(onMapChange);
+  const onPlayersUpdateRef = useRef(onPlayersUpdate);
 
   useEffect(() => { onMapStateRef.current = onMapState; }, [onMapState]);
   useEffect(() => { onTokenMoveRef.current = onTokenMove; }, [onTokenMove]);
@@ -108,6 +118,8 @@ export function useMapSocket({
   useEffect(() => { onTokenDeleteRef.current = onTokenDelete; }, [onTokenDelete]);
   useEffect(() => { onChatMessageRef.current = onChatMessage; }, [onChatMessage]);
   useEffect(() => { onDiceRollRef.current = onDiceRoll; }, [onDiceRoll]);
+  useEffect(() => { onMapChangeRef.current = onMapChange; }, [onMapChange]);
+  useEffect(() => { onPlayersUpdateRef.current = onPlayersUpdate; }, [onPlayersUpdate]);
 
   // ── Stable copies of room identifiers for use inside closures ─────────────
 
@@ -150,6 +162,8 @@ export function useMapSocket({
     socket.on('token:delete', (p) => onTokenDeleteRef.current?.(p));
     socket.on('chat:message', (p) => onChatMessageRef.current?.(p));
     socket.on('dice:roll',    (p) => onDiceRollRef.current?.(p));
+    socket.on('map:change',   (p) => onMapChangeRef.current?.(p));
+    socket.on('campaign:players_update', (p) => onPlayersUpdateRef.current?.(p));
 
     return () => {
       socket.off('connect', joinRooms);
@@ -160,6 +174,8 @@ export function useMapSocket({
       socket.off('token:delete');
       socket.off('chat:message');
       socket.off('dice:roll');
+      socket.off('map:change');
+      socket.off('campaign:players_update');
 
       if (mapIdRef.current) {
         socket.emit('map:leave', { mapId: mapIdRef.current });
@@ -231,5 +247,21 @@ export function useMapSocket({
     [],
   );
 
-  return { emitTokenMove, emitChatMessage, emitDiceRoll, socket: socketRef };
+  /**
+   * DM emits this to change the active map for the campaign session.
+   * Server persists and broadcasts map:change to all campaign room members.
+   */
+  const emitMapChange = useCallback(
+    (mapId: string | null) => {
+      const socket = socketRef.current;
+      if (!socket?.connected) return;
+      socket.emit('map:change', {
+        campaignId: campaignIdRef.current,
+        mapId,
+      });
+    },
+    [],
+  );
+
+  return { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange, socket: socketRef };
 }

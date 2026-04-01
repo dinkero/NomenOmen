@@ -83,3 +83,28 @@ export function useDeleteCampaign() {
     },
   });
 }
+
+/** Transfer DM role to another campaign member. */
+export function useTransferDm(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (newDmUserId: string) =>
+      campaignService.transferDm(campaignId, newDmUserId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
+      qc.invalidateQueries({ queryKey: ['campaigns'] });
+    },
+  });
+}
+
+/** Set or clear the active map for a campaign session. DM only. */
+export function useSetActiveMap(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mapId: string | null) =>
+      campaignService.setActiveMap(campaignId, mapId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
+    },
+  });
+}

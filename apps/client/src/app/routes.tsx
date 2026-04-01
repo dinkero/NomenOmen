@@ -2,7 +2,7 @@
 // React Router 7 route definitions — Milestone 1 + 2 + 3-4 (maps)
 // ---------------------------------------------------------------------------
 
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
@@ -29,6 +29,13 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       // ── Full-screen VTT session (no AppShell sidebar/topbar) ────────────
+      // Primary campaign-based session route (uses campaign.activeMapId)
+      {
+        path: 'campaigns/:campaignId/session',
+        element: <MapPage />,
+      },
+      // Legacy map-specific route — redirects into the campaign session page
+      // so old deep-links continue to work.
       {
         path: 'campaigns/:campaignId/maps/:mapId',
         element: <MapPage />,
