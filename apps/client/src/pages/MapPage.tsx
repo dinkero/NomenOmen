@@ -50,7 +50,7 @@ import { useMapDetail, useMoveToken, useMaps } from '../hooks/useMaps';
 import { useMapSocket } from '../hooks/useMapSocket';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
-import { useCampaign } from '../hooks/useCampaigns';
+import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
 import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
@@ -113,19 +113,85 @@ function ErrorScreen({ campaignId }: { campaignId: string }) {
 }
 
 /** Shown when navigating to the session route but no active map is set yet. */
-function NoActiveMapScreen({ campaignId, isDm }: { campaignId: string; isDm: boolean }) {
+function NoActiveMapScreen({
+  campaignId,
+  isDm,
+  onSelectMap,
+}: {
+  campaignId: string;
+  isDm: boolean;
+  onSelectMap?: (mapId: string) => void;
+}) {
+  // Fetch maps list so DM can pick one inline — no need to navigate away.
+  const mapsQuery = useMaps(campaignId);
+  const setActiveMapMutation = useSetActiveMap(campaignId);
+  const [selectedMapId, setSelectedMapId] = useState('');
+  const maps = mapsQuery.data ?? [];
+
+  const handleStart = () => {
+    if (!selectedMapId) return;
+    setActiveMapMutation.mutate(selectedMapId, {
+      onSuccess: () => {
+        onSelectMap?.(selectedMapId);
+      },
+    });
+  };
+
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
+    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[var(--color-bg)]">
       <span className="text-4xl">🗺</span>
       <p className="text-base font-semibold">No active map</p>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        {isDm
-          ? 'Select a map from the campaign page to start the session.'
-          : 'The DM has not set an active map yet. Please wait.'}
-      </p>
+
+      {isDm ? (
+        <>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            Select a map to begin the session.
+          </p>
+          {mapsQuery.isLoading ? (
+            <p className="text-xs text-[var(--color-text-muted)]">Loading maps…</p>
+          ) : maps.length === 0 ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              No maps yet.{' '}
+              <a
+                href={`/campaigns/${campaignId}`}
+                className="text-[var(--color-primary)] underline"
+              >
+                Create one on the campaign page.
+              </a>
+            </p>
+          ) : (
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedMapId}
+                onChange={(e) => setSelectedMapId(e.target.value)}
+                className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+              >
+                <option value="">— Select a map —</option>
+                {maps.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={handleStart}
+                disabled={!selectedMapId || setActiveMapMutation.isPending}
+                className="rounded-md bg-[var(--color-primary)] px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                {setActiveMapMutation.isPending ? 'Starting…' : 'Start Session'}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-[var(--color-text-muted)]">
+          Waiting for the DM to start the session…
+        </p>
+      )}
+
       <a
         href={`/campaigns/${campaignId}`}
-        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
+        className="mt-2 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
       >
         ← Back to campaign
       </a>
@@ -237,12 +303,13 @@ function MapPageResolver({
   // While campaign is loading show spinner
   if (campaignQuery.isLoading) return <LoadingScreen />;
 
-  // No active map on session route — show friendly message
+  // No active map on session route — show friendly message / DM map selector
   if (!activeMapId) {
     return (
       <NoActiveMapScreen
         campaignId={campaignId}
         isDm={isDm}
+        onSelectMap={(mapId) => setActiveMapId(mapId)}
       />
     );
   }
@@ -521,26 +588,6 @@ function MapPageInner({
 
   const tokens: CanvasToken[] = (rtTokens ?? data?.tokens ?? []).map(toCanvasToken);
 
-  // ── Player token identification ───────────────────────────────────────────
-  //
-  // A player owns a token if:
-  //   a) the token is linked to a character (characterId != null), AND
-  //   b) there is a current userId (user is authenticated).
-  //
-  // For DMs we skip assigning a player token so all tokens are movable
-  // by the DM via the DM toolbar pathway.  For players we assign the first
-  // character token (common single-character-per-player case).
-  //
-  // A robust implementation would join campaign_players to find the userId →
-  // characterId mapping; that data is available via useSessionData's campaign
-  // query and can be wired in a follow-up.
-  //
-  // Derived AFTER `tokens` so it depends on the up-to-date list.
-
-  // We need isDm for the playerToken decision; grab it from session after
-  // useSessionData is called below. Use a local ref to avoid ordering issues.
-  // For now we determine it optimistically from the HTTP campaign query.
-
   // ── Session state (campaign info, party list, initiative) ─────────────────
 
   const { session, party, initiative } = useSessionData({
@@ -550,11 +597,25 @@ function MapPageInner({
     tokens,
   });
 
-  // ── Player token: assign only to non-DM players ───────────────────────────
+  // ── Player token identification via campaign_players.characterId ──────────
+  //
+  // The campaign query is already cached from MapPageResolver, so this re-use
+  // does NOT trigger an additional network request.
+  // We find the current user's player record and match their assigned character
+  // to the correct token — much more precise than "first character token".
 
-  const playerToken = !session.isDm && userId
-    ? tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
+  const campaignQuery = useCampaign(campaignId);
+  const myPlayer = !isDmOverride && userId
+    ? (campaignQuery.data?.players ?? []).find((p) => p.userId === userId)
     : undefined;
+  const myCharacterId = myPlayer?.characterId ?? null;
+
+  const playerToken = !session.isDm && myCharacterId
+    ? tokens.find((t) => t.characterId === myCharacterId)
+    : !session.isDm && userId
+      // Fallback: first character token (handles case where character wasn't assigned)
+      ? tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
+      : undefined;
   const playerTokenId = playerToken?.id;
 
   // ── Canvas interaction handlers ───────────────────────────────────────────

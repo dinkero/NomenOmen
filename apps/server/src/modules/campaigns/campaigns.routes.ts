@@ -9,9 +9,13 @@ import {
   joinCampaignSchema,
   transferDmSchema,
   setActiveMapSchema,
+  assignCharacterSchema,
 } from '@baldur/shared';
 
 import * as campaignsService from './campaigns.service.js';
+import { getIO } from '../realtime/realtime.server.js';
+import { campaignRoom } from '../realtime/realtime.types.js';
+import { WS_EVENTS } from '@baldur/shared';
 
 // Route param/body types
 interface CampaignParams {
@@ -44,6 +48,10 @@ interface TransferDmBody {
 
 interface SetActiveMapBody {
   mapId: string | null;
+}
+
+interface AssignCharacterBody {
+  characterId: string | null;
 }
 
 export default async function campaignsRoutes(app: FastifyInstance) {
@@ -165,6 +173,7 @@ export default async function campaignsRoutes(app: FastifyInstance) {
 
   // ── POST /campaigns/:id/active-map ─────────────────────────────────────────
   // Set or clear the active map for the campaign session. DM only.
+  // Also emits map:change via Socket.io so connected session clients update.
   app.post<{ Params: CampaignParams; Body: SetActiveMapBody }>(
     '/:id/active-map',
     async (request, reply) => {
@@ -172,6 +181,32 @@ export default async function campaignsRoutes(app: FastifyInstance) {
       const { id } = request.params;
       const body = setActiveMapSchema.parse(request.body);
       const result = await campaignsService.setActiveMap(userId, id, body);
+
+      // Broadcast map:change to all campaign room members so session clients
+      // update their activeMapId state in real-time (same as socket path).
+      try {
+        const io = getIO();
+        io.to(campaignRoom(id)).emit(WS_EVENTS.MAP_CHANGE, {
+          campaignId: id,
+          mapId: body.mapId,
+        });
+      } catch {
+        // Socket.io may not be initialised in test environments — ignore.
+      }
+
+      return reply.send(result);
+    },
+  );
+
+  // ── PATCH /campaigns/:id/players/me/character ──────────────────────────────
+  // Assign (or clear) the current user's character for this campaign. Any member.
+  app.patch<{ Params: CampaignParams; Body: AssignCharacterBody }>(
+    '/:id/players/me/character',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id } = request.params;
+      const body = assignCharacterSchema.parse(request.body);
+      const result = await campaignsService.assignCharacter(userId, id, body);
       return reply.send(result);
     },
   );

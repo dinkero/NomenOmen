@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as campaignService from '../services/campaign.service';
-import type { CreateCampaignInput, JoinCampaignInput } from '../types';
+import type { CreateCampaignInput, JoinCampaignInput, AssignCharacterInput } from '../types';
 
 /** Fetch all campaigns the current user belongs to. */
 export function useCampaigns() {
@@ -104,6 +104,19 @@ export function useSetActiveMap(campaignId: string) {
     mutationFn: (mapId: string | null) =>
       campaignService.setActiveMap(campaignId, mapId),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
+    },
+  });
+}
+
+/** Assign (or clear) the current user's character for a campaign. */
+export function useAssignCharacter(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AssignCharacterInput) =>
+      campaignService.assignCharacter(campaignId, input),
+    onSuccess: () => {
+      // Invalidate the campaign detail so the player list refreshes with new characterId
       qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
     },
   });

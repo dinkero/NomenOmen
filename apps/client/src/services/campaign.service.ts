@@ -12,6 +12,7 @@ import type {
   CreateCampaignInput,
   UpdateCampaignInput,
   JoinCampaignInput,
+  AssignCharacterInput,
 } from '../types';
 
 export function listCampaigns(): Promise<CampaignListResponse> {
@@ -101,4 +102,18 @@ export function setActiveMap(
     method: 'POST',
     body: JSON.stringify({ mapId }),
   });
+}
+
+/** Assign (or clear) the current user's character for this campaign. */
+export function assignCharacter(
+  campaignId: string,
+  input: AssignCharacterInput,
+): Promise<CampaignPlayerResponse> {
+  return apiFetch<CampaignPlayerResponse>(
+    `/campaigns/${campaignId}/players/me/character`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  );
 }

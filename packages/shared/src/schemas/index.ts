@@ -28,6 +28,7 @@ export {
   joinCampaignSchema,
   transferDmSchema,
   setActiveMapSchema,
+  assignCharacterSchema,
   campaignEntitySchema,
   campaignPlayerEntitySchema,
   campaignResponseSchema,
@@ -42,6 +43,7 @@ export type {
   JoinCampaignSchema,
   TransferDmSchema,
   SetActiveMapSchema,
+  AssignCharacterSchema,
 } from './campaign.schema.js';
 
 // ── Character ──────────────────────────────────────────────────────────────

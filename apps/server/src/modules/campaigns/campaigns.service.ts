@@ -10,6 +10,7 @@ import {
   campaigns,
   campaignPlayers,
   users,
+  characters,
   maps,
   mapTokens,
   mapFogRegions,
@@ -39,6 +40,7 @@ import type {
   CampaignRole,
   TransferDmInput,
   SetActiveMapInput,
+  AssignCharacterInput,
 } from '@baldur/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ export async function getCampaign(
   // Check membership
   await assertCampaignMember(userId, campaignId);
 
-  // Get players joined with users for username (no email — not needed by client)
+  // Get players joined with users for username and characters for character name
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -163,9 +165,11 @@ export async function getCampaign(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
+      characterName: characters.name,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
+    .leftJoin(characters, eq(campaignPlayers.characterId, characters.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
   return {
@@ -177,6 +181,7 @@ export async function getCampaign(
       role: p.role as CampaignRole,
       joinedAt: p.joinedAt.toISOString(),
       username: p.username,
+      characterName: p.characterName ?? null,
     })),
   };
 }
@@ -345,7 +350,7 @@ export async function getCampaignPlayers(
   // Check campaign exists and user is a member
   await assertCampaignMember(userId, campaignId);
 
-  // Join with users to include username (no email — not needed by client)
+  // Join with users for username and characters for character name
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -354,9 +359,11 @@ export async function getCampaignPlayers(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
+      characterName: characters.name,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
+    .leftJoin(characters, eq(campaignPlayers.characterId, characters.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
   const playersDto = playerRows.map((p) => ({
@@ -366,6 +373,7 @@ export async function getCampaignPlayers(
     role: p.role as CampaignRole,
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
+    characterName: p.characterName ?? null,
   }));
 
   return { players: playersDto };
@@ -547,6 +555,68 @@ export async function setActiveMap(
   if (!updated) throw new Error('Failed to update active map');
 
   return { campaign: toCampaignDto(updated) };
+}
+
+/**
+ * Assign (or clear) the character for the current user's campaign player slot.
+ * Any campaign member can call this for themselves.
+ */
+export async function assignCharacter(
+  userId: string,
+  campaignId: string,
+  input: AssignCharacterInput,
+): Promise<CampaignPlayerResponse> {
+  const db = getDb();
+
+  // Verify the user is a member of this campaign
+  const playerRecord = await db.query.campaignPlayers.findFirst({
+    where: and(
+      eq(campaignPlayers.campaignId, campaignId),
+      eq(campaignPlayers.userId, userId),
+    ),
+  });
+
+  if (!playerRecord) {
+    throw new ForbiddenError('You are not a member of this campaign');
+  }
+
+  if (input.characterId !== null) {
+    // Verify the character exists and belongs to this user
+    const character = await db.query.characters.findFirst({
+      where: eq(characters.id, input.characterId),
+    });
+
+    if (!character) {
+      throw new NotFoundError('Character not found');
+    }
+
+    if (character.userId !== userId) {
+      throw new ForbiddenError('You do not own this character');
+    }
+  }
+
+  const [updated] = await db
+    .update(campaignPlayers)
+    .set({ characterId: input.characterId })
+    .where(
+      and(
+        eq(campaignPlayers.campaignId, campaignId),
+        eq(campaignPlayers.userId, userId),
+      ),
+    )
+    .returning();
+
+  if (!updated) throw new Error('Failed to update character assignment');
+
+  return {
+    campaignPlayer: {
+      campaignId: updated.campaignId,
+      userId: updated.userId,
+      characterId: updated.characterId,
+      role: updated.role as CampaignRole,
+      joinedAt: updated.joinedAt.toISOString(),
+    },
+  };
 }
 
 // ── Internal helpers ───────────────────────────────────────────────────────

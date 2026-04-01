@@ -25,6 +25,7 @@ export type {
   JoinCampaignInput,
   TransferDmInput,
   SetActiveMapInput,
+  AssignCharacterInput,
   CampaignResponse,
   CampaignDetailResponse,
   CampaignListResponse,

@@ -36,6 +36,8 @@ export interface CampaignPlayer {
   joinedAt: string; // ISO-8601
   /** Joined from the users table when fetching player lists. */
   username?: string;
+  /** Joined from the characters table when fetching player lists. */
+  characterName?: string | null;
 }
 
 // ── CRUD DTOs ──────────────────────────────────────────────────────────────
@@ -60,6 +62,12 @@ export interface TransferDmInput {
 export interface SetActiveMapInput {
   /** Map UUID to set as active, or null to clear the active map. */
   mapId: string | null;
+}
+
+/** Input for assigning a character to the current player's campaign slot. */
+export interface AssignCharacterInput {
+  /** Character UUID to assign, or null to clear the assignment. */
+  characterId: string | null;
 }
 
 export interface JoinCampaignInput {

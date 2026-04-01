@@ -46,6 +46,11 @@ export const setActiveMapSchema = z.object({
   mapId: z.string().uuid('mapId must be a valid UUID').nullable(),
 });
 
+/** Request body for assigning a character to the current player's campaign slot. */
+export const assignCharacterSchema = z.object({
+  characterId: z.string().uuid('characterId must be a valid UUID').nullable(),
+});
+
 export const joinCampaignSchema = z.object({
   inviteCode: z
     .string()
@@ -60,6 +65,7 @@ export type UpdateCampaignSchema = z.infer<typeof updateCampaignSchema>;
 export type JoinCampaignSchema = z.infer<typeof joinCampaignSchema>;
 export type TransferDmSchema = z.infer<typeof transferDmSchema>;
 export type SetActiveMapSchema = z.infer<typeof setActiveMapSchema>;
+export type AssignCharacterSchema = z.infer<typeof assignCharacterSchema>;
 
 // ── Response schemas ───────────────────────────────────────────────────────
 
@@ -84,6 +90,8 @@ export const campaignPlayerEntitySchema = z.object({
   characterId: z.string().uuid().nullable(),
   role: campaignRoleSchema,
   joinedAt: z.string(),
+  username: z.string().optional(),
+  characterName: z.string().nullable().optional(),
 });
 
 export const campaignResponseSchema = z.object({

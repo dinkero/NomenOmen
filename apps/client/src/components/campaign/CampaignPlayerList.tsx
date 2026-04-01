@@ -40,6 +40,7 @@ export function CampaignPlayerList({
         <thead className="border-b border-[var(--color-border)] bg-[var(--color-surface-alt)]">
           <tr>
             <th className="px-4 py-2 font-medium">Player</th>
+            <th className="px-4 py-2 font-medium">Character</th>
             <th className="px-4 py-2 font-medium">Role</th>
             <th className="px-4 py-2 font-medium">Joined</th>
             {isDm && onTransferDm && (
@@ -64,6 +65,13 @@ export function CampaignPlayerList({
                     <span className="ml-1.5 text-[10px] text-[var(--color-text-muted)]">
                       (you)
                     </span>
+                  )}
+                </td>
+                <td className="px-4 py-2 text-sm text-[var(--color-text-muted)]">
+                  {p.characterName ? (
+                    <span className="font-medium text-[var(--color-text)]">{p.characterName}</span>
+                  ) : (
+                    <span className="italic opacity-50">None</span>
                   )}
                 </td>
                 <td className="px-4 py-2">
