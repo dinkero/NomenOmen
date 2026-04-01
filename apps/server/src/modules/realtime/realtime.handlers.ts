@@ -215,7 +215,6 @@ async function broadcastCampaignPlayers(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
-      email: users.email,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -228,7 +227,6 @@ async function broadcastCampaignPlayers(
     role: p.role as CampaignRole,
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
-    email: p.email,
   }));
 
   io.to(campaignRoom(campaignId)).emit(EV.CAMPAIGN_PLAYERS_UPDATE, {

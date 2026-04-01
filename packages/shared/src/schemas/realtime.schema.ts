@@ -245,7 +245,6 @@ export const campaignPlayersUpdatePayloadSchema = z.object({
       role: z.enum(['dm', 'player']),
       joinedAt: z.string(),
       username: z.string().optional(),
-      email: z.string().optional(),
     }),
   ),
 });

@@ -144,15 +144,17 @@ export function useMapSocket({
       }
     }
 
-    // Initial join (sync or deferred)
+    // Register the persistent reconnect handler first, then do the initial
+    // join. Using a single persistent `on('connect', …)` handler avoids the
+    // duplicate-join race that occurred when the socket was already connected
+    // at mount time and both socket.once() and socket.on() fired.
+    socket.on('connect', joinRooms);
+
+    // Initial join: if already connected call now, otherwise the 'connect'
+    // handler above will fire once the handshake completes.
     if (socket.connected) {
       joinRooms();
-    } else {
-      socket.once('connect', joinRooms);
     }
-
-    // Re-join on every subsequent reconnect (triggers map:state hydration)
-    socket.on('connect', joinRooms);
 
     // ── Domain event bindings ────────────────────────────────────────────
     socket.on('map:state',    (p) => onMapStateRef.current?.(p));
@@ -187,13 +189,32 @@ export function useMapSocket({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
-  // ── When mapId prop changes, join the new map room ───────────────────────
+  // ── When mapId prop changes, leave the old room and join the new one ─────
+  const prevMapIdRef = useRef(mapId);
+  const mapIdMountedRef = useRef(false);
   useEffect(() => {
     const socket = socketRef.current;
-    if (!socket?.connected || !mapId) return;
-    socket.emit('map:join', { mapId });
-    // Note: old map leave happens automatically on component unmount or when
-    // campaignId/mapId dependency triggers the main effect cleanup.
+    const prevMapId = prevMapIdRef.current;
+
+    // Skip the initial mount — the main lifecycle effect already emits
+    // map:join (via joinRooms) for the initial mapId, so we must not
+    // double-emit here.
+    if (!mapIdMountedRef.current) {
+      mapIdMountedRef.current = true;
+      return;
+    }
+
+    // Leave the previous map room before joining the next one to avoid stale
+    // subscriptions accumulating as the DM switches between maps.
+    if (socket?.connected && prevMapId && prevMapId !== mapId) {
+      socket.emit('map:leave', { mapId: prevMapId });
+    }
+
+    prevMapIdRef.current = mapId;
+
+    if (socket?.connected && mapId) {
+      socket.emit('map:join', { mapId });
+    }
   }, [mapId]);
 
   // ── Emit helpers ──────────────────────────────────────────────────────────

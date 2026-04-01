@@ -154,7 +154,7 @@ export async function getCampaign(
   // Check membership
   await assertCampaignMember(userId, campaignId);
 
-  // Get players joined with users for username/email
+  // Get players joined with users for username (no email — not needed by client)
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -163,7 +163,6 @@ export async function getCampaign(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
-      email: users.email,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -178,7 +177,6 @@ export async function getCampaign(
       role: p.role as CampaignRole,
       joinedAt: p.joinedAt.toISOString(),
       username: p.username,
-      email: p.email,
     })),
   };
 }
@@ -244,25 +242,27 @@ export async function deleteCampaign(
     throw new ForbiddenError('Only the DM can delete this campaign');
   }
 
-  // Delete in dependency order to avoid FK constraint errors
+  // Delete in dependency order inside a transaction to avoid partial deletes
   // (in case DB cascade constraints weren't fully applied by migration)
-  // First get all map IDs for this campaign
-  const campaignMaps = await db
-    .select({ id: maps.id })
-    .from(maps)
-    .where(eq(maps.campaignId, campaignId));
+  await db.transaction(async (tx) => {
+    // First get all map IDs for this campaign
+    const campaignMaps = await tx
+      .select({ id: maps.id })
+      .from(maps)
+      .where(eq(maps.campaignId, campaignId));
 
-  for (const map of campaignMaps) {
-    await db.delete(mapTokens).where(eq(mapTokens.mapId, map.id));
-    await db.delete(mapFogRegions).where(eq(mapFogRegions.mapId, map.id));
-    await db.delete(mapWalls).where(eq(mapWalls.mapId, map.id));
-    await db.delete(lightSources).where(eq(lightSources.mapId, map.id));
-    await db.delete(terrainZones).where(eq(terrainZones.mapId, map.id));
-  }
+    for (const map of campaignMaps) {
+      await tx.delete(mapTokens).where(eq(mapTokens.mapId, map.id));
+      await tx.delete(mapFogRegions).where(eq(mapFogRegions.mapId, map.id));
+      await tx.delete(mapWalls).where(eq(mapWalls.mapId, map.id));
+      await tx.delete(lightSources).where(eq(lightSources.mapId, map.id));
+      await tx.delete(terrainZones).where(eq(terrainZones.mapId, map.id));
+    }
 
-  await db.delete(maps).where(eq(maps.campaignId, campaignId));
-  await db.delete(campaignPlayers).where(eq(campaignPlayers.campaignId, campaignId));
-  await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+    await tx.delete(maps).where(eq(maps.campaignId, campaignId));
+    await tx.delete(campaignPlayers).where(eq(campaignPlayers.campaignId, campaignId));
+    await tx.delete(campaigns).where(eq(campaigns.id, campaignId));
+  });
 }
 
 /**
@@ -345,7 +345,7 @@ export async function getCampaignPlayers(
   // Check campaign exists and user is a member
   await assertCampaignMember(userId, campaignId);
 
-  // Join with users to include username and email
+  // Join with users to include username (no email — not needed by client)
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -354,7 +354,6 @@ export async function getCampaignPlayers(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
-      email: users.email,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -367,7 +366,6 @@ export async function getCampaignPlayers(
     role: p.role as CampaignRole,
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
-    email: p.email,
   }));
 
   return { players: playersDto };
@@ -462,36 +460,40 @@ export async function transferDm(
   }
 
   // Perform the transfer atomically: update campaign DM + swap roles
-  // 1. Update the campaigns table
-  const [updated] = await db
-    .update(campaigns)
-    .set({ dmUserId: input.newDmUserId, updatedAt: new Date() })
-    .where(eq(campaigns.id, campaignId))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    // 1. Update the campaigns table
+    const [row] = await tx
+      .update(campaigns)
+      .set({ dmUserId: input.newDmUserId, updatedAt: new Date() })
+      .where(eq(campaigns.id, campaignId))
+      .returning();
 
-  if (!updated) throw new Error('Failed to transfer DM ownership');
+    if (!row) throw new Error('Failed to transfer DM ownership');
 
-  // 2. Demote old DM → player
-  await db
-    .update(campaignPlayers)
-    .set({ role: 'player' })
-    .where(
-      and(
-        eq(campaignPlayers.campaignId, campaignId),
-        eq(campaignPlayers.userId, userId),
-      ),
-    );
+    // 2. Demote old DM → player
+    await tx
+      .update(campaignPlayers)
+      .set({ role: 'player' })
+      .where(
+        and(
+          eq(campaignPlayers.campaignId, campaignId),
+          eq(campaignPlayers.userId, userId),
+        ),
+      );
 
-  // 3. Promote new DM
-  await db
-    .update(campaignPlayers)
-    .set({ role: 'dm' })
-    .where(
-      and(
-        eq(campaignPlayers.campaignId, campaignId),
-        eq(campaignPlayers.userId, input.newDmUserId),
-      ),
-    );
+    // 3. Promote new DM
+    await tx
+      .update(campaignPlayers)
+      .set({ role: 'dm' })
+      .where(
+        and(
+          eq(campaignPlayers.campaignId, campaignId),
+          eq(campaignPlayers.userId, input.newDmUserId),
+        ),
+      );
+
+    return row;
+  });
 
   return { campaign: toCampaignDto(updated) };
 }
