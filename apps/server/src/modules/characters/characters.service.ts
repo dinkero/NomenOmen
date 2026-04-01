@@ -9,6 +9,15 @@ import {
   characters,
   characterAbilityScores,
   characterClasses,
+  characterSkills,
+  characterProficiencies,
+  characterCurrencies,
+  characterResources,
+  characterSpells,
+  characterSpellSlots,
+  characterItems,
+  characterFeatures,
+  characterAttacks,
 } from '../../db/index.js';
 import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
 
@@ -341,7 +350,8 @@ export async function updateCharacter(
 
 /**
  * Delete a character. User must be the owner.
- * Cascades to ability scores and classes.
+ * Manually deletes all child records to handle cases where DB CASCADE
+ * constraints weren't applied (e.g. after a manual migration fix).
  */
 export async function deleteCharacter(
   userId: string,
@@ -361,5 +371,17 @@ export async function deleteCharacter(
     throw new ForbiddenError('You do not own this character');
   }
 
+  // Delete all child records in dependency order
+  await db.delete(characterAttacks).where(eq(characterAttacks.characterId, characterId));
+  await db.delete(characterItems).where(eq(characterItems.characterId, characterId));
+  await db.delete(characterFeatures).where(eq(characterFeatures.characterId, characterId));
+  await db.delete(characterSpells).where(eq(characterSpells.characterId, characterId));
+  await db.delete(characterSpellSlots).where(eq(characterSpellSlots.characterId, characterId));
+  await db.delete(characterResources).where(eq(characterResources.characterId, characterId));
+  await db.delete(characterCurrencies).where(eq(characterCurrencies.characterId, characterId));
+  await db.delete(characterProficiencies).where(eq(characterProficiencies.characterId, characterId));
+  await db.delete(characterSkills).where(eq(characterSkills.characterId, characterId));
+  await db.delete(characterAbilityScores).where(eq(characterAbilityScores.characterId, characterId));
+  await db.delete(characterClasses).where(eq(characterClasses.characterId, characterId));
   await db.delete(characters).where(eq(characters.id, characterId));
 }
