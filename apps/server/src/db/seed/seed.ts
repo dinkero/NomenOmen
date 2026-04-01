@@ -5,14 +5,37 @@
 // Or:       dotenv -e ../../.env -- tsx src/db/seed/seed.ts
 // ---------------------------------------------------------------------------
 
-// Load .env from monorepo root (../../.env relative to this file at src/db/seed/)
+// Load .env — try multiple possible locations
 import dotenv from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { existsSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: resolve(__dirname, '../../../../.env') }); // monorepo root
-dotenv.config({ path: resolve(__dirname, '../../../.env') });     // server root fallback
+
+// Candidate paths from least-specific to most-specific (last one wins)
+const envCandidates = [
+  resolve(process.cwd(), '.env'),                                    // wherever npm is run from
+  resolve(process.cwd(), '../../.env'),                             // 2 levels up from CWD
+  resolve(process.cwd(), '../../../.env'),                          // 3 levels up from CWD
+  resolve(__dirname, '../../../../.env'),                            // 4 levels from this file
+  resolve(__dirname, '../../../../../.env'),                         // 5 levels from this file
+];
+
+let loaded = false;
+for (const p of envCandidates) {
+  if (existsSync(p)) {
+    dotenv.config({ path: p, override: false });
+    if (!loaded) {
+      console.log(`  Loading .env from: ${p}`);
+      loaded = true;
+    }
+  }
+}
+
+if (!loaded) {
+  console.warn('  ⚠ No .env file found — relying on process environment variables');
+}
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { eq } from 'drizzle-orm';

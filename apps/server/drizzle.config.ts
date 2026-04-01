@@ -2,13 +2,22 @@
 // Drizzle Kit configuration — Milestone 1
 // ---------------------------------------------------------------------------
 
-// Load .env from monorepo root (two levels up from apps/server/)
+// Load .env — try multiple locations (Windows + Unix, various CWDs)
 import dotenv from 'dotenv';
 import { resolve } from 'path';
+import { existsSync } from 'fs';
 
-dotenv.config({ path: resolve(process.cwd(), '../../.env') }); // from apps/server/
-dotenv.config({ path: resolve(process.cwd(), '../../../.env') }); // fallback for nested CWD
-dotenv.config(); // last resort: .env in CWD
+const envCandidates = [
+  resolve(process.cwd(), '.env'),
+  resolve(process.cwd(), '../../.env'),
+  resolve(process.cwd(), '../../../.env'),
+];
+
+for (const p of envCandidates) {
+  if (existsSync(p)) {
+    dotenv.config({ path: p, override: false });
+  }
+}
 
 import { defineConfig } from 'drizzle-kit';
 
