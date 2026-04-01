@@ -78,9 +78,12 @@ export async function apiFetch<T>(
 
   const doFetch = async (token: string | null): Promise<Response> => {
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       ...(init.headers as Record<string, string> | undefined),
     };
+    // Only set Content-Type for requests that have a body
+    if (init.body) {
+      headers['Content-Type'] = headers['Content-Type'] ?? 'application/json';
+    }
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
