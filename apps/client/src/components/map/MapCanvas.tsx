@@ -1,0 +1,286 @@
+// ---------------------------------------------------------------------------
+// MapCanvas — React + PixiJS 8 VTT canvas
+//
+// Architecture:
+//  <div (container)>
+//    <canvas (PixiJS)>
+//      Stage
+//        └─ worldContainer  (pan/zoom applied here)
+//             ├─ backgroundSprite
+//             ├─ gridLayer
+//             └─ tokenLayer
+// ---------------------------------------------------------------------------
+
+import { useEffect, useRef, useCallback } from 'react';
+import {
+  Application,
+  Container,
+  Sprite,
+  Assets,
+  type FederatedPointerEvent,
+  type FederatedWheelEvent,
+} from 'pixi.js';
+import { GridLayer } from './GridLayer';
+import { TokenLayer } from './TokenLayer';
+import type { MapCanvasProps } from './types';
+
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 4.0;
+const ZOOM_SPEED = 0.001;
+
+export function MapCanvas({
+  map,
+  tokens,
+  playerTokenId,
+  onTokenMove,
+  onTokenSelect,
+  width,
+  height,
+  debug = false,
+}: MapCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<Application | null>(null);
+  const worldRef = useRef<Container | null>(null);
+  const gridLayerRef = useRef<GridLayer | null>(null);
+  const tokenLayerRef = useRef<TokenLayer | null>(null);
+  const bgSpriteRef = useRef<Sprite | null>(null);
+
+  // Pan state
+  const panState = useRef({
+    panning: false,
+    lastX: 0,
+    lastY: 0,
+  });
+
+  // ── PixiJS app initialisation ────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const el = containerRef.current;
+    const w = width ?? (el.clientWidth || 800);
+    const h = height ?? (el.clientHeight || 600);
+
+    const app = new Application();
+
+    let destroyed = false;
+
+    app
+      .init({
+        width: w,
+        height: h,
+        backgroundColor: 0x1a1a2e,
+        antialias: true,
+        resolution: window.devicePixelRatio || 1,
+        autoDensity: true,
+      })
+      .then(() => {
+        if (destroyed) {
+          app.destroy(true);
+          return;
+        }
+
+        el.appendChild(app.canvas as HTMLCanvasElement);
+        appRef.current = app;
+
+        // ── World container (holds everything) ──────────────────────────────
+        const world = new Container();
+        world.sortableChildren = true;
+        app.stage.addChild(world);
+        worldRef.current = world;
+
+        // ── Background image ─────────────────────────────────────────────────
+        if (map.imageUrl) {
+          Assets.load(map.imageUrl)
+            .then((texture) => {
+              if (destroyed) return;
+              const sprite = new Sprite(texture);
+              sprite.width = map.gridWidth * map.gridCellPx;
+              sprite.height = map.gridHeight * map.gridCellPx;
+              sprite.zIndex = 0;
+              world.addChild(sprite);
+              bgSpriteRef.current = sprite;
+            })
+            .catch(() => { /* no background — fine */ });
+        }
+
+        // ── Grid layer ────────────────────────────────────────────────────────
+        const gridLayer = new GridLayer({
+          gridWidth: map.gridWidth,
+          gridHeight: map.gridHeight,
+          cellPx: map.gridCellPx,
+        });
+        gridLayer.zIndex = 10;
+        world.addChild(gridLayer);
+        gridLayerRef.current = gridLayer;
+
+        // ── Token layer ───────────────────────────────────────────────────────
+        const tokenLayer = new TokenLayer({
+          cellPx: map.gridCellPx,
+          gridWidth: map.gridWidth,
+          gridHeight: map.gridHeight,
+          playerTokenId,
+          onTokenMove,
+          onTokenSelect,
+        });
+        tokenLayer.zIndex = 20;
+        world.addChild(tokenLayer);
+        tokenLayerRef.current = tokenLayer;
+        tokenLayer.sync(tokens);
+
+        // ── Centre view initially ─────────────────────────────────────────────
+        const mapPixelW = map.gridWidth * map.gridCellPx;
+        const mapPixelH = map.gridHeight * map.gridCellPx;
+        const fitScale = Math.min(w / mapPixelW, h / mapPixelH, 1);
+        world.scale.set(fitScale);
+        world.x = (w - mapPixelW * fitScale) / 2;
+        world.y = (h - mapPixelH * fitScale) / 2;
+
+        // ── Pan / zoom event listeners ────────────────────────────────────────
+        app.stage.eventMode = 'static';
+        app.stage.hitArea = app.screen;
+
+        app.stage.on('pointerdown', _onStagePointerDown);
+        app.stage.on('pointermove', _onStagePointerMove);
+        app.stage.on('pointerup', _onStagePointerUp);
+        app.stage.on('pointerupoutside', _onStagePointerUp);
+        app.stage.on('wheel', _onWheel as (e: FederatedWheelEvent) => void);
+      });
+
+    // ── Pointer event handlers (defined as closures so they can reference world) ──
+
+    function _onStagePointerDown(e: FederatedPointerEvent) {
+      // Middle-button or right-button → pan
+      if (e.button === 1 || e.button === 2) {
+        panState.current.panning = true;
+        panState.current.lastX = e.globalX;
+        panState.current.lastY = e.globalY;
+        e.preventDefault?.();
+      }
+    }
+
+    function _onStagePointerMove(e: FederatedPointerEvent) {
+      if (!panState.current.panning || !worldRef.current) return;
+      const dx = e.globalX - panState.current.lastX;
+      const dy = e.globalY - panState.current.lastY;
+      worldRef.current.x += dx;
+      worldRef.current.y += dy;
+      panState.current.lastX = e.globalX;
+      panState.current.lastY = e.globalY;
+    }
+
+    function _onStagePointerUp() {
+      panState.current.panning = false;
+    }
+
+    function _onWheel(e: WheelEvent) {
+      if (!worldRef.current || !appRef.current) return;
+      e.preventDefault();
+
+      const scaleChange = -e.deltaY * ZOOM_SPEED;
+      const newScale = Math.max(
+        MIN_SCALE,
+        Math.min(MAX_SCALE, worldRef.current.scale.x + scaleChange),
+      );
+
+      // Zoom toward pointer position
+      const pointer = appRef.current.renderer.events.pointer;
+      const px = pointer.x;
+      const py = pointer.y;
+
+      const worldBefore = worldRef.current.scale.x;
+      const ratio = newScale / worldBefore;
+
+      worldRef.current.x = px - (px - worldRef.current.x) * ratio;
+      worldRef.current.y = py - (py - worldRef.current.y) * ratio;
+      worldRef.current.scale.set(newScale);
+    }
+
+    // Resize observer
+    const resizeObs = new ResizeObserver(() => {
+      if (!appRef.current || !containerRef.current) return;
+      const rw = width ?? containerRef.current.clientWidth;
+      const rh = height ?? containerRef.current.clientHeight;
+      appRef.current.renderer.resize(rw, rh);
+      appRef.current.stage.hitArea = appRef.current.screen;
+    });
+    resizeObs.observe(el);
+
+    return () => {
+      destroyed = true;
+      resizeObs.disconnect();
+      if (appRef.current) {
+        appRef.current.destroy(true);
+        appRef.current = null;
+      }
+      worldRef.current = null;
+      gridLayerRef.current = null;
+      tokenLayerRef.current = null;
+      bgSpriteRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.id]); // Re-init when map changes
+
+  // ── Sync tokens when props change (without reinitialising PixiJS) ────────
+
+  useEffect(() => {
+    tokenLayerRef.current?.sync(tokens);
+  }, [tokens]);
+
+  // ── Update playerTokenId / callbacks when they change ───────────────────
+
+  // (TokenLayer stores callback refs internally; for now we sync the whole layer)
+  useEffect(() => {
+    if (!tokenLayerRef.current) return;
+    // Re-sync to pick up new draggable token id
+    tokenLayerRef.current.sync(tokens);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerTokenId]);
+
+  // ── Debug overlay ref callback ───────────────────────────────────────────
+
+  const canvasStyle: React.CSSProperties = {
+    width: width ? `${width}px` : '100%',
+    height: height ? `${height}px` : '100%',
+    display: 'block',
+    overflow: 'hidden',
+    position: 'relative',
+    background: '#1a1a2e',
+    borderRadius: '0.5rem',
+    cursor: 'default',
+  };
+
+  // Prevent context menu on right-click (used for pan)
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      style={canvasStyle}
+      onContextMenu={handleContextMenu}
+      aria-label={`VTT map canvas: ${map.name}`}
+    >
+      {debug && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            zIndex: 100,
+            background: 'rgba(0,0,0,0.6)',
+            color: '#0f0',
+            fontFamily: 'monospace',
+            fontSize: 11,
+            padding: '4px 8px',
+            borderRadius: 4,
+            pointerEvents: 'none',
+          }}
+        >
+          {map.name} · {map.gridWidth}×{map.gridHeight} · cell={map.gridCellPx}px
+        </div>
+      )}
+    </div>
+  );
+}

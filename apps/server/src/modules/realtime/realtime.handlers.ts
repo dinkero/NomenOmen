@@ -1,0 +1,959 @@
+// ---------------------------------------------------------------------------
+// Socket.io event handlers — Milestone 4
+// ---------------------------------------------------------------------------
+
+import { eq, and } from 'drizzle-orm';
+import { v4 as uuidv4 } from 'uuid';
+
+import {
+  getDb,
+  maps,
+  mapTokens,
+  mapFogRegions,
+  mapWalls,
+  lightSources,
+  terrainZones,
+} from '../../db/index.js';
+
+import {
+  joinCampaignPayloadSchema,
+  leaveCampaignPayloadSchema,
+  joinMapPayloadSchema,
+  leaveMapPayloadSchema,
+  tokenMovePayloadSchema,
+  tokenCreatePayloadSchema,
+  tokenUpdatePayloadSchema,
+  tokenDeletePayloadSchema,
+  fogCreatePayloadSchema,
+  fogUpdatePayloadSchema,
+  fogDeletePayloadSchema,
+  wallCreatePayloadSchema,
+  wallUpdatePayloadSchema,
+  wallDeletePayloadSchema,
+  lightCreatePayloadSchema,
+  lightUpdatePayloadSchema,
+  lightDeletePayloadSchema,
+  terrainCreatePayloadSchema,
+  terrainUpdatePayloadSchema,
+  terrainDeletePayloadSchema,
+  chatMessagePayloadSchema,
+  diceRollPayloadSchema,
+  cursorMovePayloadSchema,
+} from '@baldur/shared';
+
+import type {
+  MapStatePayload,
+  MapToken,
+  FogRegion,
+  Wall,
+  LightSource,
+  TerrainZone,
+  ChatMessage,
+  GridType,
+  TokenType,
+  FogShape,
+  WallType,
+  DoorState,
+  LightType,
+  TerrainShape,
+  TerrainDifficulty,
+  Point,
+  WS_EVENTS,
+} from '@baldur/shared';
+
+import { WS_EVENTS as EV } from '@baldur/shared';
+
+import type { BaldurIO, BaldurSocket } from './realtime.types.js';
+import { campaignRoom, mapRoom } from './realtime.types.js';
+import {
+  SocketAuthError,
+  assertCampaignMember,
+  assertMapMember,
+  assertMapDm,
+  assertCampaignDm,
+} from './realtime.auth.js';
+import {
+  upsertPresence,
+  removePresence,
+  getCampaignPresence,
+  setUserMap,
+} from './presence.js';
+import { rollDice } from './dice.js';
+
+// ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
+
+function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
+  return {
+    id: row.id,
+    mapId: row.mapId,
+    characterId: row.characterId,
+    tokenType: row.tokenType as TokenType,
+    label: row.label,
+    imageUrl: row.imageUrl,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    rotation: row.rotation,
+    visible: row.visible,
+    zIndex: row.zIndex,
+    conditions: (row.conditions ?? []) as string[],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toFogDto(row: typeof mapFogRegions.$inferSelect): FogRegion {
+  return {
+    id: row.id,
+    mapId: row.mapId,
+    shape: row.shape as FogShape,
+    points: (row.points ?? []) as Point[],
+    revealed: row.revealed,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toWallDto(row: typeof mapWalls.$inferSelect): Wall {
+  return {
+    id: row.id,
+    mapId: row.mapId,
+    wallType: row.wallType as WallType,
+    doorState: row.doorState as DoorState | null,
+    start: { x: row.startX, y: row.startY },
+    end: { x: row.endX, y: row.endY },
+    blocksVision: row.blocksVision,
+    blocksMovement: row.blocksMovement,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toLightDto(row: typeof lightSources.$inferSelect): LightSource {
+  return {
+    id: row.id,
+    mapId: row.mapId,
+    tokenId: row.tokenId,
+    lightType: row.lightType as LightType,
+    position: { x: row.positionX, y: row.positionY },
+    brightRadius: row.brightRadius,
+    dimRadius: row.dimRadius,
+    color: row.color,
+    intensity: row.intensity,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toTerrainDto(row: typeof terrainZones.$inferSelect): TerrainZone {
+  return {
+    id: row.id,
+    mapId: row.mapId,
+    shape: row.shape as TerrainShape,
+    points: (row.points ?? []) as Point[],
+    difficulty: row.difficulty as TerrainDifficulty,
+    label: row.label,
+    color: row.color,
+    opacity: row.opacity,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// ── Error helper ────────────────────────────────────────────────────────────
+
+function emitError(socket: BaldurSocket, code: string, message: string): void {
+  socket.emit(EV.ERROR, { code, message });
+}
+
+/**
+ * Wrap an async handler so socket errors are caught and emitted back
+ * to the requesting socket rather than crashing the server.
+ */
+function guard(
+  socket: BaldurSocket,
+  fn: () => Promise<void>,
+): void {
+  fn().catch((err: unknown) => {
+    if (err instanceof SocketAuthError) {
+      emitError(socket, err.code, err.message);
+    } else {
+      const msg =
+        err instanceof Error ? err.message : 'An unexpected error occurred';
+      emitError(socket, 'INTERNAL_ERROR', msg);
+      socket.data.userId &&
+        socket
+          .to(socket.id)
+          .emit(EV.ERROR, { code: 'INTERNAL_ERROR', message: msg });
+    }
+  });
+}
+
+// ── Full map state fetch ────────────────────────────────────────────────────
+
+/**
+ * Fetch the complete map state from the DB and return it.
+ * Non-DM players receive only visible tokens.
+ */
+async function fetchMapState(
+  mapId: string,
+  isDm: boolean,
+): Promise<MapStatePayload> {
+  const db = getDb();
+
+  const [allTokens, allFog, allWalls, allLights, allTerrain] =
+    await Promise.all([
+      db.select().from(mapTokens).where(eq(mapTokens.mapId, mapId)),
+      db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId)),
+      db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId)),
+      db.select().from(lightSources).where(eq(lightSources.mapId, mapId)),
+      db.select().from(terrainZones).where(eq(terrainZones.mapId, mapId)),
+    ]);
+
+  const visibleTokens = isDm ? allTokens : allTokens.filter((t) => t.visible);
+
+  return {
+    mapId,
+    tokens: visibleTokens.map(toTokenDto),
+    fogRegions: allFog.map(toFogDto),
+    walls: allWalls.map(toWallDto),
+    lightSources: allLights.map(toLightDto),
+    terrainZones: allTerrain.map(toTerrainDto),
+  };
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Main handler registration
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Register all event handlers for a newly connected socket.
+ */
+export function registerSocketHandlers(
+  io: BaldurIO,
+  socket: BaldurSocket,
+): void {
+  const userId = socket.data.userId;
+  const username = socket.data.username;
+
+  // ── campaign:join ──────────────────────────────────────────────────────────
+  socket.on(EV.JOIN_CAMPAIGN, (payload) => {
+    guard(socket, async () => {
+      const data = joinCampaignPayloadSchema.parse(payload);
+
+      // Verify membership
+      await assertCampaignMember(userId, data.campaignId);
+
+      // Join the campaign room
+      await socket.join(campaignRoom(data.campaignId));
+
+      // Track presence
+      upsertPresence(userId, username, data.campaignId, null);
+
+      // Broadcast updated presence to the campaign room
+      const presence = getCampaignPresence(data.campaignId);
+      io.to(campaignRoom(data.campaignId)).emit(EV.PRESENCE_UPDATE, {
+        campaignId: data.campaignId,
+        users: presence,
+      });
+    });
+  });
+
+  // ── campaign:leave ─────────────────────────────────────────────────────────
+  socket.on(EV.LEAVE_CAMPAIGN, (payload) => {
+    guard(socket, async () => {
+      const data = leaveCampaignPayloadSchema.parse(payload);
+
+      await socket.leave(campaignRoom(data.campaignId));
+      removePresence(userId);
+
+      const presence = getCampaignPresence(data.campaignId);
+      io.to(campaignRoom(data.campaignId)).emit(EV.PRESENCE_UPDATE, {
+        campaignId: data.campaignId,
+        users: presence,
+      });
+    });
+  });
+
+  // ── map:join ───────────────────────────────────────────────────────────────
+  socket.on(EV.JOIN_MAP, (payload) => {
+    guard(socket, async () => {
+      const data = joinMapPayloadSchema.parse(payload);
+
+      const { campaignId, isDm } = await assertMapMember(userId, data.mapId);
+
+      // Join map room (also ensure campaign room is joined)
+      await socket.join(mapRoom(data.mapId));
+      await socket.join(campaignRoom(campaignId));
+
+      // Update presence
+      upsertPresence(userId, username, campaignId, data.mapId);
+      setUserMap(userId, data.mapId);
+
+      // Send full map state to this socket
+      const state = await fetchMapState(data.mapId, isDm);
+      socket.emit(EV.MAP_STATE, state);
+
+      // Broadcast updated presence to campaign room
+      const presence = getCampaignPresence(campaignId);
+      io.to(campaignRoom(campaignId)).emit(EV.PRESENCE_UPDATE, {
+        campaignId,
+        users: presence,
+      });
+    });
+  });
+
+  // ── map:leave ──────────────────────────────────────────────────────────────
+  socket.on(EV.LEAVE_MAP, (payload) => {
+    guard(socket, async () => {
+      const data = leaveMapPayloadSchema.parse(payload);
+
+      await socket.leave(mapRoom(data.mapId));
+      setUserMap(userId, null);
+
+      // Find which campaign this map belongs to for presence broadcast
+      const db = getDb();
+      const map = await db.query.maps.findFirst({
+        where: eq(maps.id, data.mapId),
+      });
+
+      if (map) {
+        upsertPresence(userId, username, map.campaignId, null);
+        const presence = getCampaignPresence(map.campaignId);
+        io.to(campaignRoom(map.campaignId)).emit(EV.PRESENCE_UPDATE, {
+          campaignId: map.campaignId,
+          users: presence,
+        });
+      }
+    });
+  });
+
+  // ── token:move ─────────────────────────────────────────────────────────────
+  socket.on(EV.TOKEN_MOVE, (payload) => {
+    guard(socket, async () => {
+      const data = tokenMovePayloadSchema.parse(payload);
+
+      const { isDm } = await assertMapMember(userId, data.mapId);
+
+      const db = getDb();
+      const token = await db.query.mapTokens.findFirst({
+        where: and(
+          eq(mapTokens.id, data.tokenId),
+          eq(mapTokens.mapId, data.mapId),
+        ),
+      });
+
+      if (!token) {
+        throw new SocketAuthError('TOKEN_NOT_FOUND', 'Token not found');
+      }
+
+      // Players can only move tokens linked to their own character
+      if (!isDm && token.characterId) {
+        // Allow movement of own-character tokens; block NPC/unlinked tokens
+        const player = await getDb().query.campaignPlayers.findFirst({
+          where: (cp) =>
+            and(eq(cp.userId, userId), eq(cp.characterId, token.characterId!)),
+        });
+
+        if (!player) {
+          throw new SocketAuthError(
+            'NOT_TOKEN_OWNER',
+            'You can only move your own character token',
+          );
+        }
+      } else if (!isDm && !token.characterId) {
+        throw new SocketAuthError(
+          'NOT_DM',
+          'Only the DM can move NPC tokens',
+        );
+      }
+
+      // Persist the move
+      await db
+        .update(mapTokens)
+        .set({ x: data.x, y: data.y, updatedAt: new Date() })
+        .where(eq(mapTokens.id, data.tokenId));
+
+      // Broadcast to all in the map room
+      io.to(mapRoom(data.mapId)).emit(EV.TOKEN_MOVE, {
+        mapId: data.mapId,
+        tokenId: data.tokenId,
+        x: data.x,
+        y: data.y,
+      });
+    });
+  });
+
+  // ── token:create ───────────────────────────────────────────────────────────
+  socket.on(EV.TOKEN_CREATE, (payload) => {
+    guard(socket, async () => {
+      const data = tokenCreatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [inserted] = await db
+        .insert(mapTokens)
+        .values({
+          id: data.token.id ?? uuidv4(),
+          mapId: data.mapId,
+          characterId: data.token.characterId ?? null,
+          tokenType: data.token.tokenType ?? 'npc',
+          label: data.token.label,
+          imageUrl: data.token.imageUrl ?? null,
+          x: data.token.x,
+          y: data.token.y,
+          width: data.token.width ?? 1,
+          height: data.token.height ?? 1,
+          rotation: data.token.rotation ?? 0,
+          visible: data.token.visible ?? true,
+          zIndex: data.token.zIndex ?? 0,
+          conditions: data.token.conditions ?? [],
+        })
+        .returning();
+
+      if (!inserted) throw new Error('Failed to create token');
+
+      io.to(mapRoom(data.mapId)).emit(EV.TOKEN_CREATE, {
+        mapId: data.mapId,
+        token: toTokenDto(inserted),
+      });
+    });
+  });
+
+  // ── token:update ───────────────────────────────────────────────────────────
+  socket.on(EV.TOKEN_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = tokenUpdatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [updated] = await db
+        .update(mapTokens)
+        .set({
+          ...(data.changes.label !== undefined && { label: data.changes.label }),
+          ...(data.changes.imageUrl !== undefined && { imageUrl: data.changes.imageUrl }),
+          ...(data.changes.x !== undefined && { x: data.changes.x }),
+          ...(data.changes.y !== undefined && { y: data.changes.y }),
+          ...(data.changes.width !== undefined && { width: data.changes.width }),
+          ...(data.changes.height !== undefined && { height: data.changes.height }),
+          ...(data.changes.rotation !== undefined && { rotation: data.changes.rotation }),
+          ...(data.changes.visible !== undefined && { visible: data.changes.visible }),
+          ...(data.changes.zIndex !== undefined && { zIndex: data.changes.zIndex }),
+          ...(data.changes.conditions !== undefined && { conditions: data.changes.conditions }),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)))
+        .returning();
+
+      if (!updated) throw new SocketAuthError('TOKEN_NOT_FOUND', 'Token not found');
+
+      io.to(mapRoom(data.mapId)).emit(EV.TOKEN_UPDATE, {
+        mapId: data.mapId,
+        tokenId: data.tokenId,
+        changes: toTokenDto(updated),
+      });
+    });
+  });
+
+  // ── token:delete ───────────────────────────────────────────────────────────
+  socket.on(EV.TOKEN_DELETE, (payload) => {
+    guard(socket, async () => {
+      const data = tokenDeletePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      await db
+        .delete(mapTokens)
+        .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)));
+
+      io.to(mapRoom(data.mapId)).emit(EV.TOKEN_DELETE, {
+        mapId: data.mapId,
+        tokenId: data.tokenId,
+      });
+    });
+  });
+
+  // ── fog:create ─────────────────────────────────────────────────────────────
+  socket.on(EV.FOG_CREATE, (payload) => {
+    guard(socket, async () => {
+      const data = fogCreatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [inserted] = await db
+        .insert(mapFogRegions)
+        .values({
+          id: data.fogRegion.id ?? uuidv4(),
+          mapId: data.mapId,
+          shape: data.fogRegion.shape,
+          points: data.fogRegion.points,
+          revealed: data.fogRegion.revealed ?? false,
+        })
+        .returning();
+
+      if (!inserted) throw new Error('Failed to create fog region');
+
+      io.to(mapRoom(data.mapId)).emit(EV.FOG_CREATE, {
+        mapId: data.mapId,
+        fogRegion: toFogDto(inserted),
+      });
+    });
+  });
+
+  // ── fog:update ─────────────────────────────────────────────────────────────
+  socket.on(EV.FOG_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = fogUpdatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [updated] = await db
+        .update(mapFogRegions)
+        .set({
+          ...(data.changes.shape !== undefined && { shape: data.changes.shape }),
+          ...(data.changes.points !== undefined && { points: data.changes.points }),
+          ...(data.changes.revealed !== undefined && { revealed: data.changes.revealed }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(mapFogRegions.id, data.fogRegionId),
+            eq(mapFogRegions.mapId, data.mapId),
+          ),
+        )
+        .returning();
+
+      if (!updated) throw new SocketAuthError('FOG_NOT_FOUND', 'Fog region not found');
+
+      io.to(mapRoom(data.mapId)).emit(EV.FOG_UPDATE, {
+        mapId: data.mapId,
+        fogRegionId: data.fogRegionId,
+        changes: toFogDto(updated),
+      });
+    });
+  });
+
+  // ── fog:delete ─────────────────────────────────────────────────────────────
+  socket.on(EV.FOG_DELETE, (payload) => {
+    guard(socket, async () => {
+      const data = fogDeletePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      await db
+        .delete(mapFogRegions)
+        .where(
+          and(
+            eq(mapFogRegions.id, data.fogRegionId),
+            eq(mapFogRegions.mapId, data.mapId),
+          ),
+        );
+
+      io.to(mapRoom(data.mapId)).emit(EV.FOG_DELETE, {
+        mapId: data.mapId,
+        fogRegionId: data.fogRegionId,
+      });
+    });
+  });
+
+  // ── wall:create ────────────────────────────────────────────────────────────
+  socket.on(EV.WALL_CREATE, (payload) => {
+    guard(socket, async () => {
+      const data = wallCreatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [inserted] = await db
+        .insert(mapWalls)
+        .values({
+          id: data.wall.id ?? uuidv4(),
+          mapId: data.mapId,
+          wallType: data.wall.wallType,
+          doorState: data.wall.doorState ?? null,
+          startX: data.wall.start.x,
+          startY: data.wall.start.y,
+          endX: data.wall.end.x,
+          endY: data.wall.end.y,
+          blocksVision: data.wall.blocksVision ?? true,
+          blocksMovement: data.wall.blocksMovement ?? true,
+        })
+        .returning();
+
+      if (!inserted) throw new Error('Failed to create wall');
+
+      io.to(mapRoom(data.mapId)).emit(EV.WALL_CREATE, {
+        mapId: data.mapId,
+        wall: toWallDto(inserted),
+      });
+    });
+  });
+
+  // ── wall:update ────────────────────────────────────────────────────────────
+  socket.on(EV.WALL_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = wallUpdatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [updated] = await db
+        .update(mapWalls)
+        .set({
+          ...(data.changes.wallType !== undefined && { wallType: data.changes.wallType }),
+          ...(data.changes.doorState !== undefined && { doorState: data.changes.doorState }),
+          ...(data.changes.start !== undefined && {
+            startX: data.changes.start.x,
+            startY: data.changes.start.y,
+          }),
+          ...(data.changes.end !== undefined && {
+            endX: data.changes.end.x,
+            endY: data.changes.end.y,
+          }),
+          ...(data.changes.blocksVision !== undefined && { blocksVision: data.changes.blocksVision }),
+          ...(data.changes.blocksMovement !== undefined && { blocksMovement: data.changes.blocksMovement }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(eq(mapWalls.id, data.wallId), eq(mapWalls.mapId, data.mapId)),
+        )
+        .returning();
+
+      if (!updated) throw new SocketAuthError('WALL_NOT_FOUND', 'Wall not found');
+
+      io.to(mapRoom(data.mapId)).emit(EV.WALL_UPDATE, {
+        mapId: data.mapId,
+        wallId: data.wallId,
+        changes: toWallDto(updated),
+      });
+    });
+  });
+
+  // ── wall:delete ────────────────────────────────────────────────────────────
+  socket.on(EV.WALL_DELETE, (payload) => {
+    guard(socket, async () => {
+      const data = wallDeletePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      await db
+        .delete(mapWalls)
+        .where(and(eq(mapWalls.id, data.wallId), eq(mapWalls.mapId, data.mapId)));
+
+      io.to(mapRoom(data.mapId)).emit(EV.WALL_DELETE, {
+        mapId: data.mapId,
+        wallId: data.wallId,
+      });
+    });
+  });
+
+  // ── light:create ───────────────────────────────────────────────────────────
+  socket.on(EV.LIGHT_CREATE, (payload) => {
+    guard(socket, async () => {
+      const data = lightCreatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [inserted] = await db
+        .insert(lightSources)
+        .values({
+          id: data.lightSource.id ?? uuidv4(),
+          mapId: data.mapId,
+          tokenId: data.lightSource.tokenId ?? null,
+          lightType: data.lightSource.lightType,
+          positionX: data.lightSource.position.x,
+          positionY: data.lightSource.position.y,
+          brightRadius: data.lightSource.brightRadius,
+          dimRadius: data.lightSource.dimRadius,
+          color: data.lightSource.color ?? '#ffffff',
+          intensity: data.lightSource.intensity ?? 1,
+        })
+        .returning();
+
+      if (!inserted) throw new Error('Failed to create light source');
+
+      io.to(mapRoom(data.mapId)).emit(EV.LIGHT_CREATE, {
+        mapId: data.mapId,
+        lightSource: toLightDto(inserted),
+      });
+    });
+  });
+
+  // ── light:update ───────────────────────────────────────────────────────────
+  socket.on(EV.LIGHT_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = lightUpdatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [updated] = await db
+        .update(lightSources)
+        .set({
+          ...(data.changes.lightType !== undefined && { lightType: data.changes.lightType }),
+          ...(data.changes.position !== undefined && {
+            positionX: data.changes.position.x,
+            positionY: data.changes.position.y,
+          }),
+          ...(data.changes.brightRadius !== undefined && { brightRadius: data.changes.brightRadius }),
+          ...(data.changes.dimRadius !== undefined && { dimRadius: data.changes.dimRadius }),
+          ...(data.changes.color !== undefined && { color: data.changes.color }),
+          ...(data.changes.intensity !== undefined && { intensity: data.changes.intensity }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(lightSources.id, data.lightSourceId),
+            eq(lightSources.mapId, data.mapId),
+          ),
+        )
+        .returning();
+
+      if (!updated) throw new SocketAuthError('LIGHT_NOT_FOUND', 'Light source not found');
+
+      io.to(mapRoom(data.mapId)).emit(EV.LIGHT_UPDATE, {
+        mapId: data.mapId,
+        lightSourceId: data.lightSourceId,
+        changes: toLightDto(updated),
+      });
+    });
+  });
+
+  // ── light:delete ───────────────────────────────────────────────────────────
+  socket.on(EV.LIGHT_DELETE, (payload) => {
+    guard(socket, async () => {
+      const data = lightDeletePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      await db
+        .delete(lightSources)
+        .where(
+          and(
+            eq(lightSources.id, data.lightSourceId),
+            eq(lightSources.mapId, data.mapId),
+          ),
+        );
+
+      io.to(mapRoom(data.mapId)).emit(EV.LIGHT_DELETE, {
+        mapId: data.mapId,
+        lightSourceId: data.lightSourceId,
+      });
+    });
+  });
+
+  // ── terrain:create ─────────────────────────────────────────────────────────
+  socket.on(EV.TERRAIN_CREATE, (payload) => {
+    guard(socket, async () => {
+      const data = terrainCreatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [inserted] = await db
+        .insert(terrainZones)
+        .values({
+          id: data.terrainZone.id ?? uuidv4(),
+          mapId: data.mapId,
+          shape: data.terrainZone.shape,
+          points: data.terrainZone.points,
+          difficulty: data.terrainZone.difficulty,
+          label: data.terrainZone.label ?? null,
+          color: data.terrainZone.color ?? '#888888',
+          opacity: data.terrainZone.opacity ?? 0.4,
+        })
+        .returning();
+
+      if (!inserted) throw new Error('Failed to create terrain zone');
+
+      io.to(mapRoom(data.mapId)).emit(EV.TERRAIN_CREATE, {
+        mapId: data.mapId,
+        terrainZone: toTerrainDto(inserted),
+      });
+    });
+  });
+
+  // ── terrain:update ─────────────────────────────────────────────────────────
+  socket.on(EV.TERRAIN_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = terrainUpdatePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      const [updated] = await db
+        .update(terrainZones)
+        .set({
+          ...(data.changes.shape !== undefined && { shape: data.changes.shape }),
+          ...(data.changes.points !== undefined && { points: data.changes.points }),
+          ...(data.changes.difficulty !== undefined && { difficulty: data.changes.difficulty }),
+          ...(data.changes.label !== undefined && { label: data.changes.label }),
+          ...(data.changes.color !== undefined && { color: data.changes.color }),
+          ...(data.changes.opacity !== undefined && { opacity: data.changes.opacity }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(terrainZones.id, data.terrainZoneId),
+            eq(terrainZones.mapId, data.mapId),
+          ),
+        )
+        .returning();
+
+      if (!updated) throw new SocketAuthError('TERRAIN_NOT_FOUND', 'Terrain zone not found');
+
+      io.to(mapRoom(data.mapId)).emit(EV.TERRAIN_UPDATE, {
+        mapId: data.mapId,
+        terrainZoneId: data.terrainZoneId,
+        changes: toTerrainDto(updated),
+      });
+    });
+  });
+
+  // ── terrain:delete ─────────────────────────────────────────────────────────
+  socket.on(EV.TERRAIN_DELETE, (payload) => {
+    guard(socket, async () => {
+      const data = terrainDeletePayloadSchema.parse(payload);
+
+      await assertMapDm(userId, data.mapId);
+
+      const db = getDb();
+      await db
+        .delete(terrainZones)
+        .where(
+          and(
+            eq(terrainZones.id, data.terrainZoneId),
+            eq(terrainZones.mapId, data.mapId),
+          ),
+        );
+
+      io.to(mapRoom(data.mapId)).emit(EV.TERRAIN_DELETE, {
+        mapId: data.mapId,
+        terrainZoneId: data.terrainZoneId,
+      });
+    });
+  });
+
+  // ── chat:message ───────────────────────────────────────────────────────────
+  socket.on(EV.CHAT_MESSAGE, (payload) => {
+    guard(socket, async () => {
+      const data = chatMessagePayloadSchema.parse(payload);
+
+      await assertCampaignMember(userId, data.campaignId);
+
+      const message: ChatMessage = {
+        id: uuidv4(),
+        campaignId: data.campaignId,
+        mapId: data.mapId,
+        userId,
+        username,
+        type: data.type,
+        content: data.content,
+        whisperTo: data.whisperTo ?? [],
+        diceRoll: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (data.whisperTo && data.whisperTo.length > 0) {
+        // Whisper: send only to sender and targeted sockets
+        socket.emit(EV.CHAT_MESSAGE, { message });
+
+        for (const targetUserId of data.whisperTo) {
+          // Find sockets in campaign room with matching userId
+          const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+          for (const s of roomSockets) {
+            if (s.data.userId === targetUserId) {
+              s.emit(EV.CHAT_MESSAGE, { message });
+            }
+          }
+        }
+      } else {
+        // Broadcast to campaign room
+        io.to(campaignRoom(data.campaignId)).emit(EV.CHAT_MESSAGE, { message });
+      }
+    });
+  });
+
+  // ── dice:roll ──────────────────────────────────────────────────────────────
+  socket.on(EV.DICE_ROLL, (payload) => {
+    guard(socket, async () => {
+      const data = diceRollPayloadSchema.parse(payload);
+
+      await assertCampaignMember(userId, data.campaignId);
+
+      const roll = rollDice(data.expression);
+
+      const message: ChatMessage = {
+        id: uuidv4(),
+        campaignId: data.campaignId,
+        mapId: data.mapId,
+        userId,
+        username,
+        type: 'dice_roll',
+        content: `${username} rolled ${data.expression}: ${roll.total}`,
+        whisperTo: [],
+        diceRoll: roll,
+        createdAt: new Date().toISOString(),
+      };
+
+      io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL, {
+        message,
+        roll,
+      });
+    });
+  });
+
+  // ── cursor:move ────────────────────────────────────────────────────────────
+  socket.on(EV.CURSOR_MOVE, (payload) => {
+    guard(socket, async () => {
+      const data = cursorMovePayloadSchema.parse(payload);
+
+      // Broadcast to everyone else in the map room (exclude sender)
+      socket.to(mapRoom(data.mapId)).emit(EV.CURSOR_MOVE, {
+        userId,
+        username,
+        mapId: data.mapId,
+        position: data.position,
+      });
+    });
+  });
+
+  // ── ping ───────────────────────────────────────────────────────────────────
+  socket.on(EV.PING, () => {
+    socket.emit(EV.PONG);
+  });
+
+  // ── disconnect ─────────────────────────────────────────────────────────────
+  socket.on('disconnect', () => {
+    const record = (socket as any)._campaignId as string | undefined;
+
+    // Collect campaign IDs from joined rooms for presence cleanup
+    const campaignIds = new Set<string>();
+    for (const room of socket.rooms) {
+      if (room.startsWith('campaign:')) {
+        campaignIds.add(room.slice('campaign:'.length));
+      }
+    }
+
+    removePresence(userId);
+
+    // Broadcast departure to each campaign the user was in
+    for (const cId of campaignIds) {
+      const presence = getCampaignPresence(cId);
+      io.to(campaignRoom(cId)).emit(EV.PRESENCE_UPDATE, {
+        campaignId: cId,
+        users: presence,
+      });
+    }
+  });
+}

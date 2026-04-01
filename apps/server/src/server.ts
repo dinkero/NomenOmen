@@ -17,6 +17,7 @@ import { loadEnv, env } from './config/index.js';
 import { buildApp } from './app.js';
 import { closeDb } from './db/index.js';
 import { closeRedis, getRedis } from './db/redis.js';
+import { initRealtimeServer, closeRealtimeServer } from './modules/realtime/index.js';
 
 async function main() {
   // Validate environment variables (already loaded by dotenv above)
@@ -33,6 +34,7 @@ async function main() {
   // Graceful shutdown handler
   const shutdown = async (signal: string) => {
     app.log.info(`Received ${signal}, shutting down...`);
+    await closeRealtimeServer();
     await app.close();
     await closeRedis();
     await closeDb();
@@ -46,6 +48,10 @@ async function main() {
   try {
     await app.listen({ port: config.PORT, host: '0.0.0.0' });
     app.log.info(`🎲 BALDUR server listening on http://0.0.0.0:${config.PORT}`);
+
+    // Initialise Socket.io AFTER listen() so app.server is bound
+    await initRealtimeServer(app);
+    app.log.info('🔌 Realtime (Socket.io) server ready');
   } catch (err) {
     app.log.error(err);
     process.exit(1);

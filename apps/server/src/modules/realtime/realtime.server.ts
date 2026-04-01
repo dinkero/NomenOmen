@@ -1,0 +1,132 @@
+// ---------------------------------------------------------------------------
+// Socket.io server setup with Redis adapter — Milestone 4
+// ---------------------------------------------------------------------------
+
+import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
+import Redis from 'ioredis';
+import type { FastifyInstance } from 'fastify';
+
+import { env } from '../../config/index.js';
+import type { BaldurIO } from './realtime.types.js';
+import { registerSocketHandlers } from './realtime.handlers.js';
+
+let _io: BaldurIO | null = null;
+
+/**
+ * Initialise the Socket.io server, attach it to the Fastify HTTP server,
+ * configure the Redis pub/sub adapter, set up JWT authentication middleware,
+ * and register per-socket event handlers.
+ *
+ * Must be called **after** `app.listen()` so the underlying http.Server
+ * is available.
+ */
+export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO> {
+  if (_io) return _io;
+
+  const config = env();
+
+  // ── Build CORS origins list from config ─────────────────────────────────
+  const origins = config.CORS_ORIGIN.split(',').map((o) => o.trim());
+
+  // ── Create Socket.io server ─────────────────────────────────────────────
+  const io: BaldurIO = new Server(app.server, {
+    cors: {
+      origin: origins,
+      methods: ['GET', 'POST'],
+      credentials: true,
+    },
+    // Allow both WebSocket and long-polling transports
+    transports: ['websocket', 'polling'],
+    // Ping / keepalive
+    pingInterval: 25_000,
+    pingTimeout: 60_000,
+  });
+
+  // ── Redis pub/sub adapter ────────────────────────────────────────────────
+  // Two separate Redis connections are required by the adapter: one to
+  // publish events and one to subscribe to events from other processes.
+  const pubClient = new Redis(config.REDIS_URL, { lazyConnect: true });
+  const subClient = pubClient.duplicate();
+
+  await Promise.all([pubClient.connect(), subClient.connect()]);
+
+  io.adapter(createAdapter(pubClient, subClient));
+
+  app.log.info('Socket.io Redis adapter connected');
+
+  // ── JWT authentication middleware ────────────────────────────────────────
+  // The client must pass its access token as a handshake query param or
+  // in the Authorization header:
+  //   socket = io(url, { auth: { token: '<jwt>' } })
+  io.use(async (socket, next) => {
+    try {
+      const raw: unknown =
+        socket.handshake.auth?.token ??
+        socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, '');
+
+      if (!raw || typeof raw !== 'string') {
+        return next(new Error('Authentication required'));
+      }
+
+      // Verify JWT using the same secret as Fastify
+      const decoded = app.jwt.verify<{
+        sub: string;
+        email: string;
+        username: string;
+      }>(raw);
+
+      socket.data.userId = decoded.sub;
+      socket.data.username = decoded.username;
+
+      next();
+    } catch {
+      next(new Error('Invalid or expired token'));
+    }
+  });
+
+  // ── Per-connection handler ────────────────────────────────────────────────
+  io.on('connection', (socket) => {
+    app.log.debug(
+      { socketId: socket.id, userId: socket.data.userId },
+      'Socket connected',
+    );
+
+    registerSocketHandlers(io, socket);
+
+    socket.on('disconnect', (reason) => {
+      app.log.debug(
+        { socketId: socket.id, userId: socket.data.userId, reason },
+        'Socket disconnected',
+      );
+    });
+  });
+
+  _io = io;
+  app.log.info('Socket.io server initialised');
+
+  return io;
+}
+
+/**
+ * Return the singleton Socket.io server instance.
+ * Throws if {@link initRealtimeServer} has not been called yet.
+ */
+export function getIO(): BaldurIO {
+  if (!_io) {
+    throw new Error('Socket.io server not initialised. Call initRealtimeServer() first.');
+  }
+  return _io;
+}
+
+/**
+ * Gracefully close the Socket.io server (called on process shutdown).
+ */
+export async function closeRealtimeServer(): Promise<void> {
+  if (_io) {
+    await new Promise<void>((resolve, reject) =>
+      _io!.close((err) => (err ? reject(err) : resolve())),
+    );
+    _io = null;
+  }
+}
