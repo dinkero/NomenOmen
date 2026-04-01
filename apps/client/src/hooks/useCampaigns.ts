@@ -44,8 +44,20 @@ export function useCreateCampaign() {
   });
 }
 
-/** Join a campaign via invite code. */
+/** Join a campaign via invite code only (no campaign ID required). */
 export function useJoinCampaign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (inviteCode: string) =>
+      campaignService.joinCampaignByCode(inviteCode),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['campaigns'] });
+    },
+  });
+}
+
+/** Join a campaign via invite code + campaign ID (legacy). */
+export function useJoinCampaignById() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({

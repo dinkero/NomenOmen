@@ -83,7 +83,21 @@ export default async function campaignsRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  // ── POST /campaigns/:id/join ───────────────────────────────────────────────
+  // ── POST /campaigns/join — Join by invite code only (no campaign ID needed)
+  app.post<{ Body: JoinCampaignBody }>(
+    '/join',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const body = joinCampaignSchema.parse(request.body);
+      const result = await campaignsService.joinCampaignByCode(
+        userId,
+        body.inviteCode,
+      );
+      return reply.status(201).send(result);
+    },
+  );
+
+  // ── POST /campaigns/:id/join ── Legacy route (invite code + campaign ID)
   app.post<{ Params: CampaignParams; Body: JoinCampaignBody }>(
     '/:id/join',
     async (request, reply) => {

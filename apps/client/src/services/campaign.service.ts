@@ -45,6 +45,17 @@ export function deleteCampaign(id: string): Promise<void> {
   return apiFetch<void>(`/campaigns/${id}`, { method: 'DELETE' });
 }
 
+/** Join campaign using invite code only — no campaign ID required. */
+export function joinCampaignByCode(
+  inviteCode: string,
+): Promise<CampaignPlayerResponse> {
+  return apiFetch<CampaignPlayerResponse>('/campaigns/join', {
+    method: 'POST',
+    body: JSON.stringify({ inviteCode }),
+  });
+}
+
+/** Join campaign using invite code + campaign ID (legacy). */
 export function joinCampaign(
   id: string,
   input: JoinCampaignInput,

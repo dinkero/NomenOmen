@@ -5,8 +5,14 @@
 import type { CampaignPlayer } from '../../types';
 import { capitalize, formatDate } from '../../utils/format';
 
+// Extended type that includes username from the joined query
+interface PlayerWithUsername extends CampaignPlayer {
+  username?: string;
+  email?: string;
+}
+
 interface CampaignPlayerListProps {
-  players: CampaignPlayer[];
+  players: PlayerWithUsername[];
 }
 
 export function CampaignPlayerList({ players }: CampaignPlayerListProps) {
@@ -23,9 +29,8 @@ export function CampaignPlayerList({ players }: CampaignPlayerListProps) {
       <table className="w-full text-left text-sm">
         <thead className="border-b border-[var(--color-border)] bg-[var(--color-surface-alt)]">
           <tr>
-            <th className="px-4 py-2 font-medium">User ID</th>
+            <th className="px-4 py-2 font-medium">Player</th>
             <th className="px-4 py-2 font-medium">Role</th>
-            <th className="px-4 py-2 font-medium">Character</th>
             <th className="px-4 py-2 font-medium">Joined</th>
           </tr>
         </thead>
@@ -35,8 +40,17 @@ export function CampaignPlayerList({ players }: CampaignPlayerListProps) {
               key={`${p.campaignId}-${p.userId}`}
               className="border-b border-[var(--color-border)] last:border-0"
             >
-              <td className="px-4 py-2 font-mono text-xs">
-                {p.userId.slice(0, 8)}…
+              <td className="px-4 py-2">
+                <div className="flex flex-col">
+                  <span className="font-medium">
+                    {p.username ?? `User ${p.userId.slice(0, 6)}`}
+                  </span>
+                  {p.email && (
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      {p.email}
+                    </span>
+                  )}
+                </div>
               </td>
               <td className="px-4 py-2">
                 <span
@@ -48,9 +62,6 @@ export function CampaignPlayerList({ players }: CampaignPlayerListProps) {
                 >
                   {capitalize(p.role)}
                 </span>
-              </td>
-              <td className="px-4 py-2 text-[var(--color-text-muted)]">
-                {p.characterId ? p.characterId.slice(0, 8) + '…' : '—'}
               </td>
               <td className="px-4 py-2 text-[var(--color-text-muted)]">
                 {formatDate(p.joinedAt)}

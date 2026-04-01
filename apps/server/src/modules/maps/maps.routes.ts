@@ -88,13 +88,24 @@ export default async function mapsRoutes(app: FastifyInstance) {
     },
   );
 
-  // GET /maps/:mapId — Get a map with all entities
+  // GET /maps/:mapId — Get a map with all entities (standalone route)
   app.get<{ Params: MapParams }>('/maps/:mapId', async (request, reply) => {
     const userId = request.user.sub;
     const { mapId } = request.params;
     const result = await mapsService.getMap(userId, mapId);
     return reply.send(result);
   });
+
+  // GET /campaigns/:campaignId/maps/:mapId — Get a map (campaign-scoped alias, used by client)
+  app.get<{ Params: CampaignParams & MapParams }>(
+    '/campaigns/:campaignId/maps/:mapId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.getMap(userId, mapId);
+      return reply.send(result);
+    },
+  );
 
   // PATCH /maps/:mapId — Update a map
   app.patch<{ Params: MapParams; Body: unknown }>(

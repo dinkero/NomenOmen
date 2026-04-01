@@ -5,7 +5,18 @@
 import { eq, and, or, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
-import { getDb, campaigns, campaignPlayers, users } from '../../db/index.js';
+import {
+  getDb,
+  campaigns,
+  campaignPlayers,
+  users,
+  maps,
+  mapTokens,
+  mapFogRegions,
+  mapWalls,
+  lightSources,
+  terrainZones,
+} from '../../db/index.js';
 import {
   NotFoundError,
   ForbiddenError,
@@ -191,7 +202,9 @@ export async function updateCampaign(
 }
 
 /**
- * Delete a campaign. Only the DM can delete. Cascades to players.
+ * Delete a campaign. Only the DM can delete.
+ * Manually deletes all child records to handle cases where DB CASCADE
+ * constraints weren't applied (e.g. after a manual migration fix).
  */
 export async function deleteCampaign(
   userId: string,
@@ -211,7 +224,45 @@ export async function deleteCampaign(
     throw new ForbiddenError('Only the DM can delete this campaign');
   }
 
+  // Delete in dependency order to avoid FK constraint errors
+  // (in case DB cascade constraints weren't fully applied by migration)
+  // First get all map IDs for this campaign
+  const campaignMaps = await db
+    .select({ id: maps.id })
+    .from(maps)
+    .where(eq(maps.campaignId, campaignId));
+
+  for (const map of campaignMaps) {
+    await db.delete(mapTokens).where(eq(mapTokens.mapId, map.id));
+    await db.delete(mapFogRegions).where(eq(mapFogRegions.mapId, map.id));
+    await db.delete(mapWalls).where(eq(mapWalls.mapId, map.id));
+    await db.delete(lightSources).where(eq(lightSources.mapId, map.id));
+    await db.delete(terrainZones).where(eq(terrainZones.mapId, map.id));
+  }
+
+  await db.delete(maps).where(eq(maps.campaignId, campaignId));
+  await db.delete(campaignPlayers).where(eq(campaignPlayers.campaignId, campaignId));
   await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+}
+
+/**
+ * Join a campaign using only an invite code (no campaignId required).
+ */
+export async function joinCampaignByCode(
+  userId: string,
+  inviteCode: string,
+): Promise<CampaignPlayerResponse> {
+  const db = getDb();
+
+  const campaign = await db.query.campaigns.findFirst({
+    where: eq(campaigns.inviteCode, inviteCode),
+  });
+
+  if (!campaign) {
+    throw new NotFoundError('Invalid invite code — campaign not found');
+  }
+
+  return joinCampaign(userId, campaign.id, inviteCode);
 }
 
 /**
@@ -274,12 +325,28 @@ export async function getCampaignPlayers(
   // Check campaign exists and user is a member
   await assertCampaignMember(userId, campaignId);
 
-  const players = await db
-    .select()
+  // Join with users to include username and email
+  const playerRows = await db
+    .select({
+      id: campaignPlayers.id,
+      campaignId: campaignPlayers.campaignId,
+      userId: campaignPlayers.userId,
+      role: campaignPlayers.role,
+      joinedAt: campaignPlayers.joinedAt,
+      username: users.username,
+      email: users.email,
+    })
     .from(campaignPlayers)
+    .innerJoin(users, eq(campaignPlayers.userId, users.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
-  return { players: players.map(toCampaignPlayerDto) };
+  const playersDto = playerRows.map((p) => ({
+    ...toCampaignPlayerDto(p),
+    username: p.username,
+    email: p.email,
+  }));
+
+  return { players: playersDto };
 }
 
 /**
