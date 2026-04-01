@@ -1,0 +1,573 @@
+// ---------------------------------------------------------------------------
+// MapPage — Full-screen VTT game session view — Milestones 3-4
+//
+// Layout:
+//   ┌─────────────────────────── SessionTopBar ───────────────────────────┐
+//   │ PartyPanel │       Map viewport (PixiJS)         │   RightPanel      │
+//   │  (left)    │  [DmToolbar overlaid on left edge]  │  (sheet/inv/spl)  │
+//   │            │                                     │                   │
+//   └────────────┴──────────── ChatPanel (bottom) ─────┴───────────────────┘
+//
+// Token sync model:
+//  1. On mount, React Query fetches the map detail (HTTP).  Its `tokens` array
+//     seeds the display until the socket sends `map:state`.
+//  2. On socket connect / reconnect the hook emits `map:join`.  The server
+//     responds with `map:state` which contains the authoritative token list.
+//     `handleMapState` replaces `rtTokens` entirely — this is the hydration path.
+//  3. When any client moves a token, the server broadcasts `token:move`.
+//     `handleRtTokenMove` patches only the moved token's (x, y) in `rtTokens`.
+//  4. When the *local* player drags their token:
+//     a. `handleCanvasTokenMove` applies an optimistic patch to `rtTokens`
+//        immediately so the canvas snaps to the new position without waiting.
+//     b. It emits `token:move` via the socket (which the server persists and
+//        re-broadcasts to all clients including the mover).
+//     c. It also fires the HTTP `useMoveToken` mutation as a persistence
+//        fallback in case the socket path fails.
+//     d. When the server broadcast arrives back at this client it patches the
+//        same token again — because it's idempotent (same x, y) this is
+//        visually a no-op.
+//  5. token:create / token:update / token:delete events are handled so the
+//     token list stays coherent without a full page refresh.
+//  6. `useMoveToken` no longer invalidates the React Query cache on success,
+//     preventing the HTTP response from racing against the RT state.
+//     The detail query has a 60-second staleTime so refetches are rare.
+// ---------------------------------------------------------------------------
+
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { useParams } from 'react-router';
+import { useMapDetail, useMoveToken } from '../hooks/useMaps';
+import { useMapSocket } from '../hooks/useMapSocket';
+import { useAuthStore } from '../stores/authStore';
+import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
+import { MapCanvas } from '../components/map/MapCanvas';
+import type { CanvasToken } from '../components/map/types';
+import type {
+  MapToken,
+  MapStatePayload,
+  TokenMovePayload,
+  TokenCreatePayload,
+  TokenUpdatePayload,
+  TokenDeletePayload,
+  ChatMessageBroadcast,
+  DiceRollBroadcast,
+} from '@baldur/shared';
+import type { SessionChatMessage } from '../components/session/types';
+import {
+  SessionTopBar,
+  PartyPanel,
+  RightPanel,
+  ChatPanel,
+  DmToolbar,
+} from '../components/session';
+import type { DmTool, InitiativeEntry } from '../components/session';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/** MapToken → CanvasToken. HP is not stored on MapToken; it lives in
+ *  character data fetched separately. The canvas HP bar is populated from
+ *  the token's characterId in a follow-up; for now we leave hp undefined. */
+function toCanvasToken(t: MapToken): CanvasToken {
+  return { ...t };
+}
+
+// ── Loading / Error states ─────────────────────────────────────────────────
+
+function LoadingScreen() {
+  return (
+    <div className="flex h-screen items-center justify-center bg-[var(--color-bg)]">
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-border)] border-t-[var(--color-primary)]" />
+        <p className="text-sm text-[var(--color-text-muted)]">Loading session…</p>
+      </div>
+    </div>
+  );
+}
+
+function ErrorScreen({ campaignId }: { campaignId: string }) {
+  return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
+      <span className="text-3xl">⚠</span>
+      <p className="text-sm text-red-400">Failed to load map session.</p>
+      <a
+        href={`/campaigns/${campaignId}`}
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
+      >
+        ← Back to campaign
+      </a>
+    </div>
+  );
+}
+
+/** Shown when the route is missing the mapId param (shouldn't normally happen,
+ *  but guards against broken deep links). */
+function MissingParamsScreen() {
+  return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
+      <span className="text-3xl">🗺</span>
+      <p className="text-sm text-[var(--color-text-muted)]">
+        No map specified. Please open a session via the campaign page.
+      </p>
+      <a
+        href="/"
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
+      >
+        ← Back to Dashboard
+      </a>
+    </div>
+  );
+}
+
+// ── Main page ──────────────────────────────────────────────────────────────
+
+export function MapPage() {
+  const { campaignId, mapId } = useParams<{ campaignId: string; mapId: string }>();
+  const userId = useAuthStore((s) => s.user?.id);
+  const username = useAuthStore((s) => s.user?.username) ?? 'You';
+
+  // Guard against missing route params
+  if (!campaignId || !mapId) {
+    return <MissingParamsScreen />;
+  }
+
+  return (
+    <MapPageInner
+      campaignId={campaignId}
+      mapId={mapId}
+      userId={userId}
+      username={username}
+    />
+  );
+}
+
+// ── Inner component (params guaranteed non-null) ───────────────────────────
+//
+// Split into a separate component so that all hooks receive stable,
+// non-nullable campaignId / mapId without relying on non-null assertions.
+
+interface MapPageInnerProps {
+  campaignId: string;
+  mapId: string;
+  userId: string | undefined;
+  username: string;
+}
+
+function MapPageInner({ campaignId, mapId, userId, username }: MapPageInnerProps) {
+  // ── HTTP data ─────────────────────────────────────────────────────────────
+
+  const { data, isLoading, error } = useMapDetail(campaignId, mapId);
+  const moveTokenMutation = useMoveToken(campaignId, mapId);
+
+  // ── Realtime token state ───────────────────────────────────────────────────
+  //
+  // `rtTokens`:
+  //   - null  → socket hasn't sent map:state yet; fall back to HTTP tokens
+  //   - array → socket has hydrated; this is the single source of truth
+  //
+  // We use a ref alongside state for the reconciliation callbacks so they can
+  // read the latest value without stale closures in the socket event handlers.
+
+  const [rtTokens, setRtTokens] = useState<MapToken[] | null>(null);
+  const rtTokensRef = useRef<MapToken[] | null>(null);
+
+  // Keep ref in sync with state
+  useEffect(() => {
+    rtTokensRef.current = rtTokens;
+  }, [rtTokens]);
+
+  // Seed rtTokens from HTTP data the first time it arrives (before socket joins)
+  // This ensures the canvas renders tokens immediately without waiting for WS.
+  useEffect(() => {
+    if (data?.tokens && rtTokensRef.current === null) {
+      setRtTokens(data.tokens);
+    }
+  }, [data?.tokens]);
+
+  // ── Socket event handlers ─────────────────────────────────────────────────
+
+  /**
+   * map:state — authoritative full-state sent by server on join/reconnect.
+   * Replaces the entire token list.
+   */
+  const handleMapState = useCallback((payload: MapStatePayload) => {
+    setRtTokens(payload.tokens);
+  }, []);
+
+  /**
+   * token:move — incremental position update broadcast to all clients.
+   * Patches only the moved token's (x, y); leaves everything else intact.
+   */
+  const handleRtTokenMove = useCallback((payload: TokenMovePayload) => {
+    setRtTokens((prev) => {
+      if (!prev) return prev;
+      return prev.map((t) =>
+        t.id === payload.tokenId ? { ...t, x: payload.x, y: payload.y } : t,
+      );
+    });
+  }, []);
+
+  /**
+   * token:create — a new token was placed on the map (DM action).
+   */
+  const handleRtTokenCreate = useCallback((payload: TokenCreatePayload) => {
+    setRtTokens((prev) => {
+      if (!prev) return [payload.token];
+      // Avoid duplicates in case of network retry / double-emit
+      const exists = prev.some((t) => t.id === payload.token.id);
+      if (exists) return prev;
+      return [...prev, payload.token];
+    });
+  }, []);
+
+  /**
+   * token:update — token properties changed (visibility, label, conditions, etc.)
+   */
+  const handleRtTokenUpdate = useCallback((payload: TokenUpdatePayload) => {
+    setRtTokens((prev) => {
+      if (!prev) return prev;
+      return prev.map((t) =>
+        t.id === payload.tokenId ? { ...t, ...payload.changes } : t,
+      );
+    });
+  }, []);
+
+  /**
+   * token:delete — token was removed from the map.
+   */
+  const handleRtTokenDelete = useCallback((payload: TokenDeletePayload) => {
+    setRtTokens((prev) => {
+      if (!prev) return prev;
+      return prev.filter((t) => t.id !== payload.tokenId);
+    });
+  }, []);
+
+  // ── Chat / dice realtime state ────────────────────────────────────────────
+  //
+  // All messages are sourced from the server (authoritative); the array is
+  // append-only within a session and is reset on mount.  Local optimistic
+  // messages in ChatPanel are disabled when these handlers are wired.
+
+  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([]);
+
+  /**
+   * chat:message — a text/emote/system message broadcast to the campaign room.
+   * Maps the server `ChatMessage` → local `SessionChatMessage`.
+   */
+  const handleChatMessage = useCallback((payload: ChatMessageBroadcast) => {
+    const { message } = payload;
+    // Map server ChatMessageType to local SessionChatMessage type
+    let localType: SessionChatMessage['type'] = 'ooc';
+    if (message.type === 'system') localType = 'system';
+    else if (message.type === 'emote') localType = 'ic';
+    // 'text' | 'whisper' → 'ooc' (out-of-character) as default
+
+    const sessionMsg: SessionChatMessage = {
+      id: message.id,
+      author: message.username,
+      timestamp: message.createdAt,
+      content: message.content,
+      type: localType,
+    };
+    setChatMessages((prev) => {
+      // Idempotency guard — server may echo to both campaign room and whisper targets
+      if (prev.some((m) => m.id === sessionMsg.id)) return prev;
+      return [...prev, sessionMsg];
+    });
+  }, []);
+
+  /**
+   * dice:roll — the server evaluated an expression and broadcasts the result.
+   * Maps `DiceRollBroadcast` → local `SessionChatMessage` with `rollDetails`.
+   */
+  const handleDiceRoll = useCallback((payload: DiceRollBroadcast) => {
+    const { message, roll } = payload;
+    // Flatten dice groups: combine all individual die results across groups
+    const rolls = roll.dice.flatMap((g) => g.results);
+    const sessionMsg: SessionChatMessage = {
+      id: message.id,
+      author: message.username,
+      timestamp: message.createdAt,
+      content: message.content,
+      type: 'roll',
+      rollDetails: {
+        notation: roll.expression,
+        rolls,
+        total: roll.total,
+        modifier: roll.modifier,
+      },
+    };
+    setChatMessages((prev) => {
+      if (prev.some((m) => m.id === sessionMsg.id)) return prev;
+      return [...prev, sessionMsg];
+    });
+  }, []);
+
+  // ── Wire up the socket ────────────────────────────────────────────────────
+
+  const { emitTokenMove, emitChatMessage, emitDiceRoll } = useMapSocket({
+    campaignId,
+    mapId,
+    onMapState: handleMapState,
+    onTokenMove: handleRtTokenMove,
+    onTokenCreate: handleRtTokenCreate,
+    onTokenUpdate: handleRtTokenUpdate,
+    onTokenDelete: handleRtTokenDelete,
+    onChatMessage: handleChatMessage,
+    onDiceRoll: handleDiceRoll,
+  });
+
+  // ── Chat / dice action handlers ───────────────────────────────────────────
+
+  /**
+   * Called by ChatPanel when the user sends a text message.
+   * Emits the message to the server; authoritative echo lands via handleChatMessage.
+   */
+  const handleSendChatMessage = useCallback(
+    (content: string) => {
+      emitChatMessage(content, 'text');
+    },
+    [emitChatMessage],
+  );
+
+  /**
+   * Called by ChatPanel when the user rolls dice.
+   * Sends the notation expression to the server for authoritative evaluation;
+   * result arrives via handleDiceRoll.
+   */
+  const handleChatRoll = useCallback(
+    (msg: SessionChatMessage) => {
+      if (!msg.rollDetails) return;
+      emitDiceRoll(msg.rollDetails.notation);
+    },
+    [emitDiceRoll],
+  );
+
+  // ── Derived token list for the canvas ─────────────────────────────────────
+  //
+  // Priority: rtTokens (from socket) > data.tokens (from HTTP initial load)
+  // rtTokens is seeded from HTTP data above, so after first render this is
+  // always the socket-maintained list.
+
+  const tokens: CanvasToken[] = (rtTokens ?? data?.tokens ?? []).map(toCanvasToken);
+
+  // ── Player token identification ───────────────────────────────────────────
+  //
+  // A player owns a token if:
+  //   a) the token is linked to a character (characterId != null), AND
+  //   b) there is a current userId (user is authenticated).
+  //
+  // For DMs we skip assigning a player token so all tokens are movable
+  // by the DM via the DM toolbar pathway.  For players we assign the first
+  // character token (common single-character-per-player case).
+  //
+  // A robust implementation would join campaign_players to find the userId →
+  // characterId mapping; that data is available via useSessionData's campaign
+  // query and can be wired in a follow-up.
+  //
+  // Derived AFTER `tokens` so it depends on the up-to-date list.
+
+  // We need isDm for the playerToken decision; grab it from session after
+  // useSessionData is called below. Use a local ref to avoid ordering issues.
+  // For now we determine it optimistically from the HTTP campaign query.
+
+  // ── Session state (campaign info, party list, initiative) ─────────────────
+
+  const { session, party, initiative } = useSessionData({
+    campaignId,
+    mapId,
+    map: data?.map ?? null,
+    tokens,
+  });
+
+  // ── Player token: assign only to non-DM players ───────────────────────────
+
+  const playerToken = !session.isDm && userId
+    ? tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
+    : undefined;
+  const playerTokenId = playerToken?.id;
+
+  // ── Canvas interaction handlers ───────────────────────────────────────────
+
+  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+
+  /**
+   * Called by TokenLayer when the player finishes dragging their token.
+   *
+   * Flow:
+   *  1. Optimistic update — patch rtTokens immediately so the canvas doesn't
+   *     snap back while waiting for the WS round-trip.
+   *  2. Socket emit  — server persists + broadcasts to all clients.
+   *  3. HTTP mutation — persistence fallback; does NOT invalidate the query
+   *     cache (see useMoveToken in useMaps.ts).
+   */
+  const handleCanvasTokenMove = useCallback(
+    (tokenId: string, x: number, y: number) => {
+      // 1. Optimistic update
+      setRtTokens((prev) => {
+        if (!prev) return prev;
+        return prev.map((t) => (t.id === tokenId ? { ...t, x, y } : t));
+      });
+
+      // 2. Socket emit (server will re-broadcast to all clients, including us)
+      emitTokenMove(tokenId, x, y);
+
+      // 3. HTTP persistence fallback
+      moveTokenMutation.mutate({ tokenId, x, y });
+    },
+    [emitTokenMove, moveTokenMutation],
+  );
+
+  const handleTokenSelect = useCallback((id: string | null) => {
+    setSelectedTokenId(id);
+  }, []);
+
+  // ── DM toolbar ────────────────────────────────────────────────────────────
+
+  const [activeTool, setActiveTool] = useState<DmTool>('select');
+
+  // ── Initiative turn management ────────────────────────────────────────────
+  //
+  // `initiative` from useSessionData is recomputed whenever `tokens` changes.
+  // We maintain `initiativeList` as a local copy for client-side turn advancement
+  // (Next Turn button). When `initiative` changes (new tokens added/removed),
+  // we sync the local list — but preserve active-turn state by matching IDs.
+
+  const [initiativeList, setInitiativeList] = useState<InitiativeEntry[]>(initiative);
+
+  // Sync initiative list when server tokens change (new join / token added)
+  useEffect(() => {
+    if (initiative.length === 0) {
+      setInitiativeList([]);
+      return;
+    }
+    setInitiativeList((prev) => {
+      // If the set of IDs changed, rebuild from new initiative data
+      const prevIds = new Set(prev.map((e) => e.id));
+      const newIds = new Set(initiative.map((e) => e.id));
+      const sameIds =
+        prevIds.size === newIds.size && [...prevIds].every((id) => newIds.has(id));
+      if (sameIds) return prev; // IDs unchanged — keep local active state
+
+      // IDs changed: rebuild, carrying forward active mark if the active entry still exists
+      const activeId = prev.find((e) => e.isActive)?.id;
+      return initiative.map((e) => ({
+        ...e,
+        isActive: activeId ? e.id === activeId : e.isActive,
+      }));
+    });
+  }, [initiative]);
+
+  const handleNextTurn = useCallback(() => {
+    setInitiativeList((prev) => {
+      if (prev.length === 0) return prev;
+      const activeIdx = prev.findIndex((e) => e.isActive);
+      const nextIdx = (activeIdx + 1) % prev.length;
+      return prev.map((e, i) => ({ ...e, isActive: i === nextIdx }));
+    });
+  }, []);
+
+  // ── Selected party member character sheet ─────────────────────────────────
+
+  const [selectedPartyMemberId, setSelectedPartyMemberId] = useState<string | null>(null);
+
+  const selectedPartyToken = selectedPartyMemberId
+    ? tokens.find((t) => t.id === selectedPartyMemberId)
+    : null;
+  const selectedCharacterId = selectedPartyToken?.characterId ?? null;
+
+  const characterQuery = useSelectedCharacter(selectedCharacterId);
+  const characterData = characterQuery.data;
+
+  // ── Render states ─────────────────────────────────────────────────────────
+
+  if (isLoading) return <LoadingScreen />;
+  if (error || !data) return <ErrorScreen campaignId={campaignId} />;
+
+  const { map } = data;
+  const isDev = import.meta.env.DEV;
+
+  return (
+    <div
+      className="flex h-screen flex-col overflow-hidden bg-[var(--color-bg)]"
+      style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
+    >
+      {/* ── Top bar ──────────────────────────────────────────────────────── */}
+      <SessionTopBar session={session} />
+
+      {/* ── Middle: left panel + map + right panel ───────────────────────── */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+
+        {/* ── Left: party + initiative ─────────────────────────────────── */}
+        <PartyPanel
+          party={party}
+          initiative={initiativeList}
+          selectedMemberId={selectedPartyMemberId}
+          onSelectMember={setSelectedPartyMemberId}
+          onNextTurn={handleNextTurn}
+          isDm={session.isDm}
+        />
+
+        {/* ── Center: map viewport ─────────────────────────────────────── */}
+        <div className="relative min-w-0 flex-1 overflow-hidden">
+          {/* DM toolbar (only for DM) */}
+          {session.isDm && (
+            <DmToolbar activeTool={activeTool} onToolChange={setActiveTool} />
+          )}
+
+          {/* PixiJS canvas */}
+          <MapCanvas
+            map={map}
+            tokens={tokens}
+            playerTokenId={playerTokenId}
+            onTokenMove={handleCanvasTokenMove}
+            onTokenSelect={handleTokenSelect}
+            debug={isDev}
+          />
+
+          {/* Token info overlay */}
+          {selectedTokenId && (() => {
+            const tok = tokens.find((t) => t.id === selectedTokenId);
+            return tok ? (
+              <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs shadow-xl">
+                <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
+                <span className="ml-2 text-[var(--color-text-muted)]">
+                  ({tok.x}, {tok.y})
+                </span>
+                {tok.hp && (
+                  <span className="ml-2 text-green-400">
+                    HP {tok.hp.current}/{tok.hp.max}
+                  </span>
+                )}
+              </div>
+            ) : null;
+          })()}
+
+          {/* Map info / hint bar */}
+          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
+            <span>{map.gridWidth}×{map.gridHeight}</span>
+            <span>cell {map.gridCellPx}px</span>
+            <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
+            <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
+            {playerTokenId && (
+              <span className="text-green-400">● Your token</span>
+            )}
+          </div>
+        </div>
+
+        {/* ── Right: character sheet / inventory / spells ───────────────── */}
+        <RightPanel
+          character={characterData?.character}
+          abilityScores={characterData?.abilityScores}
+          classes={characterData?.classes}
+        />
+      </div>
+
+      {/* ── Bottom: chat + dice ──────────────────────────────────────────── */}
+      <ChatPanel
+        messages={chatMessages}
+        currentUser={username}
+        onSendMessage={handleSendChatMessage}
+        onRoll={handleChatRoll}
+      />
+    </div>
+  );
+}

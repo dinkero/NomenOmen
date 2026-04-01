@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// React Router 7 route definitions — Milestone 1
+// React Router 7 route definitions — Milestone 1 + 3-4 (maps)
 // ---------------------------------------------------------------------------
 
 import { createBrowserRouter } from 'react-router';
@@ -14,6 +14,7 @@ import { DashboardPage } from '../pages/DashboardPage';
 import { CampaignPage } from '../pages/CampaignPage';
 import { CharacterPage } from '../pages/CharacterPage';
 import { CharacterCreatePage } from '../pages/CharacterCreatePage';
+import { MapPage } from '../pages/MapPage';
 
 export const router = createBrowserRouter([
   // ── Public routes ───────────────────────────────────────────────────────
@@ -24,6 +25,13 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
+      // ── Full-screen VTT session (no AppShell sidebar/topbar) ────────────
+      {
+        path: 'campaigns/:campaignId/maps/:mapId',
+        element: <MapPage />,
+      },
+
+      // ── Standard app shell for the rest ─────────────────────────────────
       {
         element: <AppShell />,
         children: [

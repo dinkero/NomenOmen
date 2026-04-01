@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Client-side type re-exports from @baldur/shared — Milestone 1
+// Client-side type re-exports from @baldur/shared — Milestones 1, 3-4
 // ---------------------------------------------------------------------------
 
 export type {
@@ -39,4 +39,42 @@ export type {
   CharacterDetailResponse,
   CharacterResponse,
   CharacterListResponse,
+  // Map / VTT — Milestones 3-4
+  GridType,
+  FogShape,
+  WallType,
+  DoorState,
+  LightType,
+  TerrainDifficulty,
+  TerrainShape,
+  TokenType,
+  Point,
+  GameMap,
+  MapToken,
+  FogRegion,
+  Wall,
+  LightSource,
+  TerrainZone,
+  CreateMapInput,
+  UpdateMapInput,
+  CreateTokenInput,
+  UpdateTokenInput,
+  MapResponse,
+  MapListResponse,
+  MapDetailResponse,
+  TokenResponse,
+  TokenListResponse,
+  // Realtime / WebSocket
+  WsEventName,
+  ServerToClientEvents,
+  ClientToServerEvents,
+  MapStatePayload,
+  TokenMovePayload,
+  TokenCreatePayload,
+  TokenUpdatePayload,
+  TokenDeletePayload,
+  ChatMessage,
+  DiceRollResult,
+  PresenceEntry,
 } from '@baldur/shared';
+export { WS_EVENTS } from '@baldur/shared';

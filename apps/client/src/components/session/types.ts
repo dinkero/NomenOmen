@@ -1,0 +1,94 @@
+// ---------------------------------------------------------------------------
+// Session layout shared types — Milestones 3-4
+// ---------------------------------------------------------------------------
+
+import type { Character } from '../../types';
+
+// ── Initiative ───────────────────────────────────────────────────────────────
+
+/** Entry in the initiative tracker (can be PC, NPC, or monster). */
+export interface InitiativeEntry {
+  id: string;
+  /** Display name (character name or custom label). */
+  name: string;
+  /** Initiative roll result. */
+  initiative: number;
+  /** Remaining HP. */
+  hpCurrent: number;
+  /** Max HP. */
+  hpMax: number;
+  /** Armor class. */
+  ac: number;
+  /** Whether it is the active turn. */
+  isActive: boolean;
+  /** Whether the entry belongs to the current player. */
+  isPlayer: boolean;
+  /** Optional token/portrait URL. */
+  portraitUrl?: string | null;
+  /** Conditions applied (short labels). */
+  conditions?: string[];
+}
+
+// ── Party ────────────────────────────────────────────────────────────────────
+
+/** Compact party member summary shown in the left sidebar. */
+export interface PartyMember {
+  id: string;
+  name: string;
+  className: string;
+  level: number;
+  hpCurrent: number;
+  hpMax: number;
+  ac: number;
+  initiativeBonus: number;
+  portraitUrl?: string | null;
+  /** Whether this member belongs to the current user. */
+  isOwn: boolean;
+}
+
+// ── Chat ─────────────────────────────────────────────────────────────────────
+
+export type ChatTab = 'chat' | 'combat' | 'rolls';
+
+/** Local session chat message (distinct from the shared ChatMessage from realtime types). */
+export interface SessionChatMessage {
+  id: string;
+  author: string;
+  /** ISO-8601 */
+  timestamp: string;
+  content: string;
+  type: 'ooc' | 'ic' | 'system' | 'roll';
+  /** For roll messages — dice notation and result breakdown. */
+  rollDetails?: {
+    notation: string;
+    rolls: number[];
+    total: number;
+    modifier: number;
+  };
+}
+
+// ── DM Toolbar ───────────────────────────────────────────────────────────────
+
+export type DmTool = 'select' | 'wall' | 'fog' | 'light' | 'measure' | 'ping';
+
+export interface DmToolbarState {
+  activeTool: DmTool;
+  onToolChange: (tool: DmTool) => void;
+}
+
+// ── Right panel tabs ─────────────────────────────────────────────────────────
+
+export type RightPanelTab = 'sheet' | 'inventory' | 'spells';
+
+// ── Session context shared across sub-components ─────────────────────────────
+
+export interface SessionInfo {
+  campaignId: string;
+  mapId: string;
+  campaignName: string;
+  mapName: string;
+  /** User is the DM of this session. */
+  isDm: boolean;
+  /** Current user ID. */
+  userId: string;
+}
