@@ -8,6 +8,13 @@
       "when": 1774991639454,
       "tag": "0000_mute_paladin",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1775006400000,
+      "tag": "0001_map_vtt_tables",
+      "breakpoints": true
     }
   ]
 }

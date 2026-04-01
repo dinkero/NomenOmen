@@ -1,0 +1,239 @@
+// ---------------------------------------------------------------------------
+// Realtime / Chat / Dice Zod schemas — Milestones 3-4
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod';
+import { pointSchema, mapTokenEntitySchema, fogRegionEntitySchema, wallEntitySchema, lightSourceEntitySchema, terrainZoneEntitySchema } from './map.schema.js';
+
+// ── Enum schemas ───────────────────────────────────────────────────────────
+
+export const chatMessageTypeSchema = z.enum([
+  'text',
+  'dice_roll',
+  'emote',
+  'system',
+  'whisper',
+]);
+
+// ── Dice schemas ───────────────────────────────────────────────────────────
+
+export const dieGroupSchema = z.object({
+  count: z.number().int().min(1),
+  sides: z.number().int().min(1),
+  results: z.array(z.number().int().min(1)),
+});
+
+export const diceRollResultSchema = z.object({
+  expression: z.string(),
+  dice: z.array(dieGroupSchema),
+  modifier: z.number().int(),
+  total: z.number().int(),
+});
+
+export const diceRollInputSchema = z.object({
+  expression: z
+    .string()
+    .min(1, 'Dice expression is required')
+    .max(100, 'Dice expression is too long'),
+});
+
+// ── Chat entity schema ─────────────────────────────────────────────────────
+
+export const chatMessageEntitySchema = z.object({
+  id: z.string().uuid(),
+  campaignId: z.string().uuid(),
+  mapId: z.string().uuid().nullable(),
+  userId: z.string().uuid(),
+  username: z.string(),
+  type: chatMessageTypeSchema,
+  content: z.string(),
+  whisperTo: z.array(z.string().uuid()),
+  diceRoll: diceRollResultSchema.nullable(),
+  createdAt: z.string(),
+});
+
+// ── Presence schema ────────────────────────────────────────────────────────
+
+export const presenceEntrySchema = z.object({
+  userId: z.string().uuid(),
+  username: z.string(),
+  currentMapId: z.string().uuid().nullable(),
+  lastSeen: z.string(),
+});
+
+// ── Client → Server event payload schemas ──────────────────────────────────
+
+export const joinCampaignPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+});
+
+export const leaveCampaignPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+});
+
+export const joinMapPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+});
+
+export const leaveMapPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+});
+
+export const tokenMovePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  tokenId: z.string().uuid(),
+  x: z.number().int().min(0),
+  y: z.number().int().min(0),
+});
+
+export const chatMessagePayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  mapId: z.string().uuid().nullable(),
+  type: chatMessageTypeSchema,
+  content: z
+    .string()
+    .min(1, 'Message content is required')
+    .max(2000, 'Message is too long'),
+  whisperTo: z.array(z.string().uuid()).max(10).optional(),
+});
+
+export const diceRollPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  mapId: z.string().uuid().nullable(),
+  expression: z
+    .string()
+    .min(1, 'Dice expression is required')
+    .max(100, 'Dice expression is too long'),
+});
+
+export const cursorMovePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  position: pointSchema,
+});
+
+// ── Server → Client broadcast schemas ──────────────────────────────────────
+
+export const mapStatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  tokens: z.array(mapTokenEntitySchema),
+  fogRegions: z.array(fogRegionEntitySchema),
+  walls: z.array(wallEntitySchema),
+  lightSources: z.array(lightSourceEntitySchema),
+  terrainZones: z.array(terrainZoneEntitySchema),
+});
+
+export const tokenCreatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  token: mapTokenEntitySchema,
+});
+
+export const tokenUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  tokenId: z.string().uuid(),
+  changes: mapTokenEntitySchema.partial(),
+});
+
+export const tokenDeletePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  tokenId: z.string().uuid(),
+});
+
+export const fogCreatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  fogRegion: fogRegionEntitySchema,
+});
+
+export const fogUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  fogRegionId: z.string().uuid(),
+  changes: fogRegionEntitySchema.partial(),
+});
+
+export const fogDeletePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  fogRegionId: z.string().uuid(),
+});
+
+export const wallCreatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  wall: wallEntitySchema,
+});
+
+export const wallUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  wallId: z.string().uuid(),
+  changes: wallEntitySchema.partial(),
+});
+
+export const wallDeletePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  wallId: z.string().uuid(),
+});
+
+export const lightCreatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  lightSource: lightSourceEntitySchema,
+});
+
+export const lightUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  lightSourceId: z.string().uuid(),
+  changes: lightSourceEntitySchema.partial(),
+});
+
+export const lightDeletePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  lightSourceId: z.string().uuid(),
+});
+
+export const terrainCreatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  terrainZone: terrainZoneEntitySchema,
+});
+
+export const terrainUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  terrainZoneId: z.string().uuid(),
+  changes: terrainZoneEntitySchema.partial(),
+});
+
+export const terrainDeletePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  terrainZoneId: z.string().uuid(),
+});
+
+export const chatMessageBroadcastSchema = z.object({
+  message: chatMessageEntitySchema,
+});
+
+export const diceRollBroadcastSchema = z.object({
+  message: chatMessageEntitySchema,
+  roll: diceRollResultSchema,
+});
+
+export const cursorMoveBroadcastSchema = z.object({
+  userId: z.string().uuid(),
+  username: z.string(),
+  mapId: z.string().uuid(),
+  position: pointSchema,
+});
+
+export const presenceUpdatePayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  users: z.array(presenceEntrySchema),
+});
+
+export const wsErrorPayloadSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+
+// ── Inferred types ─────────────────────────────────────────────────────────
+
+export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;
+export type DiceRollPayloadSchema = z.infer<typeof diceRollPayloadSchema>;
+export type DiceRollInputSchema = z.infer<typeof diceRollInputSchema>;
+export type JoinCampaignPayloadSchema = z.infer<typeof joinCampaignPayloadSchema>;
+export type JoinMapPayloadSchema = z.infer<typeof joinMapPayloadSchema>;
+export type TokenMovePayloadSchema = z.infer<typeof tokenMovePayloadSchema>;
+export type CursorMovePayloadSchema = z.infer<typeof cursorMovePayloadSchema>;

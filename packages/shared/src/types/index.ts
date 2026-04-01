@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Types barrel — re-exports all domain types for Milestone 1
+// Types barrel — re-exports all domain types for Milestones 1-4
 // ---------------------------------------------------------------------------
 
 export type {
@@ -43,3 +43,93 @@ export type {
   CharacterResponse,
   CharacterListResponse,
 } from './character.js';
+
+// ── Map / VTT (Milestone 3) ───────────────────────────────────────────────
+
+export type {
+  GridType,
+  FogShape,
+  WallType,
+  DoorState,
+  LightType,
+  TerrainDifficulty,
+  TerrainShape,
+  TokenType,
+  Point,
+  GameMap,
+  MapToken,
+  FogRegion,
+  Wall,
+  LightSource,
+  TerrainZone,
+  CreateMapInput,
+  UpdateMapInput,
+  CreateTokenInput,
+  UpdateTokenInput,
+  CreateFogRegionInput,
+  UpdateFogRegionInput,
+  CreateWallInput,
+  UpdateWallInput,
+  CreateLightSourceInput,
+  UpdateLightSourceInput,
+  CreateTerrainZoneInput,
+  UpdateTerrainZoneInput,
+  MapResponse,
+  MapListResponse,
+  MapDetailResponse,
+  TokenResponse,
+  TokenListResponse,
+  FogRegionResponse,
+  FogRegionListResponse,
+  WallResponse,
+  WallListResponse,
+  LightSourceResponse,
+  LightSourceListResponse,
+  TerrainZoneResponse,
+  TerrainZoneListResponse,
+} from './map.js';
+
+// ── Realtime / Chat / Dice (Milestone 4) ───────────────────────────────────
+
+export type {
+  ChatMessageType,
+  ChatMessage,
+  DieGroup,
+  DiceRollResult,
+  DiceRollInput,
+  WsEventName,
+  JoinCampaignPayload,
+  LeaveCampaignPayload,
+  JoinMapPayload,
+  LeaveMapPayload,
+  MapStatePayload,
+  TokenCreatePayload,
+  TokenUpdatePayload,
+  TokenDeletePayload,
+  TokenMovePayload,
+  FogCreatePayload,
+  FogUpdatePayload,
+  FogDeletePayload,
+  WallCreatePayload,
+  WallUpdatePayload,
+  WallDeletePayload,
+  LightCreatePayload,
+  LightUpdatePayload,
+  LightDeletePayload,
+  TerrainCreatePayload,
+  TerrainUpdatePayload,
+  TerrainDeletePayload,
+  ChatMessagePayload,
+  DiceRollPayload,
+  ChatMessageBroadcast,
+  DiceRollBroadcast,
+  CursorMovePayload,
+  CursorMoveBroadcast,
+  PresenceEntry,
+  PresenceUpdatePayload,
+  WsErrorPayload,
+  ServerToClientEvents,
+  ClientToServerEvents,
+} from './realtime.js';
+
+export { WS_EVENTS } from './realtime.js';

@@ -1,0 +1,361 @@
+// ---------------------------------------------------------------------------
+// Realtime / WebSocket / Chat / Dice domain types — Milestones 3-4
+// ---------------------------------------------------------------------------
+
+import type { MapToken, FogRegion, Wall, LightSource, TerrainZone, Point } from './map.js';
+
+// ── Chat ───────────────────────────────────────────────────────────────────
+
+/** Chat message types. */
+export type ChatMessageType = 'text' | 'dice_roll' | 'emote' | 'system' | 'whisper';
+
+export interface ChatMessage {
+  id: string;
+  campaignId: string;
+  /** Map context (null = campaign-wide chat). */
+  mapId: string | null;
+  userId: string;
+  username: string;
+  type: ChatMessageType;
+  /** The text or formatted content of the message. */
+  content: string;
+  /** If type === 'whisper', the target userId(s). */
+  whisperTo: string[];
+  /** Attached dice roll result, if any. */
+  diceRoll: DiceRollResult | null;
+  createdAt: string; // ISO-8601
+}
+
+// ── Dice ───────────────────────────────────────────────────────────────────
+
+/** A single die in a roll expression (e.g. 2d6 → count=2, sides=6). */
+export interface DieGroup {
+  count: number;
+  sides: number;
+  /** Individual results for each die rolled. */
+  results: number[];
+}
+
+/** Full result of evaluating a dice expression like "2d20+5". */
+export interface DiceRollResult {
+  /** Original expression string (e.g. '2d6+3'). */
+  expression: string;
+  /** Parsed die groups. */
+  dice: DieGroup[];
+  /** Flat modifier applied after summing dice. */
+  modifier: number;
+  /** Final computed total. */
+  total: number;
+}
+
+export interface DiceRollInput {
+  /** Expression string to evaluate (e.g. '1d20+5'). */
+  expression: string;
+}
+
+// ── WebSocket event name constants ─────────────────────────────────────────
+
+/**
+ * All websocket event names used between client ↔ server.
+ * Using a const object so values can be used as both types and runtime strings.
+ */
+export const WS_EVENTS = {
+  // ── Connection / room management ─────────────────────────────────────
+  JOIN_CAMPAIGN: 'campaign:join',
+  LEAVE_CAMPAIGN: 'campaign:leave',
+  JOIN_MAP: 'map:join',
+  LEAVE_MAP: 'map:leave',
+
+  // ── Full-state sync (sent on join / reconnect) ───────────────────────
+  MAP_STATE: 'map:state',
+
+  // ── Token events ─────────────────────────────────────────────────────
+  TOKEN_CREATE: 'token:create',
+  TOKEN_UPDATE: 'token:update',
+  TOKEN_DELETE: 'token:delete',
+  TOKEN_MOVE: 'token:move',
+
+  // ── Fog events ───────────────────────────────────────────────────────
+  FOG_CREATE: 'fog:create',
+  FOG_UPDATE: 'fog:update',
+  FOG_DELETE: 'fog:delete',
+
+  // ── Wall events ──────────────────────────────────────────────────────
+  WALL_CREATE: 'wall:create',
+  WALL_UPDATE: 'wall:update',
+  WALL_DELETE: 'wall:delete',
+
+  // ── Light events ─────────────────────────────────────────────────────
+  LIGHT_CREATE: 'light:create',
+  LIGHT_UPDATE: 'light:update',
+  LIGHT_DELETE: 'light:delete',
+
+  // ── Terrain events ───────────────────────────────────────────────────
+  TERRAIN_CREATE: 'terrain:create',
+  TERRAIN_UPDATE: 'terrain:update',
+  TERRAIN_DELETE: 'terrain:delete',
+
+  // ── Chat / Dice ──────────────────────────────────────────────────────
+  CHAT_MESSAGE: 'chat:message',
+  DICE_ROLL: 'dice:roll',
+
+  // ── Cursor / presence ────────────────────────────────────────────────
+  CURSOR_MOVE: 'cursor:move',
+  PRESENCE_UPDATE: 'presence:update',
+
+  // ── Ping ─────────────────────────────────────────────────────────────
+  PING: 'ping',
+  PONG: 'pong',
+
+  // ── Error ────────────────────────────────────────────────────────────
+  ERROR: 'error',
+} as const;
+
+/** Union type of all event name values. */
+export type WsEventName = (typeof WS_EVENTS)[keyof typeof WS_EVENTS];
+
+// ── WebSocket event payloads ───────────────────────────────────────────────
+
+// -- Room management --------------------------------------------------------
+
+export interface JoinCampaignPayload {
+  campaignId: string;
+}
+
+export interface LeaveCampaignPayload {
+  campaignId: string;
+}
+
+export interface JoinMapPayload {
+  mapId: string;
+}
+
+export interface LeaveMapPayload {
+  mapId: string;
+}
+
+// -- Full-state sync (server → client on join/reconnect) --------------------
+
+export interface MapStatePayload {
+  mapId: string;
+  tokens: MapToken[];
+  fogRegions: FogRegion[];
+  walls: Wall[];
+  lightSources: LightSource[];
+  terrainZones: TerrainZone[];
+}
+
+// -- Token payloads ---------------------------------------------------------
+
+export interface TokenCreatePayload {
+  mapId: string;
+  token: MapToken;
+}
+
+export interface TokenUpdatePayload {
+  mapId: string;
+  tokenId: string;
+  changes: Partial<MapToken>;
+}
+
+export interface TokenDeletePayload {
+  mapId: string;
+  tokenId: string;
+}
+
+export interface TokenMovePayload {
+  mapId: string;
+  tokenId: string;
+  x: number;
+  y: number;
+}
+
+// -- Fog payloads -----------------------------------------------------------
+
+export interface FogCreatePayload {
+  mapId: string;
+  fogRegion: FogRegion;
+}
+
+export interface FogUpdatePayload {
+  mapId: string;
+  fogRegionId: string;
+  changes: Partial<FogRegion>;
+}
+
+export interface FogDeletePayload {
+  mapId: string;
+  fogRegionId: string;
+}
+
+// -- Wall payloads ----------------------------------------------------------
+
+export interface WallCreatePayload {
+  mapId: string;
+  wall: Wall;
+}
+
+export interface WallUpdatePayload {
+  mapId: string;
+  wallId: string;
+  changes: Partial<Wall>;
+}
+
+export interface WallDeletePayload {
+  mapId: string;
+  wallId: string;
+}
+
+// -- Light payloads ---------------------------------------------------------
+
+export interface LightCreatePayload {
+  mapId: string;
+  lightSource: LightSource;
+}
+
+export interface LightUpdatePayload {
+  mapId: string;
+  lightSourceId: string;
+  changes: Partial<LightSource>;
+}
+
+export interface LightDeletePayload {
+  mapId: string;
+  lightSourceId: string;
+}
+
+// -- Terrain payloads -------------------------------------------------------
+
+export interface TerrainCreatePayload {
+  mapId: string;
+  terrainZone: TerrainZone;
+}
+
+export interface TerrainUpdatePayload {
+  mapId: string;
+  terrainZoneId: string;
+  changes: Partial<TerrainZone>;
+}
+
+export interface TerrainDeletePayload {
+  mapId: string;
+  terrainZoneId: string;
+}
+
+// -- Chat / Dice payloads ---------------------------------------------------
+
+export interface ChatMessagePayload {
+  campaignId: string;
+  mapId: string | null;
+  type: ChatMessageType;
+  content: string;
+  whisperTo?: string[];
+}
+
+export interface DiceRollPayload {
+  campaignId: string;
+  mapId: string | null;
+  expression: string;
+}
+
+export interface ChatMessageBroadcast {
+  message: ChatMessage;
+}
+
+export interface DiceRollBroadcast {
+  message: ChatMessage;
+  roll: DiceRollResult;
+}
+
+// -- Cursor / presence payloads ---------------------------------------------
+
+export interface CursorMovePayload {
+  mapId: string;
+  position: Point;
+}
+
+export interface CursorMoveBroadcast {
+  userId: string;
+  username: string;
+  mapId: string;
+  position: Point;
+}
+
+/** Represents a single connected user's presence status. */
+export interface PresenceEntry {
+  userId: string;
+  username: string;
+  /** Which map the user is currently viewing (null = campaign lobby). */
+  currentMapId: string | null;
+  /** ISO-8601 timestamp of last heartbeat. */
+  lastSeen: string;
+}
+
+export interface PresenceUpdatePayload {
+  campaignId: string;
+  users: PresenceEntry[];
+}
+
+// -- Error payload ----------------------------------------------------------
+
+export interface WsErrorPayload {
+  code: string;
+  message: string;
+}
+
+// ── Server → Client event map (for type-safe socket handlers) ──────────────
+
+export interface ServerToClientEvents {
+  [WS_EVENTS.MAP_STATE]: (payload: MapStatePayload) => void;
+  [WS_EVENTS.TOKEN_CREATE]: (payload: TokenCreatePayload) => void;
+  [WS_EVENTS.TOKEN_UPDATE]: (payload: TokenUpdatePayload) => void;
+  [WS_EVENTS.TOKEN_DELETE]: (payload: TokenDeletePayload) => void;
+  [WS_EVENTS.TOKEN_MOVE]: (payload: TokenMovePayload) => void;
+  [WS_EVENTS.FOG_CREATE]: (payload: FogCreatePayload) => void;
+  [WS_EVENTS.FOG_UPDATE]: (payload: FogUpdatePayload) => void;
+  [WS_EVENTS.FOG_DELETE]: (payload: FogDeletePayload) => void;
+  [WS_EVENTS.WALL_CREATE]: (payload: WallCreatePayload) => void;
+  [WS_EVENTS.WALL_UPDATE]: (payload: WallUpdatePayload) => void;
+  [WS_EVENTS.WALL_DELETE]: (payload: WallDeletePayload) => void;
+  [WS_EVENTS.LIGHT_CREATE]: (payload: LightCreatePayload) => void;
+  [WS_EVENTS.LIGHT_UPDATE]: (payload: LightUpdatePayload) => void;
+  [WS_EVENTS.LIGHT_DELETE]: (payload: LightDeletePayload) => void;
+  [WS_EVENTS.TERRAIN_CREATE]: (payload: TerrainCreatePayload) => void;
+  [WS_EVENTS.TERRAIN_UPDATE]: (payload: TerrainUpdatePayload) => void;
+  [WS_EVENTS.TERRAIN_DELETE]: (payload: TerrainDeletePayload) => void;
+  [WS_EVENTS.CHAT_MESSAGE]: (payload: ChatMessageBroadcast) => void;
+  [WS_EVENTS.DICE_ROLL]: (payload: DiceRollBroadcast) => void;
+  [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMoveBroadcast) => void;
+  [WS_EVENTS.PRESENCE_UPDATE]: (payload: PresenceUpdatePayload) => void;
+  [WS_EVENTS.PONG]: () => void;
+  [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
+}
+
+// ── Client → Server event map ──────────────────────────────────────────────
+
+export interface ClientToServerEvents {
+  [WS_EVENTS.JOIN_CAMPAIGN]: (payload: JoinCampaignPayload) => void;
+  [WS_EVENTS.LEAVE_CAMPAIGN]: (payload: LeaveCampaignPayload) => void;
+  [WS_EVENTS.JOIN_MAP]: (payload: JoinMapPayload) => void;
+  [WS_EVENTS.LEAVE_MAP]: (payload: LeaveMapPayload) => void;
+  [WS_EVENTS.TOKEN_CREATE]: (payload: TokenCreatePayload) => void;
+  [WS_EVENTS.TOKEN_UPDATE]: (payload: TokenUpdatePayload) => void;
+  [WS_EVENTS.TOKEN_DELETE]: (payload: TokenDeletePayload) => void;
+  [WS_EVENTS.TOKEN_MOVE]: (payload: TokenMovePayload) => void;
+  [WS_EVENTS.FOG_CREATE]: (payload: FogCreatePayload) => void;
+  [WS_EVENTS.FOG_UPDATE]: (payload: FogUpdatePayload) => void;
+  [WS_EVENTS.FOG_DELETE]: (payload: FogDeletePayload) => void;
+  [WS_EVENTS.WALL_CREATE]: (payload: WallCreatePayload) => void;
+  [WS_EVENTS.WALL_UPDATE]: (payload: WallUpdatePayload) => void;
+  [WS_EVENTS.WALL_DELETE]: (payload: WallDeletePayload) => void;
+  [WS_EVENTS.LIGHT_CREATE]: (payload: LightCreatePayload) => void;
+  [WS_EVENTS.LIGHT_UPDATE]: (payload: LightUpdatePayload) => void;
+  [WS_EVENTS.LIGHT_DELETE]: (payload: LightDeletePayload) => void;
+  [WS_EVENTS.TERRAIN_CREATE]: (payload: TerrainCreatePayload) => void;
+  [WS_EVENTS.TERRAIN_UPDATE]: (payload: TerrainUpdatePayload) => void;
+  [WS_EVENTS.TERRAIN_DELETE]: (payload: TerrainDeletePayload) => void;
+  [WS_EVENTS.CHAT_MESSAGE]: (payload: ChatMessagePayload) => void;
+  [WS_EVENTS.DICE_ROLL]: (payload: DiceRollPayload) => void;
+  [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMovePayload) => void;
+  [WS_EVENTS.PING]: () => void;
+}

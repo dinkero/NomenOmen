@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Schemas barrel — Milestone 1
+// Schemas barrel — Milestones 1-4
 // ---------------------------------------------------------------------------
 
 // ── Auth ───────────────────────────────────────────────────────────────────
@@ -61,3 +61,120 @@ export type {
   UpdateCharacterSchema,
   AbilityScoresSchema,
 } from './character.schema.js';
+
+// ── Map / VTT (Milestone 3) ───────────────────────────────────────────────
+export {
+  // Enum schemas
+  gridTypeSchema,
+  fogShapeSchema,
+  wallTypeSchema,
+  doorStateSchema,
+  lightTypeSchema,
+  terrainDifficultySchema,
+  terrainShapeSchema,
+  tokenTypeSchema,
+  // Geometry
+  pointSchema,
+  // Request schemas
+  createMapSchema,
+  updateMapSchema,
+  createTokenSchema,
+  updateTokenSchema,
+  createFogRegionSchema,
+  updateFogRegionSchema,
+  createWallSchema,
+  updateWallSchema,
+  createLightSourceSchema,
+  updateLightSourceSchema,
+  createTerrainZoneSchema,
+  updateTerrainZoneSchema,
+  // Entity schemas
+  gameMapEntitySchema,
+  mapTokenEntitySchema,
+  fogRegionEntitySchema,
+  wallEntitySchema,
+  lightSourceEntitySchema,
+  terrainZoneEntitySchema,
+  // Response schemas
+  mapResponseSchema,
+  mapListResponseSchema,
+  mapDetailResponseSchema,
+  tokenResponseSchema,
+  tokenListResponseSchema,
+  fogRegionResponseSchema,
+  fogRegionListResponseSchema,
+  wallResponseSchema,
+  wallListResponseSchema,
+  lightSourceResponseSchema,
+  lightSourceListResponseSchema,
+  terrainZoneResponseSchema,
+  terrainZoneListResponseSchema,
+} from './map.schema.js';
+export type {
+  CreateMapSchema,
+  UpdateMapSchema,
+  CreateTokenSchema,
+  UpdateTokenSchema,
+  CreateFogRegionSchema,
+  UpdateFogRegionSchema,
+  CreateWallSchema,
+  UpdateWallSchema,
+  CreateLightSourceSchema,
+  UpdateLightSourceSchema,
+  CreateTerrainZoneSchema,
+  UpdateTerrainZoneSchema,
+} from './map.schema.js';
+
+// ── Realtime / Chat / Dice (Milestone 4) ───────────────────────────────────
+export {
+  // Enum schemas
+  chatMessageTypeSchema,
+  // Dice
+  dieGroupSchema,
+  diceRollResultSchema,
+  diceRollInputSchema,
+  // Chat entity
+  chatMessageEntitySchema,
+  // Presence
+  presenceEntrySchema,
+  // Client → Server payload schemas
+  joinCampaignPayloadSchema,
+  leaveCampaignPayloadSchema,
+  joinMapPayloadSchema,
+  leaveMapPayloadSchema,
+  tokenMovePayloadSchema,
+  chatMessagePayloadSchema,
+  diceRollPayloadSchema,
+  cursorMovePayloadSchema,
+  // Server → Client broadcast schemas
+  mapStatePayloadSchema,
+  tokenCreatePayloadSchema,
+  tokenUpdatePayloadSchema,
+  tokenDeletePayloadSchema,
+  fogCreatePayloadSchema,
+  fogUpdatePayloadSchema,
+  fogDeletePayloadSchema,
+  wallCreatePayloadSchema,
+  wallUpdatePayloadSchema,
+  wallDeletePayloadSchema,
+  lightCreatePayloadSchema,
+  lightUpdatePayloadSchema,
+  lightDeletePayloadSchema,
+  terrainCreatePayloadSchema,
+  terrainUpdatePayloadSchema,
+  terrainDeletePayloadSchema,
+  chatMessageBroadcastSchema,
+  diceRollBroadcastSchema,
+  cursorMoveBroadcastSchema,
+  presenceUpdatePayloadSchema,
+  wsErrorPayloadSchema,
+} from './realtime.schema.js';
+export type {
+  ChatMessagePayloadSchema,
+  DiceRollPayloadSchema,
+  DiceRollInputSchema,
+  JoinCampaignPayloadSchema,
+  JoinMapPayloadSchema,
+  TokenMovePayloadSchema,
+  CursorMovePayloadSchema,
+} from './realtime.schema.js';

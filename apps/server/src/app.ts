@@ -17,6 +17,7 @@ import authPlugin from './plugins/auth.plugin.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import campaignsRoutes from './modules/campaigns/campaigns.routes.js';
 import charactersRoutes from './modules/characters/characters.routes.js';
+import mapsRoutes from './modules/maps/maps.routes.js';
 
 /**
  * Build and return the Fastify application instance.
@@ -99,6 +100,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/api/v1/auth' });
   await app.register(campaignsRoutes, { prefix: '/api/v1/campaigns' });
   await app.register(charactersRoutes, { prefix: '/api/v1/characters' });
+  await app.register(mapsRoutes, { prefix: '/api/v1' });
 
   return app;
 }

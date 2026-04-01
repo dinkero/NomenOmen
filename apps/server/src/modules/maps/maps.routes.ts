@@ -1,0 +1,451 @@
+// ---------------------------------------------------------------------------
+// Maps routes — Milestones 3-4
+// ---------------------------------------------------------------------------
+
+import type { FastifyInstance } from 'fastify';
+import {
+  createMapSchema,
+  updateMapSchema,
+  createTokenSchema,
+  updateTokenSchema,
+  createFogRegionSchema,
+  updateFogRegionSchema,
+  createWallSchema,
+  updateWallSchema,
+  createLightSourceSchema,
+  updateLightSourceSchema,
+  createTerrainZoneSchema,
+  updateTerrainZoneSchema,
+} from '@baldur/shared';
+
+import * as mapsService from './maps.service.js';
+
+// ── Route param/body types ─────────────────────────────────────────────────
+
+interface CampaignParams {
+  campaignId: string;
+}
+
+interface MapParams {
+  mapId: string;
+}
+
+interface TokenParams {
+  mapId: string;
+  tokenId: string;
+}
+
+interface FogRegionParams {
+  mapId: string;
+  fogRegionId: string;
+}
+
+interface WallParams {
+  mapId: string;
+  wallId: string;
+}
+
+interface LightSourceParams {
+  mapId: string;
+  lightSourceId: string;
+}
+
+interface TerrainZoneParams {
+  mapId: string;
+  terrainZoneId: string;
+}
+
+// ── Maps routes ────────────────────────────────────────────────────────────
+
+export default async function mapsRoutes(app: FastifyInstance) {
+  // All map routes require authentication
+  app.addHook('preHandler', app.authenticate);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // MAP CRUD — /campaigns/:campaignId/maps
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /campaigns/:campaignId/maps — List all maps in campaign
+  app.get<{ Params: CampaignParams }>(
+    '/campaigns/:campaignId/maps',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { campaignId } = request.params;
+      const result = await mapsService.listMaps(userId, campaignId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /campaigns/:campaignId/maps — Create a new map
+  app.post<{ Params: CampaignParams; Body: unknown }>(
+    '/campaigns/:campaignId/maps',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { campaignId } = request.params;
+      const body = createMapSchema.parse(request.body);
+      const result = await mapsService.createMap(userId, campaignId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId — Get a map with all entities
+  app.get<{ Params: MapParams }>('/maps/:mapId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.getMap(userId, mapId);
+    return reply.send(result);
+  });
+
+  // PATCH /maps/:mapId — Update a map
+  app.patch<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = updateMapSchema.parse(request.body);
+      const result = await mapsService.updateMap(userId, mapId, body);
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId — Delete a map
+  app.delete<{ Params: MapParams }>('/maps/:mapId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    await mapsService.deleteMap(userId, mapId);
+    return reply.status(204).send();
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // TOKEN CRUD — /maps/:mapId/tokens
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /maps/:mapId/tokens — List all tokens on map
+  app.get<{ Params: MapParams }>(
+    '/maps/:mapId/tokens',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listTokens(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /maps/:mapId/tokens — Create a token
+  app.post<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId/tokens',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createTokenSchema.parse(request.body);
+      const result = await mapsService.createToken(userId, mapId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId/tokens/:tokenId — Get a single token
+  app.get<{ Params: TokenParams }>(
+    '/maps/:mapId/tokens/:tokenId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, tokenId } = request.params;
+      const result = await mapsService.getToken(userId, mapId, tokenId);
+      return reply.send(result);
+    },
+  );
+
+  // PATCH /maps/:mapId/tokens/:tokenId — Update a token
+  app.patch<{ Params: TokenParams; Body: unknown }>(
+    '/maps/:mapId/tokens/:tokenId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, tokenId } = request.params;
+      const body = updateTokenSchema.parse(request.body);
+      const result = await mapsService.updateToken(
+        userId,
+        mapId,
+        tokenId,
+        body,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId/tokens/:tokenId — Delete a token
+  app.delete<{ Params: TokenParams }>(
+    '/maps/:mapId/tokens/:tokenId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, tokenId } = request.params;
+      await mapsService.deleteToken(userId, mapId, tokenId);
+      return reply.status(204).send();
+    },
+  );
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // FOG REGION CRUD — /maps/:mapId/fog-regions
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /maps/:mapId/fog-regions — List all fog regions
+  app.get<{ Params: MapParams }>(
+    '/maps/:mapId/fog-regions',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listFogRegions(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /maps/:mapId/fog-regions — Create a fog region
+  app.post<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId/fog-regions',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createFogRegionSchema.parse(request.body);
+      const result = await mapsService.createFogRegion(userId, mapId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId/fog-regions/:fogRegionId — Get a single fog region
+  app.get<{ Params: FogRegionParams }>(
+    '/maps/:mapId/fog-regions/:fogRegionId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, fogRegionId } = request.params;
+      const result = await mapsService.getFogRegion(userId, mapId, fogRegionId);
+      return reply.send(result);
+    },
+  );
+
+  // PATCH /maps/:mapId/fog-regions/:fogRegionId — Update a fog region
+  app.patch<{ Params: FogRegionParams; Body: unknown }>(
+    '/maps/:mapId/fog-regions/:fogRegionId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, fogRegionId } = request.params;
+      const body = updateFogRegionSchema.parse(request.body);
+      const result = await mapsService.updateFogRegion(
+        userId,
+        mapId,
+        fogRegionId,
+        body,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId/fog-regions/:fogRegionId — Delete a fog region
+  app.delete<{ Params: FogRegionParams }>(
+    '/maps/:mapId/fog-regions/:fogRegionId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, fogRegionId } = request.params;
+      await mapsService.deleteFogRegion(userId, mapId, fogRegionId);
+      return reply.status(204).send();
+    },
+  );
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // WALL CRUD — /maps/:mapId/walls
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /maps/:mapId/walls — List all walls
+  app.get<{ Params: MapParams }>(
+    '/maps/:mapId/walls',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listWalls(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /maps/:mapId/walls — Create a wall
+  app.post<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId/walls',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createWallSchema.parse(request.body);
+      const result = await mapsService.createWall(userId, mapId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId/walls/:wallId — Get a single wall
+  app.get<{ Params: WallParams }>(
+    '/maps/:mapId/walls/:wallId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, wallId } = request.params;
+      const result = await mapsService.getWall(userId, mapId, wallId);
+      return reply.send(result);
+    },
+  );
+
+  // PATCH /maps/:mapId/walls/:wallId — Update a wall
+  app.patch<{ Params: WallParams; Body: unknown }>(
+    '/maps/:mapId/walls/:wallId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, wallId } = request.params;
+      const body = updateWallSchema.parse(request.body);
+      const result = await mapsService.updateWall(userId, mapId, wallId, body);
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId/walls/:wallId — Delete a wall
+  app.delete<{ Params: WallParams }>(
+    '/maps/:mapId/walls/:wallId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, wallId } = request.params;
+      await mapsService.deleteWall(userId, mapId, wallId);
+      return reply.status(204).send();
+    },
+  );
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // LIGHT SOURCE CRUD — /maps/:mapId/light-sources
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /maps/:mapId/light-sources — List all light sources
+  app.get<{ Params: MapParams }>(
+    '/maps/:mapId/light-sources',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listLightSources(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /maps/:mapId/light-sources — Create a light source
+  app.post<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId/light-sources',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createLightSourceSchema.parse(request.body);
+      const result = await mapsService.createLightSource(userId, mapId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId/light-sources/:lightSourceId — Get a single light source
+  app.get<{ Params: LightSourceParams }>(
+    '/maps/:mapId/light-sources/:lightSourceId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, lightSourceId } = request.params;
+      const result = await mapsService.getLightSource(
+        userId,
+        mapId,
+        lightSourceId,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // PATCH /maps/:mapId/light-sources/:lightSourceId — Update a light source
+  app.patch<{ Params: LightSourceParams; Body: unknown }>(
+    '/maps/:mapId/light-sources/:lightSourceId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, lightSourceId } = request.params;
+      const body = updateLightSourceSchema.parse(request.body);
+      const result = await mapsService.updateLightSource(
+        userId,
+        mapId,
+        lightSourceId,
+        body,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId/light-sources/:lightSourceId — Delete a light source
+  app.delete<{ Params: LightSourceParams }>(
+    '/maps/:mapId/light-sources/:lightSourceId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, lightSourceId } = request.params;
+      await mapsService.deleteLightSource(userId, mapId, lightSourceId);
+      return reply.status(204).send();
+    },
+  );
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // TERRAIN ZONE CRUD — /maps/:mapId/terrain-zones
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // GET /maps/:mapId/terrain-zones — List all terrain zones
+  app.get<{ Params: MapParams }>(
+    '/maps/:mapId/terrain-zones',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listTerrainZones(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // POST /maps/:mapId/terrain-zones — Create a terrain zone
+  app.post<{ Params: MapParams; Body: unknown }>(
+    '/maps/:mapId/terrain-zones',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createTerrainZoneSchema.parse(request.body);
+      const result = await mapsService.createTerrainZone(userId, mapId, body);
+      return reply.status(201).send(result);
+    },
+  );
+
+  // GET /maps/:mapId/terrain-zones/:terrainZoneId — Get a single terrain zone
+  app.get<{ Params: TerrainZoneParams }>(
+    '/maps/:mapId/terrain-zones/:terrainZoneId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, terrainZoneId } = request.params;
+      const result = await mapsService.getTerrainZone(
+        userId,
+        mapId,
+        terrainZoneId,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // PATCH /maps/:mapId/terrain-zones/:terrainZoneId — Update a terrain zone
+  app.patch<{ Params: TerrainZoneParams; Body: unknown }>(
+    '/maps/:mapId/terrain-zones/:terrainZoneId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, terrainZoneId } = request.params;
+      const body = updateTerrainZoneSchema.parse(request.body);
+      const result = await mapsService.updateTerrainZone(
+        userId,
+        mapId,
+        terrainZoneId,
+        body,
+      );
+      return reply.send(result);
+    },
+  );
+
+  // DELETE /maps/:mapId/terrain-zones/:terrainZoneId — Delete a terrain zone
+  app.delete<{ Params: TerrainZoneParams }>(
+    '/maps/:mapId/terrain-zones/:terrainZoneId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, terrainZoneId } = request.params;
+      await mapsService.deleteTerrainZone(userId, mapId, terrainZoneId);
+      return reply.status(204).send();
+    },
+  );
+}
