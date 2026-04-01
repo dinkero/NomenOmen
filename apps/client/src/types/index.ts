@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Client-side type re-exports from @baldur/shared — Milestones 1, 3-4
+// Client-side type re-exports from @baldur/shared — Milestones 1-4
 // ---------------------------------------------------------------------------
 
 export type {
@@ -39,6 +39,41 @@ export type {
   CharacterDetailResponse,
   CharacterResponse,
   CharacterListResponse,
+  // Character depth (Milestone 2)
+  CharacterSkill,
+  CharacterSpell,
+  CharacterSpellSlot,
+  SpellSlotStatus,
+  CharacterResource,
+  CharacterCurrencies,
+  UpdateCurrenciesInput,
+  CharacterFeature,
+  CharacterItem,
+  CharacterAttack,
+  CharacterProficiency,
+  SrdSpell,
+  SrdItem,
+  SrdClass,
+  CharacterFullDetailResponse,
+  UpsertSkillsInput,
+  AddSpellInput,
+  UpdateSpellInput,
+  UpdateSpellSlotInput,
+  CreateResourceInput,
+  UpdateResourceInput,
+  CreateFeatureInput,
+  UpdateFeatureInput,
+  AddItemInput,
+  UpdateItemInput,
+  CreateAttackInput,
+  UpdateAttackInput,
+  AddProficiencyInput,
+  SrdSpellListResponse,
+  SrdSpellResponse,
+  SrdItemListResponse,
+  SrdItemResponse,
+  SrdClassListResponse,
+  SrdClassResponse,
   // Map / VTT — Milestones 3-4
   GridType,
   FogShape,

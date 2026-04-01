@@ -1,0 +1,431 @@
+// ---------------------------------------------------------------------------
+// SRD service — Milestone 2
+// Read-only reference data: spells, items, classes, races, backgrounds,
+// feats, and conditions.
+// ---------------------------------------------------------------------------
+
+import { eq, ilike, and } from 'drizzle-orm';
+
+import {
+  getDb,
+  srdSpells,
+  srdItems,
+  srdClasses,
+  srdRaces,
+  srdBackgrounds,
+  srdFeats,
+  srdConditions,
+} from '../../db/index.js';
+import { NotFoundError } from '../../utils/errors.js';
+
+import type {
+  SrdSpell,
+  SrdItem,
+  SrdClass,
+  SrdSpellListResponse,
+  SrdSpellResponse,
+  SrdItemListResponse,
+  SrdItemResponse,
+  SrdClassListResponse,
+  SrdClassResponse,
+  SrdSpellQuerySchema,
+  SrdItemQuerySchema,
+} from '@baldur/shared';
+
+// ── DTO mappers ────────────────────────────────────────────────────────────
+
+function toSrdSpellDto(row: typeof srdSpells.$inferSelect): SrdSpell {
+  return {
+    id: row.id,
+    name: row.name,
+    level: row.level,
+    school: row.school ?? null,
+    castingTime: row.castingTime ?? null,
+    castingTimeType: row.castingTimeType,
+    range: row.range ?? null,
+    rangeFeet: row.rangeFeet ?? null,
+    components: row.components ?? null,
+    material: row.material ?? null,
+    materialCost: row.materialCost ?? null,
+    materialConsumed: row.materialConsumed,
+    duration: row.duration ?? null,
+    durationRounds: row.durationRounds ?? null,
+    concentration: row.concentration,
+    ritual: row.ritual,
+    description: row.description ?? null,
+    higherLevels: row.higherLevels ?? null,
+    damage: row.damage ?? null,
+    damageScaling: row.damageScaling ?? null,
+    damageType: row.damageType ?? null,
+    healing: row.healing ?? null,
+    healingScaling: row.healingScaling ?? null,
+    saveAbility: row.saveAbility ?? null,
+    saveEffect: row.saveEffect ?? null,
+    attackType: row.attackType ?? null,
+    aoeShape: row.aoeShape ?? null,
+    aoeSize: row.aoeSize ?? null,
+    conditionsApplied: (row.conditionsApplied as string[]) ?? [],
+    classes: (row.classes as string[]) ?? [],
+    vfxCategory: row.vfxCategory ?? null,
+    vfxData: row.vfxData ?? null,
+    isSrd: row.isSrd,
+    source: row.source ?? null,
+  };
+}
+
+function toSrdItemDto(row: typeof srdItems.$inferSelect): SrdItem {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    rarity: row.rarity,
+    description: row.description ?? null,
+    weight: row.weight ?? null,
+    cost: row.cost ?? null,
+    requiresAttunement: row.requiresAttunement,
+    attunementRequirement: row.attunementRequirement ?? null,
+    properties: (row.properties as Record<string, unknown>) ?? {},
+    damage: row.damage ?? null,
+    damageType: row.damageType ?? null,
+    isSrd: row.isSrd,
+    isMagic: row.isMagic,
+  };
+}
+
+function toSrdClassDto(row: typeof srdClasses.$inferSelect): SrdClass {
+  return {
+    id: row.id,
+    name: row.name,
+    hitDie: row.hitDie,
+    primaryAbility: row.primaryAbility ?? null,
+    savingThrowProficiencies: (row.savingThrowProficiencies as string[]) ?? [],
+    armorProficiencies: (row.armorProficiencies as string[]) ?? [],
+    weaponProficiencies: (row.weaponProficiencies as string[]) ?? [],
+    toolProficiencies: (row.toolProficiencies as string[]) ?? [],
+    skillChoices: (row.skillChoices as { choose: number; from: string[] } | null) ?? null,
+    spellcastingAbility: row.spellcastingAbility ?? null,
+    isSpellcaster: row.isSpellcaster,
+    spellProgression: row.spellProgression,
+    description: row.description ?? null,
+  };
+}
+
+// ── Generic SRD entity type ────────────────────────────────────────────────
+
+export interface SrdRace {
+  id: string;
+  name: string;
+  size: string;
+  speed: number;
+  abilityBonuses: Record<string, number>;
+  traits: unknown[];
+  languages: string[];
+  darkvision: number;
+  subraces: unknown[];
+  description: string | null;
+}
+
+export interface SrdBackground {
+  id: string;
+  name: string;
+  skillProficiencies: string[];
+  toolProficiencies: string[];
+  languages: string[];
+  equipment: unknown[];
+  featureName: string | null;
+  featureDescription: string | null;
+  personalityTraits: string[];
+  ideals: string[];
+  bonds: string[];
+  flaws: string[];
+}
+
+export interface SrdFeat {
+  id: string;
+  name: string;
+  description: string | null;
+  prerequisite: string | null;
+  abilityIncrease: unknown | null;
+  benefits: Record<string, unknown>;
+}
+
+export interface SrdCondition {
+  id: string;
+  name: string;
+  description: string | null;
+  effects: Record<string, unknown>;
+}
+
+function toSrdRaceDto(row: typeof srdRaces.$inferSelect): SrdRace {
+  return {
+    id: row.id,
+    name: row.name,
+    size: row.size,
+    speed: row.speed,
+    abilityBonuses: (row.abilityBonuses as Record<string, number>) ?? {},
+    traits: (row.traits as unknown[]) ?? [],
+    languages: (row.languages as string[]) ?? [],
+    darkvision: row.darkvision,
+    subraces: (row.subraces as unknown[]) ?? [],
+    description: row.description ?? null,
+  };
+}
+
+function toSrdBackgroundDto(row: typeof srdBackgrounds.$inferSelect): SrdBackground {
+  return {
+    id: row.id,
+    name: row.name,
+    skillProficiencies: (row.skillProficiencies as string[]) ?? [],
+    toolProficiencies: (row.toolProficiencies as string[]) ?? [],
+    languages: (row.languages as string[]) ?? [],
+    equipment: (row.equipment as unknown[]) ?? [],
+    featureName: row.featureName ?? null,
+    featureDescription: row.featureDescription ?? null,
+    personalityTraits: (row.personalityTraits as string[]) ?? [],
+    ideals: (row.ideals as string[]) ?? [],
+    bonds: (row.bonds as string[]) ?? [],
+    flaws: (row.flaws as string[]) ?? [],
+  };
+}
+
+function toSrdFeatDto(row: typeof srdFeats.$inferSelect): SrdFeat {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? null,
+    prerequisite: row.prerequisite ?? null,
+    abilityIncrease: row.abilityIncrease ?? null,
+    benefits: (row.benefits as Record<string, unknown>) ?? {},
+  };
+}
+
+function toSrdConditionDto(row: typeof srdConditions.$inferSelect): SrdCondition {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? null,
+    effects: (row.effects as Record<string, unknown>) ?? {},
+  };
+}
+
+// ── Spells ─────────────────────────────────────────────────────────────────
+
+export async function listSpells(
+  query: SrdSpellQuerySchema,
+): Promise<SrdSpellListResponse> {
+  const db = getDb();
+
+  // Build WHERE conditions dynamically
+  const whereConditions = [];
+  if (query.search) whereConditions.push(ilike(srdSpells.name, `%${query.search}%`));
+  if (query.level !== undefined) whereConditions.push(eq(srdSpells.level, query.level));
+  if (query.school) whereConditions.push(ilike(srdSpells.school, `%${query.school}%`));
+  if (query.concentration !== undefined)
+    whereConditions.push(eq(srdSpells.concentration, query.concentration));
+  if (query.ritual !== undefined)
+    whereConditions.push(eq(srdSpells.ritual, query.ritual));
+
+  const offset = (query.page - 1) * query.limit;
+
+  const baseQuery = whereConditions.length > 0
+    ? db.select().from(srdSpells).where(and(...whereConditions))
+    : db.select().from(srdSpells);
+
+  const rows = await baseQuery.limit(query.limit).offset(offset);
+
+  // Count total (simplified — can be optimised with COUNT query if needed)
+  const allRows = whereConditions.length > 0
+    ? await db.select({ id: srdSpells.id }).from(srdSpells).where(and(...whereConditions))
+    : await db.select({ id: srdSpells.id }).from(srdSpells);
+
+  // If class filter provided, filter in memory (JSON contains query varies by DB)
+  let filtered = rows;
+  if (query.class) {
+    const className = query.class.toLowerCase();
+    filtered = rows.filter((r) => {
+      const classes = (r.classes as string[]) ?? [];
+      return classes.some((c) => c.toLowerCase().includes(className));
+    });
+  }
+
+  return {
+    spells: filtered.map(toSrdSpellDto),
+    total: allRows.length,
+  };
+}
+
+export async function getSpell(spellId: string): Promise<SrdSpellResponse> {
+  const db = getDb();
+  const row = await db.query.srdSpells.findFirst({
+    where: eq(srdSpells.id, spellId),
+  });
+  if (!row) throw new NotFoundError('Spell not found');
+  return { spell: toSrdSpellDto(row) };
+}
+
+// ── Items ──────────────────────────────────────────────────────────────────
+
+export async function listItems(
+  query: SrdItemQuerySchema,
+): Promise<SrdItemListResponse> {
+  const db = getDb();
+
+  const whereConditions = [];
+  if (query.search) whereConditions.push(ilike(srdItems.name, `%${query.search}%`));
+  if (query.type) whereConditions.push(ilike(srdItems.type, `%${query.type}%`));
+  if (query.rarity) whereConditions.push(ilike(srdItems.rarity, `%${query.rarity}%`));
+
+  const offset = (query.page - 1) * query.limit;
+
+  const rows = whereConditions.length > 0
+    ? await db
+        .select()
+        .from(srdItems)
+        .where(and(...whereConditions))
+        .limit(query.limit)
+        .offset(offset)
+    : await db.select().from(srdItems).limit(query.limit).offset(offset);
+
+  const allRows = whereConditions.length > 0
+    ? await db.select({ id: srdItems.id }).from(srdItems).where(and(...whereConditions))
+    : await db.select({ id: srdItems.id }).from(srdItems);
+
+  return {
+    items: rows.map(toSrdItemDto),
+    total: allRows.length,
+  };
+}
+
+export async function getItem(itemId: string): Promise<SrdItemResponse> {
+  const db = getDb();
+  const row = await db.query.srdItems.findFirst({
+    where: eq(srdItems.id, itemId),
+  });
+  if (!row) throw new NotFoundError('Item not found');
+  return { item: toSrdItemDto(row) };
+}
+
+// ── Classes ────────────────────────────────────────────────────────────────
+
+export async function listClasses(): Promise<SrdClassListResponse> {
+  const db = getDb();
+  const rows = await db.select().from(srdClasses);
+  return { classes: rows.map(toSrdClassDto) };
+}
+
+export async function getClass(classId: string): Promise<SrdClassResponse> {
+  const db = getDb();
+  const row = await db.query.srdClasses.findFirst({
+    where: eq(srdClasses.id, classId),
+  });
+  if (!row) throw new NotFoundError('Class not found');
+  return { srdClass: toSrdClassDto(row) };
+}
+
+// ── Races ──────────────────────────────────────────────────────────────────
+
+export async function listRaces(query?: {
+  search?: string;
+}): Promise<{ races: SrdRace[] }> {
+  const db = getDb();
+
+  const rows = query?.search
+    ? await db
+        .select()
+        .from(srdRaces)
+        .where(ilike(srdRaces.name, `%${query.search}%`))
+    : await db.select().from(srdRaces);
+
+  return { races: rows.map(toSrdRaceDto) };
+}
+
+export async function getRace(raceId: string): Promise<{ race: SrdRace }> {
+  const db = getDb();
+  const row = await db.query.srdRaces.findFirst({
+    where: eq(srdRaces.id, raceId),
+  });
+  if (!row) throw new NotFoundError('Race not found');
+  return { race: toSrdRaceDto(row) };
+}
+
+// ── Backgrounds ────────────────────────────────────────────────────────────
+
+export async function listBackgrounds(query?: {
+  search?: string;
+}): Promise<{ backgrounds: SrdBackground[] }> {
+  const db = getDb();
+
+  const rows = query?.search
+    ? await db
+        .select()
+        .from(srdBackgrounds)
+        .where(ilike(srdBackgrounds.name, `%${query.search}%`))
+    : await db.select().from(srdBackgrounds);
+
+  return { backgrounds: rows.map(toSrdBackgroundDto) };
+}
+
+export async function getBackground(
+  backgroundId: string,
+): Promise<{ background: SrdBackground }> {
+  const db = getDb();
+  const row = await db.query.srdBackgrounds.findFirst({
+    where: eq(srdBackgrounds.id, backgroundId),
+  });
+  if (!row) throw new NotFoundError('Background not found');
+  return { background: toSrdBackgroundDto(row) };
+}
+
+// ── Feats ──────────────────────────────────────────────────────────────────
+
+export async function listFeats(query?: {
+  search?: string;
+}): Promise<{ feats: SrdFeat[] }> {
+  const db = getDb();
+
+  const rows = query?.search
+    ? await db
+        .select()
+        .from(srdFeats)
+        .where(ilike(srdFeats.name, `%${query.search}%`))
+    : await db.select().from(srdFeats);
+
+  return { feats: rows.map(toSrdFeatDto) };
+}
+
+export async function getFeat(featId: string): Promise<{ feat: SrdFeat }> {
+  const db = getDb();
+  const row = await db.query.srdFeats.findFirst({
+    where: eq(srdFeats.id, featId),
+  });
+  if (!row) throw new NotFoundError('Feat not found');
+  return { feat: toSrdFeatDto(row) };
+}
+
+// ── Conditions ─────────────────────────────────────────────────────────────
+
+export async function listConditions(query?: {
+  search?: string;
+}): Promise<{ conditions: SrdCondition[] }> {
+  const db = getDb();
+
+  const rows = query?.search
+    ? await db
+        .select()
+        .from(srdConditions)
+        .where(ilike(srdConditions.name, `%${query.search}%`))
+    : await db.select().from(srdConditions);
+
+  return { conditions: rows.map(toSrdConditionDto) };
+}
+
+export async function getCondition(
+  conditionId: string,
+): Promise<{ condition: SrdCondition }> {
+  const db = getDb();
+  const row = await db.query.srdConditions.findFirst({
+    where: eq(srdConditions.id, conditionId),
+  });
+  if (!row) throw new NotFoundError('Condition not found');
+  return { condition: toSrdConditionDto(row) };
+}

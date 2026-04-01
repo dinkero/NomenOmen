@@ -1,19 +1,24 @@
 // ---------------------------------------------------------------------------
-// CharacterPage — full character sheet — Milestone 1
+// CharacterPage — full character sheet with Milestone 2 depth data
 // ---------------------------------------------------------------------------
 
 import { useParams, useNavigate, Link } from 'react-router';
-import { useCharacter, useDeleteCharacter } from '../hooks/useCharacters';
+import { useDeleteCharacter, useFullCharacter } from '../hooks/useCharacters';
 import { CharacterSheet } from '../components/character/CharacterSheet';
+import type { SrdSpell } from '../types';
 
 export function CharacterPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const characterQuery = useCharacter(id!);
+  const characterQuery = useFullCharacter(id!);
   const deleteMutation = useDeleteCharacter();
 
   if (characterQuery.isLoading) {
-    return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>;
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className="text-sm text-[var(--color-text-muted)]">Loading character…</p>
+      </div>
+    );
   }
 
   if (characterQuery.error || !characterQuery.data) {
@@ -27,7 +32,27 @@ export function CharacterPage() {
     );
   }
 
-  const { character, abilityScores, classes } = characterQuery.data;
+  const {
+    character,
+    abilityScores,
+    classes,
+    skills,
+    spells,
+    spellSlots,
+    resources,
+    currencies,
+    features,
+    items,
+    attacks,
+    proficiencies,
+  } = characterQuery.data;
+
+  // Build a lookup map from spell ID → SRD spell data
+  // The spells array contains CharacterSpell entries referencing spellId.
+  // The full response doesn't include SRD spell details by default, so we
+  // create an empty map here; the SpellBrowser page is where users find
+  // spells to add. If srdSpell data ever comes embedded, put it here.
+  const srdSpellMap: Record<string, SrdSpell> = {};
 
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this character?')) return;
@@ -57,6 +82,16 @@ export function CharacterPage() {
         character={character}
         abilityScores={abilityScores}
         classes={classes}
+        skills={skills}
+        spells={spells}
+        srdSpellMap={srdSpellMap}
+        spellSlots={spellSlots}
+        resources={resources}
+        currencies={currencies}
+        features={features}
+        items={items}
+        attacks={attacks}
+        proficiencies={proficiencies}
       />
     </div>
   );

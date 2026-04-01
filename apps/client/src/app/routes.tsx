@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// React Router 7 route definitions — Milestone 1 + 3-4 (maps)
+// React Router 7 route definitions — Milestone 1 + 2 + 3-4 (maps)
 // ---------------------------------------------------------------------------
 
 import { createBrowserRouter } from 'react-router';
@@ -15,6 +15,9 @@ import { CampaignPage } from '../pages/CampaignPage';
 import { CharacterPage } from '../pages/CharacterPage';
 import { CharacterCreatePage } from '../pages/CharacterCreatePage';
 import { MapPage } from '../pages/MapPage';
+// Milestone 2 — SRD browsers
+import { SrdSpellBrowserPage } from '../pages/SrdSpellBrowserPage';
+import { SrdItemBrowserPage } from '../pages/SrdItemBrowserPage';
 
 export const router = createBrowserRouter([
   // ── Public routes ───────────────────────────────────────────────────────
@@ -39,6 +42,9 @@ export const router = createBrowserRouter([
           { path: 'campaigns/:id', element: <CampaignPage /> },
           { path: 'characters/new', element: <CharacterCreatePage /> },
           { path: 'characters/:id', element: <CharacterPage /> },
+          // Milestone 2 — SRD reference browsers
+          { path: 'srd/spells', element: <SrdSpellBrowserPage /> },
+          { path: 'srd/items', element: <SrdItemBrowserPage /> },
         ],
       },
     ],

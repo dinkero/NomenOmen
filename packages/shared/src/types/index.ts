@@ -2,6 +2,7 @@
 // Types barrel — re-exports all domain types for Milestones 1-4
 // ---------------------------------------------------------------------------
 
+
 export type {
   User,
   JwtPayload,
@@ -133,3 +134,42 @@ export type {
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';
+
+// ── Character depth (Milestone 2) ──────────────────────────────────────────
+
+export type {
+  CharacterSkill,
+  CharacterSpell,
+  CharacterSpellSlot,
+  SpellSlotStatus,
+  CharacterResource,
+  CharacterCurrencies,
+  UpdateCurrenciesInput,
+  CharacterFeature,
+  CharacterItem,
+  CharacterAttack,
+  CharacterProficiency,
+  SrdSpell,
+  SrdItem,
+  SrdClass,
+  CharacterFullDetailResponse,
+  UpsertSkillsInput,
+  AddSpellInput,
+  UpdateSpellInput,
+  UpdateSpellSlotInput,
+  CreateResourceInput,
+  UpdateResourceInput,
+  CreateFeatureInput,
+  UpdateFeatureInput,
+  AddItemInput,
+  UpdateItemInput,
+  CreateAttackInput,
+  UpdateAttackInput,
+  AddProficiencyInput,
+  SrdSpellListResponse,
+  SrdSpellResponse,
+  SrdItemListResponse,
+  SrdItemResponse,
+  SrdClassListResponse,
+  SrdClassResponse,
+} from './character-depth.js';

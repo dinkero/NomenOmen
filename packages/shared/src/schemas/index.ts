@@ -125,6 +125,77 @@ export type {
   UpdateTerrainZoneSchema,
 } from './map.schema.js';
 
+// ── Character depth (Milestone 2) ────────────────────────────────────────
+export {
+  // Skills
+  skillNameSchema,
+  characterSkillEntitySchema,
+  upsertSkillsSchema,
+  // Spells
+  characterSpellEntitySchema,
+  addSpellSchema,
+  updateSpellSchema,
+  // Spell slots
+  characterSpellSlotEntitySchema,
+  updateSpellSlotSchema,
+  spellSlotStatusSchema,
+  // Resources
+  characterResourceEntitySchema,
+  createResourceSchema,
+  updateResourceSchema,
+  // Currencies
+  characterCurrenciesEntitySchema,
+  updateCurrenciesSchema,
+  // Features
+  characterFeatureEntitySchema,
+  createFeatureSchema,
+  updateFeatureSchema,
+  // Items
+  characterItemEntitySchema,
+  addItemSchema,
+  updateItemSchema,
+  // Attacks
+  characterAttackEntitySchema,
+  createAttackSchema,
+  updateAttackSchema,
+  // Proficiencies
+  characterProficiencyEntitySchema,
+  addProficiencySchema,
+  // SRD entity schemas
+  srdSpellEntitySchema,
+  srdItemEntitySchema,
+  srdClassEntitySchema,
+  // SRD response schemas
+  srdSpellListResponseSchema,
+  srdSpellResponseSchema,
+  srdItemListResponseSchema,
+  srdItemResponseSchema,
+  srdClassListResponseSchema,
+  srdClassResponseSchema,
+  // SRD query schemas
+  srdSpellQuerySchema,
+  srdItemQuerySchema,
+} from './character-depth.schema.js';
+export type {
+  SkillNameSchema,
+  UpsertSkillsSchema,
+  AddSpellSchema,
+  UpdateSpellSchema,
+  UpdateSpellSlotSchema,
+  CreateResourceSchema,
+  UpdateResourceSchema,
+  UpdateCurrenciesSchema,
+  CreateFeatureSchema,
+  UpdateFeatureSchema,
+  AddItemSchema,
+  UpdateItemSchema,
+  CreateAttackSchema,
+  UpdateAttackSchema,
+  AddProficiencySchema,
+  SrdSpellQuerySchema,
+  SrdItemQuerySchema,
+} from './character-depth.schema.js';
+
 // ── Realtime / Chat / Dice (Milestone 4) ───────────────────────────────────
 export {
   // Enum schemas
