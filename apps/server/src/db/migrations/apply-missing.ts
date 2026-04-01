@@ -90,6 +90,16 @@ async function applyMigrationFile(filename: string): Promise<void> {
   console.log(`  ✓ Done applying ${filename}`);
 }
 
+async function columnExists(tableName: string, columnName: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name   = ${tableName}
+      AND column_name  = ${columnName}
+  `;
+  return rows.length > 0;
+}
+
 async function main() {
   console.log('\n🔧 BALDUR — Apply Missing Migrations\n');
 
@@ -112,6 +122,21 @@ async function main() {
       missingMigrations.add(migration);
     } else {
       console.log(`  ✓ Table '${table}' exists`);
+    }
+  }
+
+  // Check columns added by ALTER TABLE migrations (not detectable via table existence)
+  const columnChecks: Array<{ table: string; column: string; migration: string }> = [
+    { table: 'campaigns', column: 'active_map_id', migration: '0004_campaign_active_map.sql' },
+  ];
+
+  for (const { table, column, migration } of columnChecks) {
+    const exists = await columnExists(table, column);
+    if (!exists) {
+      console.log(`  ⚠ Column '${table}.${column}' is missing — will apply ${migration}`);
+      missingMigrations.add(migration);
+    } else {
+      console.log(`  ✓ Column '${table}.${column}' exists`);
     }
   }
 
