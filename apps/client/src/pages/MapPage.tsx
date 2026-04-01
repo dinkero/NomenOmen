@@ -88,12 +88,12 @@ function ErrorScreen({ campaignId }: { campaignId: string }) {
     <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
       <span className="text-3xl">⚠</span>
       <p className="text-sm text-red-400">Failed to load map session.</p>
-      <a
-        href={`/campaigns/${campaignId}`}
+      <button
+        onClick={() => window.location.href = `/campaigns/${campaignId}`}
         className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
       >
         ← Back to campaign
-      </a>
+      </button>
     </div>
   );
 }
