@@ -79,8 +79,13 @@ export default async function campaignsRoutes(app: FastifyInstance) {
   app.delete<{ Params: CampaignParams }>('/:id', async (request, reply) => {
     const userId = request.user.sub;
     const { id } = request.params;
-    await campaignsService.deleteCampaign(userId, id);
-    return reply.status(204).send();
+    try {
+      await campaignsService.deleteCampaign(userId, id);
+      return reply.status(204).send();
+    } catch (err) {
+      app.log.error({ err, campaignId: id, userId }, 'Campaign delete failed');
+      throw err;
+    }
   });
 
   // ── POST /campaigns/join — Join by invite code only (no campaign ID needed)

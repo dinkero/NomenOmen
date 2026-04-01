@@ -108,7 +108,12 @@ export default async function charactersRoutes(app: FastifyInstance) {
   app.delete<{ Params: CharacterParams }>('/:id', async (request, reply) => {
     const userId = request.user.sub;
     const { id } = request.params;
-    await charactersService.deleteCharacter(userId, id);
-    return reply.status(204).send();
+    try {
+      await charactersService.deleteCharacter(userId, id);
+      return reply.status(204).send();
+    } catch (err) {
+      app.log.error({ err, characterId: id, userId }, 'Character delete failed');
+      throw err;
+    }
   });
 }

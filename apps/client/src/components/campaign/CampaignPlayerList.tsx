@@ -34,17 +34,8 @@ export function CampaignPlayerList({ players }: CampaignPlayerListProps) {
               key={`${p.campaignId}-${p.userId}`}
               className="border-b border-[var(--color-border)] last:border-0"
             >
-              <td className="px-4 py-2">
-                <div className="flex flex-col">
-                  <span className="font-medium">
-                    {p.username ?? `User ${p.userId.slice(0, 6)}`}
-                  </span>
-                  {p.email && (
-                    <span className="text-xs text-[var(--color-text-muted)]">
-                      {p.email}
-                    </span>
-                  )}
-                </div>
+              <td className="px-4 py-2 font-medium">
+                {p.username ?? p.userId.slice(0, 8)}
               </td>
               <td className="px-4 py-2">
                 <span
