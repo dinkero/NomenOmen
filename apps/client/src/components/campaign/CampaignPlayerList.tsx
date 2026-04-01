@@ -5,14 +5,8 @@
 import type { CampaignPlayer } from '../../types';
 import { capitalize, formatDate } from '../../utils/format';
 
-// Extended type that includes username from the joined query
-interface PlayerWithUsername extends CampaignPlayer {
-  username?: string;
-  email?: string;
-}
-
 interface CampaignPlayerListProps {
-  players: PlayerWithUsername[];
+  players: CampaignPlayer[];
 }
 
 export function CampaignPlayerList({ players }: CampaignPlayerListProps) {

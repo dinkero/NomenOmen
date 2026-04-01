@@ -32,6 +32,9 @@ export interface CampaignPlayer {
   characterId: string | null;
   role: CampaignRole;
   joinedAt: string; // ISO-8601
+  /** Joined from the users table when fetching player lists. */
+  username?: string;
+  email?: string;
 }
 
 // ── CRUD DTOs ──────────────────────────────────────────────────────────────

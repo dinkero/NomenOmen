@@ -151,15 +151,28 @@ export async function getCampaign(
   // Check membership
   await assertCampaignMember(userId, campaignId);
 
-  // Get players
-  const players = await db
-    .select()
+  // Get players joined with users for username/email
+  const playerRows = await db
+    .select({
+      id: campaignPlayers.id,
+      campaignId: campaignPlayers.campaignId,
+      userId: campaignPlayers.userId,
+      role: campaignPlayers.role,
+      joinedAt: campaignPlayers.joinedAt,
+      username: users.username,
+      email: users.email,
+    })
     .from(campaignPlayers)
+    .innerJoin(users, eq(campaignPlayers.userId, users.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
   return {
     campaign: toCampaignDto(campaign),
-    players: players.map(toCampaignPlayerDto),
+    players: playerRows.map((p) => ({
+      ...toCampaignPlayerDto(p),
+      username: p.username,
+      email: p.email,
+    })),
   };
 }
 
