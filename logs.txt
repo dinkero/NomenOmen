@@ -1,68 +1,16 @@
-PS C:\BALDUR\apps\server> pnpm db:fix    
-
-> @baldur/server@0.0.0 db:fix C:\BALDUR\apps\server
-> tsx src/db/migrations/apply-missing.ts
-
-Loaded env from: C:\BALDUR\.env
-
-🔧 BALDUR — Apply Missing Migrations
-
-  ✓ Table 'maps' exists
-  ✓ Table 'map_tokens' exists
-  ⚠ Table 'classes_ref' is missing — will apply 0002_srd_tables.sql
-  ⚠ Table 'spells' is missing — will apply 0002_srd_tables.sql
-  ⚠ Table 'character_skills' is missing — will apply 0003_character_depth.sql
-  ⚠ Table 'character_spells' is missing — will apply 0003_character_depth.sql
-
-Applying 2 missing migration(s)…
-
-  Applying 17 statements from 0002_srd_tables.sql…
-  ✓ Done applying 0002_srd_tables.sql
-  Applying 32 statements from 0003_character_depth.sql…
-  ✓ Done applying 0003_character_depth.sql
-
-✅ Missing migrations applied successfully!
-
-You can now run: pnpm db:seed
-
-PS C:\BALDUR\apps\server> pnpm db:seed
-
-> @baldur/server@0.0.0 db:seed C:\BALDUR\apps\server
-> tsx src/db/seed/seed.ts
-
-  Loading .env from: C:\BALDUR\.env
-🌱 Starting SRD seed...
-
-  → Seeding classes...
-     ✓ 12 classes
-  → Seeding class features...
-     ✓ 88 class features inserted (0 already existed)
-  → Seeding races...
-     ✓ 9 races inserted (0 already existed)
-  → Seeding backgrounds...
-     ✓ 16 backgrounds inserted (0 already existed)
-  → Seeding feats...
-     ✓ 41 feats inserted (0 already existed)
-  → Seeding conditions...
-     ✓ 15 conditions inserted (0 already existed)
-  → Seeding spells...
-     ✓ 75 spells inserted (0 already existed)
-  → Seeding items...
-     ✓ 64 items inserted (0 already existed)
-
-✅ SRD seed complete!
-
-Summary:
-  Classes:         12
-  Class features:  88
-  Races:           9
-  Backgrounds:     16
-  Feats:           41
-  Conditions:      15
-  Spells:          75
-  Items:           64
-PS C:\BALDUR\apps\server> cd ../..
-PS C:\BALDUR> pnpm dev 
+PS C:\BALDUR> git pull
+remote: Enumerating objects: 13, done.
+remote: Counting objects: 100% (13/13), done.
+remote: Compressing objects: 100% (2/2), done.
+remote: Total 7 (delta 5), reused 7 (delta 5), pack-reused 0 (from 0)
+Unpacking objects: 100% (7/7), 617 bytes | 61.00 KiB/s, done.
+From https://github.com/dinkero/BALDUR
+   8f7bf53..bde6201  main       -> origin/main
+Updating 8f7bf53..bde6201
+Fast-forward
+ apps/client/src/pages/MapPage.tsx | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+PS C:\BALDUR> pnpm dev
 
 > baldur@ dev C:\BALDUR
 > turbo run dev
@@ -73,202 +21,331 @@ PS C:\BALDUR> pnpm dev
    • Running dev in 3 packages
    • Remote caching disabled
 
-@baldur/shared:build: cache miss, executing 1c66d61970e241b7
-@baldur/shared:build: 
+@baldur/shared:build: cache hit, replaying logs 63120fda7527fada
+@baldur/shared:build:
 @baldur/shared:build: > @baldur/shared@0.0.0 build C:\BALDUR\packages\shared
 @baldur/shared:build: > tsc --project tsconfig.json
 @baldur/shared:build:
-@baldur/server:dev: cache bypass, force executing a88ae24764ac66e3
-@baldur/client:dev: cache bypass, force executing e0658465de1f90de
+@baldur/client:dev: cache bypass, force executing 972e983271d69ed9
+@baldur/server:dev: cache bypass, force executing 4175552bfbdbfea0
 @baldur/client:dev: 
-@baldur/server:dev: 
 @baldur/client:dev: > @baldur/client@0.0.0 dev C:\BALDUR\apps\client
 @baldur/client:dev: > vite
 @baldur/client:dev:
+@baldur/server:dev:
 @baldur/server:dev: > @baldur/server@0.0.0 dev C:\BALDUR\apps\server
 @baldur/server:dev: > tsx watch src/server.ts
 @baldur/server:dev:
 @baldur/client:dev: 
-@baldur/client:dev:   VITE v6.4.1  ready in 386 ms
+@baldur/client:dev:   VITE v6.4.1  ready in 247 ms
 @baldur/client:dev:
 @baldur/client:dev:   ➜  Local:   http://localhost:3000/
 @baldur/client:dev:   ➜  Network: use --host to expose
-@baldur/server:dev: 
-@baldur/server:dev: node:internal/modules/run_main:107
-@baldur/server:dev:     triggerUncaughtException(
-@baldur/server:dev:     ^
-@baldur/server:dev: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'socket.io' imported from C:\BALDUR\apps\server\src\modules\realtime\realtime.server.ts
-@baldur/server:dev:     at Object.getPackageJSONURL (node:internal/modules/package_json_reader:301:9)
-@baldur/server:dev:     at packageResolve (node:internal/modules/esm/resolve:764:81)
-@baldur/server:dev:     at moduleResolve (node:internal/modules/esm/resolve:855:18)
-@baldur/server:dev:     at defaultResolve (node:internal/modules/esm/resolve:988:11)
-@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28)
-@baldur/server:dev:     at resolveBase (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:3744)
-@baldur/server:dev:     at resolveDirectory (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:4243)
-@baldur/server:dev:     at resolveTsPaths (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:4984)
-@baldur/server:dev:     at resolve (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:5361)
-@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28) {
-@baldur/server:dev:   code: 'ERR_MODULE_NOT_FOUND'
-@baldur/server:dev: }
-@baldur/server:dev:
-@baldur/server:dev: Node.js v25.8.1
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
-@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
-@baldur/client:dev:   2  |  import { io } from "socket.io-client";
-@baldur/client:dev:      |                      ^
-@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
-@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
-@baldur/client:dev:   22 |    Sprite,
-@baldur/client:dev:   23 |    Assets
-@baldur/client:dev:   24 |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
-@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
-@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
-@baldur/client:dev:      |                                       ^
-@baldur/client:dev:   2  |  export class GridLayer extends Container {
-@baldur/client:dev:   3  |    _g;
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
-@baldur/client:dev:   1  |  import { Container } from "pixi.js";
-@baldur/client:dev:      |                             ^
-@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
-@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
-@baldur/client:dev: 14:56:43 [vite] Internal server error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
-@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
-@baldur/client:dev:   2  |  import { io } from "socket.io-client";
-@baldur/client:dev:      |                      ^
-@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
-@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
-@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
-@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
-@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
-@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
-@baldur/client:dev:       at async Promise.all (index 1)
-@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
-@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
-@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
-@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
-@baldur/client:dev: 14:56:43 [vite] Internal server error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
-@baldur/client:dev:   22 |    Sprite,
-@baldur/client:dev:   23 |    Assets
-@baldur/client:dev:   24 |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
-@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
-@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
-@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
-@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
-@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
-@baldur/client:dev:       at async Promise.all (index 4)
-@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
-@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
-@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
-@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
-@baldur/client:dev:   6  |    Sprite,
-@baldur/client:dev:   7  |    Assets
-@baldur/client:dev:   8  |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   9  |  const TOKEN_COLORS = {
-@baldur/client:dev:   10 |    character: 6000089,
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
-@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
-@baldur/client:dev:      |                                       ^
-@baldur/client:dev:   2  |  export class GridLayer extends Container {
-@baldur/client:dev:   3  |    _g;
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
-@baldur/client:dev:   1  |  import { Container } from "pixi.js";
-@baldur/client:dev:      |                             ^
-@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
-@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
-@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
-@baldur/client:dev:   6  |    Sprite,
-@baldur/client:dev:   7  |    Assets
-@baldur/client:dev:   8  |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   9  |  const TOKEN_COLORS = {
-@baldur/client:dev:   10 |    character: 6000089,
-@baldur/client:dev: 14:56:47 [vite] Internal server error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
-@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
-@baldur/client:dev:   2  |  import { io } from "socket.io-client";
-@baldur/client:dev:      |                      ^
-@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
-@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
-@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
-@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
-@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
-@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
-@baldur/client:dev:       at async Promise.all (index 1)
-@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
-@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
-@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
-@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
-@baldur/client:dev: 14:56:47 [vite] Internal server error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
-@baldur/client:dev:   22 |    Sprite,
-@baldur/client:dev:   23 |    Assets
-@baldur/client:dev:   24 |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
-@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
-@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
-@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
-@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
-@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
-@baldur/client:dev:       at async Promise.all (index 4)
-@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
-@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
-@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
-@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
-@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
-@baldur/client:dev:   1  |  import { Container } from "pixi.js";
-@baldur/client:dev:      |                             ^
-@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
-@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
-@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
-@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
-@baldur/client:dev:      |                                       ^
-@baldur/client:dev:   2  |  export class GridLayer extends Container {
-@baldur/client:dev:   3  |    _g;
-@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
-@baldur/client:dev:   Plugin: vite:import-analysis
-@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
-@baldur/client:dev:   6  |    Sprite,
-@baldur/client:dev:   7  |    Assets
-@baldur/client:dev:   8  |  } from "pixi.js";
-@baldur/client:dev:      |          ^
-@baldur/client:dev:   9  |  const TOKEN_COLORS = {
-@baldur/client:dev:   10 |    character: 6000089,
+@baldur/server:dev: [13:37:42 UTC] INFO: Redis connected
+@baldur/server:dev: [13:37:42 UTC] INFO: Server listening at http://127.0.0.1:3001
+@baldur/server:dev: [13:37:42 UTC] INFO: Server listening at http://192.168.32.1:3001
+@baldur/server:dev: [13:37:42 UTC] INFO: Server listening at http://192.168.88.3:3001
+@baldur/server:dev: [13:37:42 UTC] INFO: 🎲 BALDUR server listening on http://0.0.0.0:3001
+@baldur/server:dev: [13:37:42 UTC] INFO: Socket.io Redis adapter connected
+@baldur/server:dev: [13:37:42 UTC] INFO: Socket.io server initialised
+@baldur/server:dev: [13:37:42 UTC] INFO: 🔌 Realtime (Socket.io) server ready
+@baldur/server:dev: [13:37:46 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-1"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 64076
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:46 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-2"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 64077
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:46 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-3"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 64078
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:46 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-1"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 28.234999999403954
+@baldur/server:dev: [13:37:46 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-2"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 22.74940000474453
+@baldur/server:dev: [13:37:46 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-3"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 22.256400004029274
+@baldur/server:dev: [13:37:47 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-4"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/83993c34-6b79-47fd-ba31-8d1fdafa214a",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 64084
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:47 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-5"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/83993c34-6b79-47fd-ba31-8d1fdafa214a/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 64085
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:47 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-5"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 5.963500007987022
+@baldur/server:dev: [13:37:47 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-4"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 7.285400003194809
+@baldur/server:dev: [13:37:49 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-6"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 56867
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:49 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-7"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 56868
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:49 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-8"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 56869
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:49 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-6"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 3.0405000001192093
+@baldur/server:dev: [13:37:49 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-8"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.0682999938726425
+@baldur/server:dev: [13:37:49 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-7"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 4.005700007081032
+@baldur/server:dev: [13:37:50 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-9"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/a4a8eb83-e34a-42d7-9f84-c61dd5fea71d",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 51574
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:50 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-a"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/a4a8eb83-e34a-42d7-9f84-c61dd5fea71d/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 51575
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:50 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-9"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 4.903899997472763
+@baldur/server:dev: [13:37:50 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-a"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 5.15200001001358
+@baldur/server:dev: [13:37:52 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-b"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 54330
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:52 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-c"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/a4a8eb83-e34a-42d7-9f84-c61dd5fea71d",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 54331
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:52 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-d"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/a4a8eb83-e34a-42d7-9f84-c61dd5fea71d/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 54332
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:52 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-b"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 3.0719999969005585
+@baldur/server:dev: [13:37:52 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-c"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 5.399499997496605
+@baldur/server:dev: [13:37:52 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-d"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 5.129299998283386
+@baldur/server:dev: [13:37:55 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-e"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/a4a8eb83-e34a-42d7-9f84-c61dd5fea71d/maps/08ef627d-6efb-477e-9663-9a34f7552f88",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61257
+@baldur/server:dev:     }
+@baldur/server:dev: [13:37:55 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-e"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 14.659500002861023
+@baldur/server:dev: [13:38:02 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-f"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 55119
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:02 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-g"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 55120
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:02 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-f"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.2900999933481216
+@baldur/server:dev: [13:38:02 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-g"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.919600009918213
+@baldur/server:dev: [13:38:04 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-h"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters/f8ddeb0e-7b0b-479e-aebe-88b0e4536208/full",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61896
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:04 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-h"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 22.826899990439415
+@baldur/server:dev: [13:38:06 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-i"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "DELETE",
+@baldur/server:dev:       "url": "/api/v1/characters/f8ddeb0e-7b0b-479e-aebe-88b0e4536208",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 63324
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:06 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-i"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 400
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 1.2246999889612198
+@baldur/server:dev: [13:38:11 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-j"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/83993c34-6b79-47fd-ba31-8d1fdafa214a/maps/d2e40f14-90d6-4592-b837-f713dcac4869",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 58700
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:11 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-j"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 13.83839999139309
+@baldur/server:dev: [13:38:17 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-k"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "DELETE",
+@baldur/server:dev:       "url": "/api/v1/campaigns/83993c34-6b79-47fd-ba31-8d1fdafa214a",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61565
+@baldur/server:dev:     }
+@baldur/server:dev: [13:38:17 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-k"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 400
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 0.4376000016927719
