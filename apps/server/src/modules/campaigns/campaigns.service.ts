@@ -154,9 +154,9 @@ export async function getCampaign(
   // Get players joined with users for username/email
   const playerRows = await db
     .select({
-      id: campaignPlayers.id,
       campaignId: campaignPlayers.campaignId,
       userId: campaignPlayers.userId,
+      characterId: campaignPlayers.characterId,
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
@@ -169,7 +169,11 @@ export async function getCampaign(
   return {
     campaign: toCampaignDto(campaign),
     players: playerRows.map((p) => ({
-      ...toCampaignPlayerDto(p),
+      campaignId: p.campaignId,
+      userId: p.userId,
+      characterId: p.characterId,
+      role: p.role as CampaignRole,
+      joinedAt: p.joinedAt.toISOString(),
       username: p.username,
       email: p.email,
     })),
@@ -341,9 +345,9 @@ export async function getCampaignPlayers(
   // Join with users to include username and email
   const playerRows = await db
     .select({
-      id: campaignPlayers.id,
       campaignId: campaignPlayers.campaignId,
       userId: campaignPlayers.userId,
+      characterId: campaignPlayers.characterId,
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
@@ -354,7 +358,11 @@ export async function getCampaignPlayers(
     .where(eq(campaignPlayers.campaignId, campaignId));
 
   const playersDto = playerRows.map((p) => ({
-    ...toCampaignPlayerDto(p),
+    campaignId: p.campaignId,
+    userId: p.userId,
+    characterId: p.characterId,
+    role: p.role as CampaignRole,
+    joinedAt: p.joinedAt.toISOString(),
     username: p.username,
     email: p.email,
   }));
