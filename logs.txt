@@ -1,35 +1,31 @@
-PS C:\BALDUR\apps\server> cd ../..
-PS C:\BALDUR> Test-Path .env
-True
-PS C:\BALDUR> cd apps/server
-PS C:\BALDUR\apps\server> pnpm db:migrate
+PS C:\BALDUR\apps\server> pnpm db:fix    
 
-> @baldur/server@0.0.0 db:migrate C:\BALDUR\apps\server
-> drizzle-kit migrate
+> @baldur/server@0.0.0 db:fix C:\BALDUR\apps\server
+> tsx src/db/migrations/apply-missing.ts
 
-No config path provided, using default 'drizzle.config.ts'
-Reading config file 'C:\BALDUR\apps\server\drizzle.config.ts'
-Using 'postgres' driver for database querying
-[⣷] applying migrations...{
-  severity_local: 'NOTICE',
-  severity: 'NOTICE',
-  code: '42P06',
-  message: 'schema "drizzle" already exists, skipping',
-  file: 'schemacmds.c',
-  line: '132',
-  routine: 'CreateSchemaCommand'
-}
-{
-  severity_local: 'NOTICE',
-  severity: 'NOTICE',
-  code: '42P07',
-  message: 'relation "__drizzle_migrations" already exists, skipping',
-  file: 'parse_utilcmd.c',
-  line: '207',
-  routine: 'transformCreateStmt'
-}
-[✓] migrations applied successfully!
-PS C:\BALDUR\apps\server> pnpm db:seed   
+Loaded env from: C:\BALDUR\.env
+
+🔧 BALDUR — Apply Missing Migrations
+
+  ✓ Table 'maps' exists
+  ✓ Table 'map_tokens' exists
+  ⚠ Table 'classes_ref' is missing — will apply 0002_srd_tables.sql
+  ⚠ Table 'spells' is missing — will apply 0002_srd_tables.sql
+  ⚠ Table 'character_skills' is missing — will apply 0003_character_depth.sql
+  ⚠ Table 'character_spells' is missing — will apply 0003_character_depth.sql
+
+Applying 2 missing migration(s)…
+
+  Applying 17 statements from 0002_srd_tables.sql…
+  ✓ Done applying 0002_srd_tables.sql
+  Applying 32 statements from 0003_character_depth.sql…
+  ✓ Done applying 0003_character_depth.sql
+
+✅ Missing migrations applied successfully!
+
+You can now run: pnpm db:seed
+
+PS C:\BALDUR\apps\server> pnpm db:seed
 
 > @baldur/server@0.0.0 db:seed C:\BALDUR\apps\server
 > tsx src/db/seed/seed.ts
@@ -38,22 +34,241 @@ PS C:\BALDUR\apps\server> pnpm db:seed
 🌱 Starting SRD seed...
 
   → Seeding classes...
+     ✓ 12 classes
+  → Seeding class features...
+     ✓ 88 class features inserted (0 already existed)
+  → Seeding races...
+     ✓ 9 races inserted (0 already existed)
+  → Seeding backgrounds...
+     ✓ 16 backgrounds inserted (0 already existed)
+  → Seeding feats...
+     ✓ 41 feats inserted (0 already existed)
+  → Seeding conditions...
+     ✓ 15 conditions inserted (0 already existed)
+  → Seeding spells...
+     ✓ 75 spells inserted (0 already existed)
+  → Seeding items...
+     ✓ 64 items inserted (0 already existed)
 
-❌ Seed failed: PostgresError: relation "classes_ref" does not exist
-    at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-    at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-    at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-    at Socket.emit (node:events:508:20)
-    at addChunk (node:internal/streams/readable:564:12)
-    at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-    at Readable.push (node:internal/streams/readable:395:5)
-    at TCP.onStreamRead (node:internal/stream_base_commons:189:23) {
-  severity_local: 'ERROR',
-  severity: 'ERROR',
-  code: '42P01',
-  position: '18',
-  file: 'parse_relation.c',
-  line: '1449',
-  routine: 'parserOpenTable'
-}
- ELIFECYCLE  Command failed with exit code 1.
+✅ SRD seed complete!
+
+Summary:
+  Classes:         12
+  Class features:  88
+  Races:           9
+  Backgrounds:     16
+  Feats:           41
+  Conditions:      15
+  Spells:          75
+  Items:           64
+PS C:\BALDUR\apps\server> cd ../..
+PS C:\BALDUR> pnpm dev 
+
+> baldur@ dev C:\BALDUR
+> turbo run dev
+
+• turbo 2.9.2
+
+   • Packages in scope: @baldur/client, @baldur/server, @baldur/shared
+   • Running dev in 3 packages
+   • Remote caching disabled
+
+@baldur/shared:build: cache miss, executing 1c66d61970e241b7
+@baldur/shared:build: 
+@baldur/shared:build: > @baldur/shared@0.0.0 build C:\BALDUR\packages\shared
+@baldur/shared:build: > tsc --project tsconfig.json
+@baldur/shared:build:
+@baldur/server:dev: cache bypass, force executing a88ae24764ac66e3
+@baldur/client:dev: cache bypass, force executing e0658465de1f90de
+@baldur/client:dev: 
+@baldur/server:dev: 
+@baldur/client:dev: > @baldur/client@0.0.0 dev C:\BALDUR\apps\client
+@baldur/client:dev: > vite
+@baldur/client:dev:
+@baldur/server:dev: > @baldur/server@0.0.0 dev C:\BALDUR\apps\server
+@baldur/server:dev: > tsx watch src/server.ts
+@baldur/server:dev:
+@baldur/client:dev: 
+@baldur/client:dev:   VITE v6.4.1  ready in 386 ms
+@baldur/client:dev:
+@baldur/client:dev:   ➜  Local:   http://localhost:3000/
+@baldur/client:dev:   ➜  Network: use --host to expose
+@baldur/server:dev: 
+@baldur/server:dev: node:internal/modules/run_main:107
+@baldur/server:dev:     triggerUncaughtException(
+@baldur/server:dev:     ^
+@baldur/server:dev: Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'socket.io' imported from C:\BALDUR\apps\server\src\modules\realtime\realtime.server.ts
+@baldur/server:dev:     at Object.getPackageJSONURL (node:internal/modules/package_json_reader:301:9)
+@baldur/server:dev:     at packageResolve (node:internal/modules/esm/resolve:764:81)
+@baldur/server:dev:     at moduleResolve (node:internal/modules/esm/resolve:855:18)
+@baldur/server:dev:     at defaultResolve (node:internal/modules/esm/resolve:988:11)
+@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28)
+@baldur/server:dev:     at resolveBase (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:3744)
+@baldur/server:dev:     at resolveDirectory (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:4243)
+@baldur/server:dev:     at resolveTsPaths (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:4984)
+@baldur/server:dev:     at resolve (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775048180369:2:5361)
+@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28) {
+@baldur/server:dev:   code: 'ERR_MODULE_NOT_FOUND'
+@baldur/server:dev: }
+@baldur/server:dev:
+@baldur/server:dev: Node.js v25.8.1
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
+@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
+@baldur/client:dev:   2  |  import { io } from "socket.io-client";
+@baldur/client:dev:      |                      ^
+@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
+@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
+@baldur/client:dev:   22 |    Sprite,
+@baldur/client:dev:   23 |    Assets
+@baldur/client:dev:   24 |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
+@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
+@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
+@baldur/client:dev:      |                                       ^
+@baldur/client:dev:   2  |  export class GridLayer extends Container {
+@baldur/client:dev:   3  |    _g;
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
+@baldur/client:dev:   1  |  import { Container } from "pixi.js";
+@baldur/client:dev:      |                             ^
+@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
+@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
+@baldur/client:dev: 14:56:43 [vite] Internal server error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
+@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
+@baldur/client:dev:   2  |  import { io } from "socket.io-client";
+@baldur/client:dev:      |                      ^
+@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
+@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
+@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
+@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
+@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
+@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
+@baldur/client:dev:       at async Promise.all (index 1)
+@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
+@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
+@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
+@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
+@baldur/client:dev: 14:56:43 [vite] Internal server error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
+@baldur/client:dev:   22 |    Sprite,
+@baldur/client:dev:   23 |    Assets
+@baldur/client:dev:   24 |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
+@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
+@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
+@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
+@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
+@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
+@baldur/client:dev:       at async Promise.all (index 4)
+@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
+@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
+@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
+@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
+@baldur/client:dev:   6  |    Sprite,
+@baldur/client:dev:   7  |    Assets
+@baldur/client:dev:   8  |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   9  |  const TOKEN_COLORS = {
+@baldur/client:dev:   10 |    character: 6000089,
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
+@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
+@baldur/client:dev:      |                                       ^
+@baldur/client:dev:   2  |  export class GridLayer extends Container {
+@baldur/client:dev:   3  |    _g;
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
+@baldur/client:dev:   1  |  import { Container } from "pixi.js";
+@baldur/client:dev:      |                             ^
+@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
+@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
+@baldur/client:dev: 14:56:43 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
+@baldur/client:dev:   6  |    Sprite,
+@baldur/client:dev:   7  |    Assets
+@baldur/client:dev:   8  |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   9  |  const TOKEN_COLORS = {
+@baldur/client:dev:   10 |    character: 6000089,
+@baldur/client:dev: 14:56:47 [vite] Internal server error: Failed to resolve import "socket.io-client" from "src/hooks/useMapSocket.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/hooks/useMapSocket.ts:15:27
+@baldur/client:dev:   1  |  import { useEffect, useRef, useCallback } from "react";
+@baldur/client:dev:   2  |  import { io } from "socket.io-client";
+@baldur/client:dev:      |                      ^
+@baldur/client:dev:   3  |  import { useAuthStore } from "../stores/authStore";
+@baldur/client:dev:   4  |  export { WS_EVENTS } from "@baldur/shared";
+@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
+@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
+@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
+@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
+@baldur/client:dev:       at async Promise.all (index 1)
+@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
+@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
+@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
+@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
+@baldur/client:dev: 14:56:47 [vite] Internal server error: Failed to resolve import "pixi.js" from "src/components/map/MapCanvas.tsx". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/MapCanvas.tsx:22:7
+@baldur/client:dev:   22 |    Sprite,
+@baldur/client:dev:   23 |    Assets
+@baldur/client:dev:   24 |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   25 |  import { GridLayer } from "./GridLayer";
+@baldur/client:dev:   26 |  import { TokenLayer } from "./TokenLayer";
+@baldur/client:dev:       at TransformPluginContext._formatLog (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42528:41)
+@baldur/client:dev:       at TransformPluginContext.error (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42525:16)
+@baldur/client:dev:       at normalizeUrl (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40504:23)
+@baldur/client:dev:       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+@baldur/client:dev:       at async file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40623:37    
+@baldur/client:dev:       at async Promise.all (index 4)
+@baldur/client:dev:       at async TransformPluginContext.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:40550:7)
+@baldur/client:dev:       at async EnvironmentPluginContainer.transform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:42323:18)
+@baldur/client:dev:       at async loadAndTransform (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:35739:27)
+@baldur/client:dev:       at async viteTransformMiddleware (file:///C:/BALDUR/node_modules/.pnpm/vite@6.4.1_@types+node@22.19.15_jiti@2.6.1_lightningcss@1.32.0_tsx@4.21.0/node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:37254:24)
+@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenLayer.ts:5:26
+@baldur/client:dev:   1  |  import { Container } from "pixi.js";
+@baldur/client:dev:      |                             ^
+@baldur/client:dev:   2  |  import { TokenSprite } from "./TokenSprite";
+@baldur/client:dev:   3  |  import { snapToGrid, clampGridPos, gridToPixel } from "./gridUtils";
+@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/GridLayer.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/GridLayer.ts:5:36
+@baldur/client:dev:   1  |  import { Container, Graphics } from "pixi.js";
+@baldur/client:dev:      |                                       ^
+@baldur/client:dev:   2  |  export class GridLayer extends Container {
+@baldur/client:dev:   3  |    _g;
+@baldur/client:dev: 14:56:47 [vite] (client) Pre-transform error: Failed to resolve import "pixi.js" from "src/components/map/TokenSprite.ts". Does the file exist?
+@baldur/client:dev:   Plugin: vite:import-analysis
+@baldur/client:dev:   File: C:/BALDUR/apps/client/src/components/map/TokenSprite.ts:14:7
+@baldur/client:dev:   6  |    Sprite,
+@baldur/client:dev:   7  |    Assets
+@baldur/client:dev:   8  |  } from "pixi.js";
+@baldur/client:dev:      |          ^
+@baldur/client:dev:   9  |  const TOKEN_COLORS = {
+@baldur/client:dev:   10 |    character: 6000089,
