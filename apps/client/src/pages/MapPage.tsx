@@ -76,8 +76,10 @@ import {
   DmTokenPanel,
   DmTokenEditPanel,
   DmGridPanel,
+  SessionDock,
+  FloatingPanel,
 } from '../components/session';
-import type { DmTool, InitiativeEntry, GridPreviewState } from '../components/session';
+import type { DmTool, InitiativeEntry, GridPreviewState, OverlayPanelId } from '../components/session';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -278,14 +280,24 @@ function MapPageResolver({
     urlMapId ?? campaignActiveMapId,
   );
 
-  // Sync with campaign data on first load (and when campaignActiveMapId changes
-  // while not using a URL-specified map)
+  // Sync with campaign data:
+  //  - On first load: adopt the campaign's active map.
+  //  - On every change: keep in sync so that HTTP-based campaign refreshes
+  //    (e.g. after map:change triggers queryClient.invalidateQueries) also
+  //    update the view when the socket event was missed or arrived before
+  //    this component mounted.
+  //
+  // We deliberately do NOT guard on `activeMapId === null` here so that
+  // players (and the DM on page refresh) always follow the server's
+  // authoritative activeMapId value — fixing the bug where map switches
+  // propagated via HTTP invalidation were ignored after the first load.
   useEffect(() => {
     if (urlMapId) {
-      // Legacy route: always use the URL map
+      // Legacy /maps/:mapId route: always honour the URL-specified map.
       setActiveMapId(urlMapId);
-    } else if (campaignActiveMapId && activeMapId === null) {
-      // Session route: adopt campaign's active map on first load
+    } else if (campaignActiveMapId !== null && campaignActiveMapId !== activeMapId) {
+      // Session route: sync whenever the server's activeMapId differs from
+      // local state (covers initial load AND subsequent changes).
       setActiveMapId(campaignActiveMapId);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -305,6 +317,21 @@ function MapPageResolver({
     queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
   }, [campaignId, queryClient]);
 
+  // ── Campaign-room socket connection (always active, even before a map is set) ──
+  //
+  // This ensures that `map:change` broadcasts from the DM reach the client even
+  // when no active map is set yet (e.g. player is on NoActiveMapScreen).
+  // The singleton socket means this does NOT create a duplicate WS connection —
+  // it only joins the campaign room and registers the campaign-level handlers.
+  // When MapPageInner is also mounted it registers the same handlers on the
+  // same socket; both are idempotent and safe (they call the same callbacks).
+  useMapSocket({
+    campaignId,
+    mapId: null,
+    onMapChange: handleMapChange,
+    onPlayersUpdate: handlePlayersUpdate,
+  });
+
   // While campaign is loading show spinner
   if (campaignQuery.isLoading) return <LoadingScreen />;
 
@@ -319,8 +346,13 @@ function MapPageResolver({
     );
   }
 
+  // Key on mapId forces a full unmount+remount of MapPageInner whenever the
+  // active map changes.  This resets ALL local state (rtTokens, chatMessages,
+  // selectedTokenId, initiativeList) cleanly without explicit imperative resets,
+  // and ensures the socket properly leaves the old map room and joins the new one.
   return (
     <MapPageInner
+      key={activeMapId}
       campaignId={campaignId}
       mapId={activeMapId}
       userId={userId}
@@ -727,6 +759,7 @@ function MapPageInner({
     }
   }, [activeTool]);
 
+
   const handleGridPreview = useCallback((values: GridPreviewState) => {
     setGridPreview(values);
   }, []);
@@ -797,6 +830,55 @@ function MapPageInner({
     });
   }, []);
 
+  // ── Overlay panel visibility ──────────────────────────────────────────────
+  //
+  // Open panel set — any combination may be open simultaneously.
+  // Default: party and chat are open at session start.
+
+  const [openPanels, setOpenPanels] = useState<Set<OverlayPanelId>>(
+    () => new Set<OverlayPanelId>(['party', 'chat']),
+  );
+
+  const handleTogglePanel = useCallback((id: OverlayPanelId) => {
+    // 'grid' dock button maps to the DmToolbar grid tool — toggle it separately
+    if (id === 'grid') {
+      handleToolChange('grid');
+      return;
+    }
+    setOpenPanels((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, [handleToolChange]);
+
+  const handleClosePanel = useCallback((id: OverlayPanelId) => {
+    setOpenPanels((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
+  // Keep the dock's 'grid' button state in sync with the DmToolbar's activeTool.
+  // This ensures the ⊞ Grid dock button is highlighted when grid editing is active,
+  // and the grid panel in openPanels accurately reflects the toolbar state.
+  useEffect(() => {
+    setOpenPanels((prev) => {
+      const shouldHaveGrid = activeTool === 'grid';
+      const hasGrid = prev.has('grid');
+      if (shouldHaveGrid === hasGrid) return prev;
+      const next = new Set(prev);
+      if (shouldHaveGrid) next.add('grid');
+      else next.delete('grid');
+      return next;
+    });
+  }, [activeTool]);
+
   // ── Selected party member character sheet ─────────────────────────────────
   //
   // DM: user clicks a party member row → loads that member's sheet.
@@ -816,6 +898,18 @@ function MapPageInner({
 
   const characterQuery = useSelectedCharacter(selectedCharacterId);
   const characterData = characterQuery.data;
+
+  // When a party member is selected, also open the sheet panel (DM flow)
+  // Must be defined before early returns to maintain hook call order.
+  const handleSelectPartyMember = useCallback((id: string) => {
+    setSelectedPartyMemberId(id);
+    // Automatically open the character sheet panel when DM clicks a party member
+    setOpenPanels((prev) => {
+      const next = new Set(prev);
+      next.add('sheet');
+      return next;
+    });
+  }, []);
 
   // ── Render states ─────────────────────────────────────────────────────────
 
@@ -838,149 +932,202 @@ function MapPageInner({
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden bg-[var(--color-bg)]"
+      className="relative h-screen w-screen overflow-hidden bg-[var(--color-bg)]"
       style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
     >
-      {/* ── Top bar ──────────────────────────────────────────────────────── */}
+      {/* ── PixiJS canvas — full viewport surface ─────────────────────────
+          The canvas is the primary surface. All other UI elements are
+          absolutely-positioned overlays layered on top of it.
+      ──────────────────────────────────────────────────────────────────── */}
+      <MapCanvas
+        map={effectiveMap}
+        tokens={canvasTokens}
+        playerTokenId={playerTokenId}
+        isDm={session.isDm}
+        onTokenMove={handleCanvasTokenMove}
+        onTokenSelect={handleTokenSelect}
+        debug={isDev}
+      />
+
+      {/* ── Top bar overlay (z-20) ────────────────────────────────────── */}
       <SessionTopBar
         session={session}
         maps={isDmOverride ? maps : undefined}
         onMapChange={isDmOverride ? handleDmMapChange : undefined}
       />
 
-      {/* ── Middle: left panel + map + right panel ───────────────────────── */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {/* ── DM tool overlays (z-10) ──────────────────────────────────────
+          All DM-only controls float over the canvas without affecting layout.
+          • DmToolbar   — right-edge vertical tool palette
+          • DmTokenPanel — top-left token spawning panel
+          • DmTokenEditPanel — token property editor (on selection)
+          • DmGridPanel  — grid calibration (when grid tool is active)
+      ──────────────────────────────────────────────────────────────────── */}
+      {session.isDm && (
+        <>
+          {/* Right-side vertical tool palette */}
+          <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
 
-        {/* ── Left: party + initiative ─────────────────────────────────── */}
+          {/* Token placement panel — visible when 'tokens' dock button is active */}
+          {openPanels.has('tokens') && (
+            <DmTokenPanel
+              players={campaignQuery.data?.players ?? []}
+              tokens={tokens}
+              onCreateToken={(input) => createTokenMutation.mutate(input)}
+              onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
+              isCreating={createTokenMutation.isPending}
+            />
+          )}
+
+          {/* Token edit panel — appears when a token is selected */}
+          <DmTokenEditPanel
+            token={selectedToken}
+            onUpdateToken={handleUpdateToken}
+            isSaving={updateTokenMutation.isPending}
+            onClose={() => setSelectedTokenId(null)}
+          />
+
+          {/* Grid settings panel — opens when the ⊞ Grid tool is active */}
+          {gridPanelOpen && (
+            <DmGridPanel
+              map={map}
+              onPreview={handleGridPreview}
+              onApply={handleGridApply}
+              onCancel={handleGridCancel}
+              isSaving={updateMapMutation.isPending}
+            />
+          )}
+        </>
+      )}
+
+      {/* ── Floating overlay panels (z-30) ────────────────────────────────
+          Each panel is independently open/closable, draggable, and mounted
+          only when its ID is present in the openPanels set.
+      ──────────────────────────────────────────────────────────────────── */}
+
+      {/* Party list + initiative */}
+      {openPanels.has('party') && (
         <PartyPanel
           party={party}
           initiative={initiativeList}
           selectedMemberId={selectedPartyMemberId}
-          onSelectMember={setSelectedPartyMemberId}
+          onSelectMember={handleSelectPartyMember}
           onNextTurn={handleNextTurn}
           isDm={session.isDm}
+          onClose={() => handleClosePanel('party')}
         />
+      )}
 
-        {/* ── Center: map viewport ─────────────────────────────────────── */}
-        <div className="relative min-w-0 flex-1 overflow-hidden">
-
-          {/* ── DM control surface ───────────────────────────────────────
-              All DM-only overlays are grouped here and rendered as a unit.
-              The right-side DmToolbar is the primary entry point:
-                • Select / wall / fog / light / measure / ping — map interaction tools
-                • Grid — opens DmGridPanel for grid offset/cell-size editing
-              DmTokenPanel (top-left) handles token spawning.
-              DmTokenEditPanel (top-right) handles editing the selected token.
-          ─────────────────────────────────────────────────────────────── */}
-          {session.isDm && (
-            <>
-              {/* Right-side vertical tool palette */}
-              <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
-
-              {/* Token placement panel — player characters + NPC/mob spawning */}
-              <DmTokenPanel
-                players={campaignQuery.data?.players ?? []}
-                tokens={tokens}
-                onCreateToken={(input) => createTokenMutation.mutate(input)}
-                onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
-                isCreating={createTokenMutation.isPending}
-              />
-
-              {/* Token edit panel — appears when a token is selected */}
-              <DmTokenEditPanel
-                token={selectedToken}
-                onUpdateToken={handleUpdateToken}
-                isSaving={updateTokenMutation.isPending}
-                onClose={() => setSelectedTokenId(null)}
-              />
-
-              {/* Grid settings panel — opens when the ⊞ Grid tool is active */}
-              {gridPanelOpen && (
-                <DmGridPanel
-                  map={map}
-                  onPreview={handleGridPreview}
-                  onApply={handleGridApply}
-                  onCancel={handleGridCancel}
-                  isSaving={updateMapMutation.isPending}
-                />
-              )}
-            </>
-          )}
-
-          {/* PixiJS canvas — token list is filtered by visibility for players */}
-          <MapCanvas
-            map={effectiveMap}
-            tokens={canvasTokens}
-            playerTokenId={playerTokenId}
-            isDm={session.isDm}
-            onTokenMove={handleCanvasTokenMove}
-            onTokenSelect={handleTokenSelect}
-            debug={isDev}
-          />
-
-          {/* Token info overlay — shown for the selected token */}
-          {selectedTokenId && (() => {
-            const tok = tokens.find((t) => t.id === selectedTokenId);
-            return tok ? (
-              <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs shadow-xl">
-                <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
-                {session.isDm && (
-                  <span className="ml-2 text-[var(--color-text-muted)]">
-                    ({tok.x}, {tok.y})
-                  </span>
-                )}
-                {tok.hp && (
-                  <span className="ml-2 text-green-400">
-                    HP {tok.hp.current}/{tok.hp.max}
-                  </span>
-                )}
-              </div>
-            ) : null;
-          })()}
-
-          {/* Map info bar — DM sees full technical details, players see minimal hints */}
-          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
-            {session.isDm ? (
-              /* DM: full grid diagnostics */
-              <>
-                <span className="font-medium text-amber-400 opacity-70">DM</span>
-                <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
-                <span>cell {effectiveMap.gridCellPx}px</span>
-                {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
-                  <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
-                ) : null}
-                <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
-                {gridPanelOpen && (
-                  <span className="text-amber-400">● Grid editing</span>
-                )}
-              </>
-            ) : (
-              /* Player: simple hints only */
-              <>
-                <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
-                {playerTokenId && (
-                  <span className="text-green-400">● Your token</span>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* ── Right: character sheet / inventory / spells ───────────────── */}
+      {/* Character sheet / inventory / spells */}
+      {openPanels.has('sheet') && (
         <RightPanel
           character={characterData?.character}
           abilityScores={characterData?.abilityScores}
           classes={characterData?.classes}
           isDm={session.isDm}
+          onClose={() => handleClosePanel('sheet')}
         />
+      )}
+
+      {/* DM map switcher panel */}
+      {session.isDm && openPanels.has('maps') && (
+        <FloatingPanel
+          title="Maps"
+          icon="🗺"
+          width={240}
+          defaultPosition={{ x: Math.max(20, (typeof window !== 'undefined' ? window.innerWidth : 800) / 2 - 120), y: 60 }}
+          onClose={() => handleClosePanel('maps')}
+        >
+          <div className="flex flex-col gap-2 p-3">
+            <p className="text-[10px] text-[var(--color-text-muted)]">Select active map:</p>
+            {maps.length === 0 ? (
+              <p className="text-xs text-[var(--color-text-muted)]">No maps available.</p>
+            ) : (
+              maps.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => {
+                    handleDmMapChange(m.id);
+                    handleClosePanel('maps');
+                  }}
+                  className={`w-full rounded-md border px-3 py-1.5 text-left text-xs transition ${
+                    m.id === session.mapId
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-10 font-semibold text-[var(--color-primary)]'
+                      : 'border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
+                  }`}
+                >
+                  {m.id === session.mapId && '▶ '}{m.name}
+                </button>
+              ))
+            )}
+          </div>
+        </FloatingPanel>
+      )}
+
+      {/* Chat + dice roller */}
+      {openPanels.has('chat') && (
+        <ChatPanel
+          messages={chatMessages}
+          currentUser={username}
+          onSendMessage={handleSendChatMessage}
+          onRoll={handleChatRoll}
+          onClose={() => handleClosePanel('chat')}
+        />
+      )}
+
+      {/* ── Token info overlay — shown for the selected token (z-20) ──── */}
+      {selectedTokenId && (() => {
+        const tok = tokens.find((t) => t.id === selectedTokenId);
+        return tok ? (
+          <div className="absolute bottom-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-95 px-4 py-2 text-xs shadow-xl">
+            <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
+            {session.isDm && (
+              <span className="ml-2 text-[var(--color-text-muted)]">
+                ({tok.x}, {tok.y})
+              </span>
+            )}
+            {tok.hp && (
+              <span className="ml-2 text-green-400">
+                HP {tok.hp.current}/{tok.hp.max}
+              </span>
+            )}
+          </div>
+        ) : null;
+      })()}
+
+      {/* ── Map info bar — bottom-right corner (z-10) ─────────────────── */}
+      <div className="absolute bottom-14 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
+        {session.isDm ? (
+          /* DM: full grid diagnostics */
+          <>
+            <span className="font-medium text-amber-400 opacity-70">DM</span>
+            <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
+            <span>cell {effectiveMap.gridCellPx}px</span>
+            {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
+              <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
+            ) : null}
+            <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
+            {gridPanelOpen && (
+              <span className="text-amber-400">● Grid editing</span>
+            )}
+          </>
+        ) : (
+          /* Player: simple hints only */
+          <>
+            <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
+            {playerTokenId && (
+              <span className="text-green-400">● Your token</span>
+            )}
+          </>
+        )}
       </div>
 
-      {/* ── Bottom: chat + dice ──────────────────────────────────────────── */}
-      <ChatPanel
-        messages={chatMessages}
-        currentUser={username}
-        onSendMessage={handleSendChatMessage}
-        onRoll={handleChatRoll}
+      {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
+      <SessionDock
+        openPanels={openPanels}
+        onTogglePanel={handleTogglePanel}
+        isDm={session.isDm}
+        mapName={session.mapName}
       />
     </div>
   );

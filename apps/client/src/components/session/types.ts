@@ -80,6 +80,17 @@ export interface DmToolbarState {
 
 export type RightPanelTab = 'sheet' | 'inventory' | 'spells';
 
+// ── Overlay panel identifiers ─────────────────────────────────────────────────
+
+/** Identifies which floating overlay panels can be open at once. */
+export type OverlayPanelId =
+  | 'party'     // Party list + initiative (all users)
+  | 'sheet'     // Character sheet / party sheet (all users)
+  | 'chat'      // Chat + dice roller (all users)
+  | 'maps'      // Map switcher (DM only)
+  | 'tokens'    // Token spawner/manager (DM only)
+  | 'grid';     // Grid settings (DM only)
+
 // ── Session context shared across sub-components ─────────────────────────────
 
 export interface SessionInfo {

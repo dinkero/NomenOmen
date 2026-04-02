@@ -1,8 +1,12 @@
 // ---------------------------------------------------------------------------
-// PartyPanel — left sidebar: party list + initiative tracker — Milestones 3-4
+// PartyPanel — floating overlay: party list + initiative tracker — Phase 2
+//
+// Previously a fixed left sidebar; now a floating, draggable, dismissible
+// overlay panel rendered on top of the map canvas.
 // ---------------------------------------------------------------------------
 
 import type { PartyMember, InitiativeEntry } from './types';
+import { FloatingPanel } from './FloatingPanel';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -179,6 +183,8 @@ interface PartyPanelProps {
   /** DM can advance the initiative turn. */
   onNextTurn?: () => void;
   isDm?: boolean;
+  /** Called when the panel's × button is clicked (to close the overlay). */
+  onClose?: () => void;
 }
 
 export function PartyPanel({
@@ -188,9 +194,17 @@ export function PartyPanel({
   onSelectMember,
   onNextTurn,
   isDm = false,
+  onClose,
 }: PartyPanelProps) {
   return (
-    <aside className="flex h-full w-56 shrink-0 flex-col gap-0 overflow-hidden border-r border-[var(--color-border)] bg-[var(--color-surface)]">
+    <FloatingPanel
+      title="Party"
+      icon="👥"
+      width={232}
+      defaultPosition={{ x: 16, y: 60 }}
+      onClose={onClose ?? (() => {})}
+      bodyHeight="calc(100vh - 180px)"
+    >
       {/* ── Party list ───────────────────────────────────────────────────── */}
       <section className="flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2">
@@ -209,7 +223,7 @@ export function PartyPanel({
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 pb-1">
+        <div className="max-h-52 overflow-y-auto px-2 pb-1">
           {party.length === 0 ? (
             <p className="px-1 text-[10px] text-[var(--color-text-muted)]">
               No party members yet.
@@ -226,10 +240,10 @@ export function PartyPanel({
               ))}
             </div>
           )}
-          {/* DM hint: clicking a member loads their sheet in the right panel */}
+          {/* DM hint: clicking a member loads their sheet via Sheet panel */}
           {isDm && party.length > 0 && (
             <p className="mt-1 px-1 text-[9px] text-[var(--color-text-muted)] opacity-60">
-              Click a member to view their sheet →
+              Click a member to view their sheet
             </p>
           )}
         </div>
@@ -239,7 +253,7 @@ export function PartyPanel({
       <div className="mx-3 border-t border-[var(--color-border)]" />
 
       {/* ── Initiative tracker ───────────────────────────────────────────── */}
-      <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <section className="flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2">
           <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
             Initiative
@@ -255,7 +269,7 @@ export function PartyPanel({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
+        <div className="max-h-52 overflow-y-auto px-2 pb-2">
           {initiative.length === 0 ? (
             <p className="px-1 text-[10px] text-[var(--color-text-muted)]">
               Combat not started.
@@ -269,6 +283,6 @@ export function PartyPanel({
           )}
         </div>
       </section>
-    </aside>
+    </FloatingPanel>
   );
 }

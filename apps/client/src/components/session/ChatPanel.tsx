@@ -1,10 +1,14 @@
 // ---------------------------------------------------------------------------
-// ChatPanel — bottom panel: chat / combat log / roll history + dice roller
-// Milestones 3-4
+// ChatPanel — floating overlay: chat / combat log / roll history + dice roller
+// Phase 2
+//
+// Previously a fixed bottom strip; now a floating, draggable, dismissible
+// overlay panel rendered on top of the map canvas.
 // ---------------------------------------------------------------------------
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { ChatTab, SessionChatMessage as ChatMessage } from './types';
+import { FloatingPanel } from './FloatingPanel';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -172,10 +176,10 @@ function DiceRoller({ onRoll }: DiceRollerProps) {
 interface ChatPanelProps {
   messages?: ChatMessage[];
   currentUser?: string;
-  /** Whether the panel is expanded or minimised. */
-  defaultExpanded?: boolean;
   onSendMessage?: (content: string) => void;
   onRoll?: (msg: ChatMessage) => void;
+  /** Called when the panel's × button is clicked (to close the overlay). */
+  onClose?: () => void;
 }
 
 const TAB_LABELS: Record<ChatTab, string> = {
@@ -187,12 +191,11 @@ const TAB_LABELS: Record<ChatTab, string> = {
 export function ChatPanel({
   messages = [],
   currentUser = 'You',
-  defaultExpanded = true,
   onSendMessage,
   onRoll,
+  onClose,
 }: ChatPanelProps) {
   const [activeTab, setActiveTab] = useState<ChatTab>('chat');
-  const [expanded, setExpanded] = useState(defaultExpanded);
   const [draft, setDraft] = useState('');
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -215,7 +218,7 @@ export function ChatPanel({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [visibleMessages.length, expanded]);
+  }, [visibleMessages.length]);
 
   const handleSend = () => {
     const content = draft.trim();
@@ -284,52 +287,41 @@ export function ChatPanel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMessages.filter((m) => m.type === 'roll').length]);
 
-  if (!expanded) {
-    return (
-      <div
-        className="flex h-8 shrink-0 cursor-pointer items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3"
-        onClick={() => setExpanded(true)}
-      >
-        <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-          💬 Chat &amp; Dice
-        </span>
-        <span className="text-[10px] text-[var(--color-text-muted)]">▲ Expand</span>
-      </div>
-    );
-  }
+  // Calculate initial position: bottom-center-ish of viewport
+  const defaultPos = {
+    x: typeof window !== 'undefined' ? Math.max(20, window.innerWidth / 2 - 180) : 20,
+    y: typeof window !== 'undefined' ? window.innerHeight - 460 : 400,
+  };
 
   return (
-    <div className="flex h-52 shrink-0 flex-col border-t border-[var(--color-border)] bg-[var(--color-surface)]">
-      {/* Tab bar + collapse */}
-      <div className="flex h-8 shrink-0 items-center border-b border-[var(--color-border)]">
-        <div className="flex flex-1">
-          {(Object.keys(TAB_LABELS) as ChatTab[]).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-1 text-[10px] font-medium transition ${
-                activeTab === tab
-                  ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-              }`}
-            >
-              {TAB_LABELS[tab]}
-            </button>
-          ))}
-        </div>
-        <button
-          onClick={() => setExpanded(false)}
-          title="Collapse"
-          className="mr-2 flex h-6 w-6 items-center justify-center rounded text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)]"
-        >
-          ▼
-        </button>
+    <FloatingPanel
+      title="Chat & Dice"
+      icon="💬"
+      width={360}
+      defaultPosition={defaultPos}
+      onClose={onClose ?? (() => {})}
+    >
+      {/* Tab bar */}
+      <div className="flex shrink-0 border-b border-[var(--color-border)]">
+        {(Object.keys(TAB_LABELS) as ChatTab[]).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-4 py-1.5 text-[10px] font-medium transition ${
+              activeTab === tab
+                ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+            }`}
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
       </div>
 
       {/* Messages */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-3 py-1.5"
+        className="h-44 overflow-y-auto px-3 py-1.5"
       >
         {visibleMessages.length === 0 ? (
           <p className="py-2 text-center text-[10px] text-[var(--color-text-muted)]">
@@ -368,6 +360,6 @@ export function ChatPanel({
 
       {/* Dice roller (always visible) */}
       <DiceRoller onRoll={handleRoll} />
-    </div>
+    </FloatingPanel>
   );
 }

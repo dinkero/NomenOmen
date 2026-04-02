@@ -118,7 +118,7 @@ export function DmTokenPanel({
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute left-2 top-2 z-20">
+    <div className="absolute left-2 top-14 z-20">
       {/* Toggle button */}
       <button
         onClick={() => setOpen((o) => !o)}

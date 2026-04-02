@@ -13,6 +13,9 @@ export { DmTokenEditPanel } from './DmTokenEditPanel';
 export type { DmTokenEditPanelProps } from './DmTokenEditPanel';
 export { DmGridPanel } from './DmGridPanel';
 export type { DmGridPanelProps, GridPreviewState } from './DmGridPanel';
+export { FloatingPanel } from './FloatingPanel';
+export type { FloatingPanelProps } from './FloatingPanel';
+export { SessionDock } from './SessionDock';
 export type {
   SessionInfo,
   PartyMember,
@@ -22,4 +25,5 @@ export type {
   DmTool,
   DmToolbarState,
   RightPanelTab,
+  OverlayPanelId,
 } from './types';

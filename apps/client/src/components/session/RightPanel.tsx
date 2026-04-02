@@ -1,9 +1,13 @@
 // ---------------------------------------------------------------------------
-// RightPanel — collapsible right sidebar: sheet / inventory / spells — Milestones 3-4
+// RightPanel — floating overlay: sheet / inventory / spells — Phase 2
+//
+// Previously a fixed right sidebar; now a floating, draggable, dismissible
+// overlay panel rendered on top of the map canvas.
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
 import type { RightPanelTab } from './types';
+import { FloatingPanel } from './FloatingPanel';
 import type {
   Character,
   CharacterAbilityScores,
@@ -18,10 +22,10 @@ interface RightPanelProps {
   character?: Character;
   abilityScores?: CharacterAbilityScores;
   classes?: CharacterClass[];
-  /** Start collapsed. */
-  defaultCollapsed?: boolean;
   /** Whether the current user is the DM — adjusts messaging and header label. */
   isDm?: boolean;
+  /** Called when the panel's × button is clicked (to close the overlay). */
+  onClose?: () => void;
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -255,59 +259,26 @@ export function RightPanel({
   character,
   abilityScores,
   classes,
-  defaultCollapsed = false,
   isDm = false,
+  onClose,
 }: RightPanelProps) {
   const [activeTab, setActiveTab] = useState<RightPanelTab>('sheet');
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   // DM panel label says "Party Sheet"; player panel says "My Character"
   const panelLabel = isDm ? 'Party Sheet' : 'My Character';
+  const panelIcon = isDm ? '📜' : '🧙';
 
-  if (collapsed) {
-    return (
-      <div className="flex w-8 shrink-0 flex-col items-center border-l border-[var(--color-border)] bg-[var(--color-surface)]">
-        <button
-          onClick={() => setCollapsed(false)}
-          title="Expand panel"
-          className="mt-2 flex h-7 w-7 items-center justify-center rounded text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
-        >
-          ‹
-        </button>
-        {/* Rotated label */}
-        <div
-          className="mt-4 origin-center text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]"
-          style={{ writingMode: 'vertical-rl' }}
-        >
-          {panelLabel}
-        </div>
-      </div>
-    );
-  }
+  // Position: right side of viewport, just below the top bar
+  const defaultPos = { x: typeof window !== 'undefined' ? window.innerWidth - 288 : 600, y: 60 };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col overflow-hidden border-l border-[var(--color-border)] bg-[var(--color-surface)]">
-      {/* Header with role badge + collapse */}
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--color-border)] px-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
-            {panelLabel}
-          </span>
-          {isDm && (
-            <span className="rounded bg-[var(--color-primary)] bg-opacity-20 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--color-primary)]">
-              DM
-            </span>
-          )}
-        </div>
-        <button
-          onClick={() => setCollapsed(true)}
-          title="Collapse panel"
-          className="flex h-6 w-6 items-center justify-center rounded text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
-        >
-          ›
-        </button>
-      </div>
-
+    <FloatingPanel
+      title={panelLabel}
+      icon={panelIcon}
+      width={272}
+      defaultPosition={defaultPos}
+      onClose={onClose ?? (() => {})}
+    >
       {/* Tab bar */}
       <div className="flex shrink-0 border-b border-[var(--color-border)]">
         {(Object.keys(TAB_LABELS) as RightPanelTab[]).map((tab) => (
@@ -325,8 +296,8 @@ export function RightPanel({
         ))}
       </div>
 
-      {/* Tab content */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Tab content — scrollable area */}
+      <div className="max-h-[calc(100vh-200px)] overflow-y-auto">
         {activeTab === 'sheet' && (
           <SheetTab
             character={character}
@@ -338,6 +309,6 @@ export function RightPanel({
         {activeTab === 'inventory' && <InventoryTab character={character} isDm={isDm} />}
         {activeTab === 'spells' && <SpellsTab character={character} isDm={isDm} />}
       </div>
-    </aside>
+    </FloatingPanel>
   );
 }

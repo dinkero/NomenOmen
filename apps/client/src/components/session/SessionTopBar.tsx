@@ -1,8 +1,12 @@
 // ---------------------------------------------------------------------------
-// SessionTopBar — top bar for the VTT game session — Milestones 3-4
+// SessionTopBar — slim top bar overlay for the VTT game session — Phase 2
+//
+// Rendered as `absolute` positioned at the top of the map viewport container
+// so the PixiJS canvas fills the full viewport height behind it.
+// Backdrop-blur and semi-transparent background keep it legible over the map.
 // ---------------------------------------------------------------------------
 
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import type { SessionInfo } from './types';
 import type { GameMap } from '../../types';
 
@@ -32,24 +36,35 @@ export function SessionTopBar({
   onMapChange,
   onSettingsClick,
 }: SessionTopBarProps) {
+  const navigate = useNavigate();
+
+  // Use navigate() instead of <Link> so the navigation is programmatic.
+  // `replace: true` replaces the current history entry so the browser Back
+  // button doesn't loop back into the session, and ensures React Router
+  // performs a clean route transition (unmounts MapPage, mounts CampaignPage).
+  const handleBack = () => {
+    navigate(`/campaigns/${session.campaignId}`, { replace: true });
+  };
+
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3">
-      {/* ── Left: back link + names ─────────────────────────────────────── */}
+    <header className="absolute left-0 right-0 top-0 z-20 flex h-11 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 backdrop-blur-sm">
+      {/* ── Left: back button + names ──────────────────────────────────── */}
       <div className="flex min-w-0 items-center gap-3">
-        <Link
-          to={`/campaigns/${session.campaignId}`}
+        <button
+          onClick={handleBack}
           className="shrink-0 rounded border border-[var(--color-border)] px-2 py-1 text-xs transition hover:bg-[var(--color-surface-alt)]"
           title="Back to campaign"
+          type="button"
         >
           ←
-        </Link>
+        </button>
 
         {/* Campaign + map name */}
         <div className="flex min-w-0 flex-col">
-          <span className="truncate text-xs text-[var(--color-text-muted)]">
+          <span className="truncate text-[10px] text-[var(--color-text-muted)]">
             {session.campaignName}
           </span>
-          <span className="truncate text-sm font-semibold leading-tight">
+          <span className="truncate text-xs font-semibold leading-tight">
             {session.mapName}
           </span>
         </div>
@@ -68,7 +83,7 @@ export function SessionTopBar({
           <Badge label="Role:" value="Player" />
         )}
 
-        {/* DM-only: active map selector — grouped inside a labelled section */}
+        {/* DM-only: active map selector — moved here for quick access */}
         {session.isDm && maps && maps.length > 0 && onMapChange && (
           <>
             <span className="hidden h-5 w-px bg-[var(--color-border)] sm:block" />
