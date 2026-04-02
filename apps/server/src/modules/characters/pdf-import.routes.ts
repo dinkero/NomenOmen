@@ -23,7 +23,41 @@ interface JobIdParams {
   jobId: string;
 }
 
-/** Extract all text from a PDF buffer using pdf-parse v2. */
+/**
+ * Extract form field values from a D&D Beyond PDF using pdfjs-dist annotations.
+ * D&D Beyond PDFs are AcroForm-based — the character data lives in form fields,
+ * not in the raw text stream. Returns a map of fieldName → fieldValue.
+ */
+async function extractPdfFormFields(buffer: Buffer): Promise<Map<string, string>> {
+  const parser = new PDFParse({ data: buffer });
+  await parser.load();
+  const doc = parser.doc as { numPages: number; getPage: (n: number) => Promise<{ getAnnotations: () => Promise<Array<{ subtype: string; fieldName?: string; fieldValue?: string }>> }> };
+  const fields = new Map<string, string>();
+
+  for (let i = 1; i <= doc.numPages; i++) {
+    try {
+      const page = await doc.getPage(i);
+      const annotations = await page.getAnnotations();
+      for (const ann of annotations) {
+        if (ann.subtype === 'Widget' && ann.fieldName && ann.fieldValue?.trim()) {
+          // Only keep the first occurrence (page 1 has primary values)
+          if (!fields.has(ann.fieldName)) {
+            fields.set(ann.fieldName, ann.fieldValue.trim());
+          }
+        }
+      }
+    } catch {
+      // Skip pages that fail to parse
+    }
+  }
+
+  await parser.destroy();
+  return fields;
+}
+
+/**
+ * Also extract raw text as a fallback for PDFs that don't use form fields.
+ */
 async function extractPdfText(buffer: Buffer): Promise<string> {
   const parser = new PDFParse({ data: buffer });
   await parser.load();
@@ -81,12 +115,46 @@ export default async function pdfImportRoutes(app: FastifyInstance) {
       }
       const buffer = Buffer.concat(chunks);
 
-      // Extract text from the PDF buffer using pdf-parse
+      // Try form-field extraction first (D&D Beyond PDFs use AcroForm fields)
+      let formFields: Map<string, string> | null = null;
       try {
-        pdfText = await extractPdfText(buffer);
+        formFields = await extractPdfFormFields(buffer);
       } catch {
-        // Fallback: treat buffer as raw UTF-8 text (handles text-only PDFs)
-        pdfText = buffer.toString('utf8');
+        // Not a valid PDF or no form fields — fall through to text
+      }
+
+      if (formFields && formFields.size > 0) {
+        // Build a synthetic text representation from form fields for the parser
+        // This converts field names to the patterns the regex parser expects
+        const lines: string[] = [];
+        if (formFields.has('CharacterName')) lines.push(`Character Name: ${formFields.get('CharacterName')}`);
+        if (formFields.has('RACE'))          lines.push(`Race: ${formFields.get('RACE')}`);
+        if (formFields.has('BACKGROUND'))    lines.push(`Background: ${formFields.get('BACKGROUND')}`);
+        if (formFields.has('CLASS  LEVEL'))  lines.push(`Class: ${formFields.get('CLASS  LEVEL')}`);
+        if (formFields.has('EXPERIENCE POINTS')) lines.push(`Experience Points: ${formFields.get('EXPERIENCE POINTS')}`);
+        if (formFields.has('STR'))           lines.push(`Strength: ${formFields.get('STR')}`);
+        if (formFields.has('DEX'))           lines.push(`Dexterity: ${formFields.get('DEX')}`);
+        if (formFields.has('CON'))           lines.push(`Constitution: ${formFields.get('CON')}`);
+        if (formFields.has('INT'))           lines.push(`Intelligence: ${formFields.get('INT')}`);
+        if (formFields.has('WIS'))           lines.push(`Wisdom: ${formFields.get('WIS')}`);
+        if (formFields.has('CHA'))           lines.push(`Charisma: ${formFields.get('CHA')}`);
+        if (formFields.has('AC'))            lines.push(`Armor Class: ${formFields.get('AC')}`);
+        if (formFields.has('MaxHP'))         lines.push(`Hit Points Maximum: ${formFields.get('MaxHP')}`);
+        if (formFields.has('Speed'))         lines.push(`Speed: ${formFields.get('Speed')}`);
+        if (formFields.has('ProfBonus'))     lines.push(`Proficiency Bonus: ${formFields.get('ProfBonus')}`);
+        if (formFields.has('Init'))          lines.push(`Initiative: ${formFields.get('Init')}`);
+        // Alignment from page 4 fields
+        for (const [k, v] of formFields) {
+          if (k.toLowerCase().includes('alignment') && v) lines.push(`Alignment: ${v}`);
+        }
+        pdfText = lines.join('\n');
+      } else {
+        // Fall back to raw text extraction
+        try {
+          pdfText = await extractPdfText(buffer);
+        } catch {
+          pdfText = buffer.toString('utf8');
+        }
       }
     } else if (contentType.includes('application/json')) {
       // JSON body with pre-extracted text (useful for testing and future integrations)

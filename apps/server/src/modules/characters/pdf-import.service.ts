@@ -97,10 +97,17 @@ function extractAlignment(text: string): string | null {
 }
 
 function extractClassName(text: string): string | null {
+  // D&D Beyond format: "Class: Warlock 5" or "Warlock 5" as the class+level field
+  // Extract just the class name (strip trailing number/level)
+  const classLevelMatch = text.match(/class[:\s]+([A-Za-z ]+?)\s+\d/i);
+  if (classLevelMatch?.[1]) {
+    return classLevelMatch[1].trim();
+  }
+
   const classes = [
-    'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter',
+    'Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter',
     'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer',
-    'Warlock', 'Wizard', 'Artificer', 'Blood Hunter',
+    'Warlock', 'Wizard', 'Blood Hunter',
   ];
   for (const cls of classes) {
     if (new RegExp(`\\b${cls}\\b`, 'i').test(text)) return cls;
@@ -174,7 +181,10 @@ export function parseCharacterSheetText(
   const className = extractClassName(text);
   if (!className) warnings.push('Could not extract class from PDF');
 
-  const level = extractIntField(text, /(?:level|lv|lvl)[\s:]+(\d+)/i);
+  // Level can come from "Level: 5" or "Warlock 5" format (class + level)
+  const level =
+    extractIntField(text, /(?:^|\s)level[\s:]+(\d+)/im) ??
+    extractIntField(text, /(?:class|warlock|wizard|fighter|rogue|cleric|bard|druid|paladin|ranger|barbarian|monk|sorcerer|warlock|artificer)\s+(\d+)/i);
   if (!level) warnings.push('Could not extract level from PDF');
 
   const experiencePoints = extractIntField(
