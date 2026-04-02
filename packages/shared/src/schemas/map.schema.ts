@@ -22,6 +22,16 @@ export const pointSchema = z.object({
   y: z.number(),
 });
 
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+/** Accepts both http(s) URLs and base64 data-URLs for uploaded images. */
+const imageUrlSchema = z
+  .string()
+  .refine(
+    (v) => v.startsWith('data:image/') || /^https?:\/\//.test(v),
+    'Must be a valid URL or a data: image',
+  );
+
 // ── Request schemas ────────────────────────────────────────────────────────
 
 export const createMapSchema = z.object({
@@ -29,7 +39,7 @@ export const createMapSchema = z.object({
     .string()
     .min(1, 'Map name is required')
     .max(255, 'Map name must be at most 255 characters'),
-  imageUrl: z.string().url('Must be a valid URL').optional(),
+  imageUrl: imageUrlSchema.optional(),
   gridWidth: z.number().int().min(1).max(500).default(30),
   gridHeight: z.number().int().min(1).max(500).default(30),
   gridCellPx: z.number().int().min(10).max(300).default(70),
@@ -43,7 +53,7 @@ export const updateMapSchema = z.object({
     .min(1, 'Map name is required')
     .max(255, 'Map name must be at most 255 characters')
     .optional(),
-  imageUrl: z.string().url('Must be a valid URL').nullable().optional(),
+  imageUrl: imageUrlSchema.nullable().optional(),
   gridWidth: z.number().int().min(1).max(500).optional(),
   gridHeight: z.number().int().min(1).max(500).optional(),
   gridCellPx: z.number().int().min(10).max(300).optional(),
@@ -59,7 +69,7 @@ export const createTokenSchema = z.object({
     .string()
     .min(1, 'Token label is required')
     .max(255, 'Token label must be at most 255 characters'),
-  imageUrl: z.string().url('Must be a valid URL').optional(),
+  imageUrl: imageUrlSchema.optional(),
   x: z.number().int().min(0),
   y: z.number().int().min(0),
   width: z.number().int().min(1).max(10).default(1),
@@ -70,7 +80,7 @@ export const createTokenSchema = z.object({
 
 export const updateTokenSchema = z.object({
   label: z.string().min(1).max(255).optional(),
-  imageUrl: z.string().url('Must be a valid URL').nullable().optional(),
+  imageUrl: imageUrlSchema.nullable().optional(),
   x: z.number().int().min(0).optional(),
   y: z.number().int().min(0).optional(),
   width: z.number().int().min(1).max(10).optional(),

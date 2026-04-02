@@ -286,6 +286,7 @@ export async function updateCharacter(
     characterUpdate.proficiencyBonus = input.proficiencyBonus;
   if (input.inspiration !== undefined) characterUpdate.inspiration = input.inspiration;
   if (input.notes !== undefined) characterUpdate.notes = input.notes;
+  if (input.portraitUrl !== undefined) characterUpdate.portraitUrl = input.portraitUrl;
 
   // Update character
   const [updatedCharacter] = await db

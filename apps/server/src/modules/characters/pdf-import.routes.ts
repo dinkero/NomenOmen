@@ -17,9 +17,28 @@
 import type { FastifyInstance } from 'fastify';
 import { NotFoundError, BadRequestError } from '../../utils/errors.js';
 import * as pdfImportService from './pdf-import.service.js';
+import { PDFParse } from 'pdf-parse';
 
 interface JobIdParams {
   jobId: string;
+}
+
+/** Extract all text from a PDF buffer using pdf-parse v2. */
+async function extractPdfText(buffer: Buffer): Promise<string> {
+  const parser = new PDFParse({ data: buffer });
+  await parser.load();
+  const numPages: number = (parser.doc as { numPages: number }).numPages;
+  let text = '';
+  for (let i = 1; i <= numPages; i++) {
+    try {
+      const result = await parser.getText({ pageNumber: i });
+      if (result?.text) text += result.text + '\n';
+    } catch {
+      // Skip pages that fail to parse
+    }
+  }
+  await parser.destroy();
+  return text;
 }
 
 export default async function pdfImportRoutes(app: FastifyInstance) {
@@ -62,9 +81,13 @@ export default async function pdfImportRoutes(app: FastifyInstance) {
       }
       const buffer = Buffer.concat(chunks);
 
-      // For now, treat buffer as UTF-8 text (works for text-based PDFs).
-      // In a real implementation, a PDF text extractor (e.g. pdf-parse) would be used.
-      pdfText = buffer.toString('utf8');
+      // Extract text from the PDF buffer using pdf-parse
+      try {
+        pdfText = await extractPdfText(buffer);
+      } catch {
+        // Fallback: treat buffer as raw UTF-8 text (handles text-only PDFs)
+        pdfText = buffer.toString('utf8');
+      }
     } else if (contentType.includes('application/json')) {
       // JSON body with pre-extracted text (useful for testing and future integrations)
       const body = request.body as { text?: string; fileName?: string };

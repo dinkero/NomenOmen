@@ -58,12 +58,21 @@ export function DashboardPage() {
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl font-bold">Characters</h2>
-          <Link
-            to="/characters/new"
-            className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)]"
-          >
-            New Character
-          </Link>
+          <div className="flex gap-2">
+            <Link
+              to="/characters/import"
+              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
+              title="Import character from D&D Beyond or HeroDiary PDF"
+            >
+              📄 Import PDF
+            </Link>
+            <Link
+              to="/characters/new"
+              className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)]"
+            >
+              New Character
+            </Link>
+          </div>
         </div>
 
         {charactersQuery.isLoading && (

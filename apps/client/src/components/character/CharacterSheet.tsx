@@ -58,6 +58,7 @@ import {
 } from '../../hooks/useCharacters';
 import { formatModifier } from '../../utils/format';
 import { ApiRequestError } from '../../services/api';
+import { CharacterAvatar } from './CharacterAvatar';
 
 type TabId =
   | 'stats'
@@ -172,6 +173,17 @@ export function CharacterSheet({
     <div className="space-y-4">
       {/* ── Header ── */}
       <div className="flex items-start justify-between gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        {/* Portrait */}
+        <CharacterAvatar
+          name={character.name}
+          portraitUrl={character.portraitUrl}
+          size="lg"
+          editable
+          onUpload={(dataUrl) => {
+            updateMutation.mutate({ id: character.id, input: { portraitUrl: dataUrl } });
+          }}
+        />
+
         <div className="flex-1 min-w-0">
           {editing ? (
             <input

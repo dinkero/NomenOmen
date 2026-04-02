@@ -69,6 +69,89 @@ export function deleteCharacter(id: string): Promise<void> {
   return apiFetch<void>(`/characters/${id}`, { method: 'DELETE' });
 }
 
+// ── Milestone 2: PDF Import ────────────────────────────────────────────────
+
+export interface PdfImportJobResponse {
+  jobId: string;
+  status: 'pending' | 'processing' | 'done' | 'failed';
+  message?: string;
+}
+
+export interface PdfImportPreview {
+  name: string | null;
+  race: string | null;
+  background: string | null;
+  alignment: string | null;
+  className: string | null;
+  level: number | null;
+  hitPointsMax: number | null;
+  armorClass: number | null;
+  abilityScores: {
+    strength: number | null;
+    dexterity: number | null;
+    constitution: number | null;
+    intelligence: number | null;
+    wisdom: number | null;
+    charisma: number | null;
+  };
+  parseConfidence: number;
+  warnings: string[];
+}
+
+/** Submit a PDF file for parsing. Returns a job ID. */
+export async function submitPdfImport(
+  file: File,
+): Promise<PdfImportJobResponse> {
+  const { accessToken } = (await import('../stores/authStore')).useAuthStore.getState();
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch('/api/v1/characters/import-pdf', {
+    method: 'POST',
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err?.message ?? 'PDF upload failed');
+  }
+  return res.json() as Promise<PdfImportJobResponse>;
+}
+
+/** Poll job status and preview. */
+export async function getPdfImportJob(jobId: string): Promise<{
+  job: { status: string; preview: PdfImportPreview | null; error: string | null };
+}> {
+  return apiFetch(`/characters/import-pdf/${jobId}`);
+}
+
+/** Confirm import with optional field overrides. Returns the created character. */
+export async function confirmPdfImport(
+  jobId: string,
+  overrides: {
+    name?: string;
+    race?: string;
+    background?: string;
+    alignment?: string;
+    className?: string;
+    level?: number | null;
+    hitPointsMax?: number | null;
+    armorClass?: number | null;
+    abilityScores?: {
+      strength?: number | null;
+      dexterity?: number | null;
+      constitution?: number | null;
+      intelligence?: number | null;
+      wisdom?: number | null;
+      charisma?: number | null;
+    };
+  },
+): Promise<import('../types').CharacterDetailResponse> {
+  return apiFetch(`/characters/import-pdf/${jobId}/confirm`, {
+    method: 'POST',
+    body: JSON.stringify(overrides),
+  });
+}
+
 // ── Milestone 2: Full character detail ────────────────────────────────────
 
 export function getFullCharacter(id: string): Promise<CharacterFullDetailResponse> {

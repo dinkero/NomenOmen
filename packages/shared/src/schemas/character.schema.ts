@@ -89,6 +89,8 @@ export const updateCharacterSchema = z.object({
   proficiencyBonus: z.number().int().min(0).optional(),
   inspiration: z.boolean().optional(),
   notes: z.string().optional(),
+  /** Portrait as a data URL (base64) or external URL. Null clears it. */
+  portraitUrl: z.string().nullable().optional(),
   abilityScores: partialAbilityScoresSchema.optional(),
   saveProficiencies: saveProficienciesSchema.partial().optional(),
 });

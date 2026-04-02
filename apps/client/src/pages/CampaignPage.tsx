@@ -32,6 +32,8 @@ import { useAuthStore } from '../stores/authStore';
 import { useMapSocket } from '../hooks/useMapSocket';
 import { capitalize, formatDate } from '../utils/format';
 import type { CampaignPlayersUpdatePayload } from '../types';
+import * as mapService from '../services/map.service';
+import { mapKeys } from '../hooks/useMaps';
 
 // ── Create Map dialog ───────────────────────────────────────────────────────
 
@@ -203,6 +205,18 @@ export function CampaignPage() {
   const handleSetActiveMap = (mapId: string) => {
     setActiveMapMutation.mutate(mapId);
   };
+
+  const handleMapImageUpload = useCallback(
+    (mapId: string, dataUrl: string) => {
+      mapService
+        .updateMap(campaign.id, mapId, { imageUrl: dataUrl })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: mapKeys.all(campaign.id) });
+        })
+        .catch(() => {/* silent — map still usable without image */});
+    },
+    [campaign.id, queryClient],
+  );
 
   const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
     if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`))
@@ -433,8 +447,8 @@ export function CampaignPage() {
                       </div>
                     )}
 
-                    {/* Map thumbnail */}
-                    <div className="flex h-28 items-center justify-center bg-[var(--color-surface-alt)] text-4xl text-[var(--color-text-muted)]">
+                    {/* Map thumbnail with upload overlay */}
+                    <div className="relative flex h-28 items-center justify-center bg-[var(--color-surface-alt)] text-4xl text-[var(--color-text-muted)]">
                       {map.imageUrl ? (
                         <img
                           src={map.imageUrl}
@@ -444,6 +458,31 @@ export function CampaignPage() {
                       ) : (
                         '🗺'
                       )}
+                      {/* Upload overlay — DM can click to upload a background image */}
+                      <label
+                        className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1 bg-black/0 text-transparent transition-all hover:bg-black/60 hover:text-white"
+                        title="Upload map image"
+                      >
+                        <span className="text-base">📷</span>
+                        <span className="text-[10px] font-medium">Upload Image</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                handleMapImageUpload(map.id, reader.result);
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
                     </div>
 
                     {/* Map info */}

@@ -12,6 +12,7 @@ import { AppError } from './utils/errors.js';
 // Plugins
 import corsPlugin from './plugins/cors.plugin.js';
 import authPlugin from './plugins/auth.plugin.js';
+import multipart from '@fastify/multipart';
 
 // Route modules
 import authRoutes from './modules/auth/auth.routes.js';
@@ -93,6 +94,12 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(corsPlugin);
   await app.register(authPlugin);
+  // Register multipart for PDF/image file uploads (pdf-import route)
+  await app.register(multipart, {
+    limits: {
+      fileSize: 20 * 1024 * 1024, // 20 MB limit
+    },
+  });
 
   // ── Health check ───────────────────────────────────────────────────────────
 

@@ -107,6 +107,8 @@ export interface UpdateCharacterInput {
   proficiencyBonus?: number;
   inspiration?: boolean;
   notes?: string;
+  /** Portrait as a data URL (base64) or external URL. Null clears it. */
+  portraitUrl?: string | null;
   abilityScores?: Partial<AbilityScoreMap>;
   saveProficiencies?: Partial<SaveProficiencyMap>;
 }

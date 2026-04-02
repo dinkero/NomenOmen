@@ -15,6 +15,7 @@ import { CampaignPage } from '../pages/CampaignPage';
 import { CharacterPage } from '../pages/CharacterPage';
 import { CharacterCreatePage } from '../pages/CharacterCreatePage';
 import { MapPage } from '../pages/MapPage';
+import { CharacterImportPage } from '../pages/CharacterImportPage';
 // Milestone 2 — SRD browsers
 import { SrdSpellBrowserPage } from '../pages/SrdSpellBrowserPage';
 import { SrdItemBrowserPage } from '../pages/SrdItemBrowserPage';
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
           { index: true, element: <DashboardPage /> },
           { path: 'campaigns/:id', element: <CampaignPage /> },
           { path: 'characters/new', element: <CharacterCreatePage /> },
+          { path: 'characters/import', element: <CharacterImportPage /> },
           { path: 'characters/:id', element: <CharacterPage /> },
           // Milestone 2 — SRD reference browsers
           { path: 'srd/spells', element: <SrdSpellBrowserPage /> },
