@@ -206,17 +206,14 @@ export function CampaignPage() {
     setActiveMapMutation.mutate(mapId);
   };
 
-  const handleMapImageUpload = useCallback(
-    (mapId: string, dataUrl: string) => {
-      mapService
-        .updateMap(campaign.id, mapId, { imageUrl: dataUrl })
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: mapKeys.all(campaign.id) });
-        })
-        .catch(() => {/* silent — map still usable without image */});
-    },
-    [campaign.id, queryClient],
-  );
+  const handleMapImageUpload = (mapId: string, dataUrl: string) => {
+    mapService
+      .updateMap(campaign.id, mapId, { imageUrl: dataUrl })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: mapKeys.all(campaign.id) });
+      })
+      .catch(() => {/* silent — map still usable without image */});
+  };
 
   const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
     if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`))
