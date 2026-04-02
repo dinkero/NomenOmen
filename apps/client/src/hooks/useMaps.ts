@@ -131,3 +131,16 @@ export function useMoveToken(campaignId: string, mapId: string) {
     // No onSuccess invalidation — socket broadcast handles UI sync.
   });
 }
+
+// ── Map image upload ──────────────────────────────────────────────────────
+
+export function useUploadMapImage(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mapId, file }: { mapId: string; file: File }) =>
+      mapService.uploadMapImage(mapId, file),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: mapKeys.all(campaignId) });
+    },
+  });
+}

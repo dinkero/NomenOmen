@@ -7,6 +7,10 @@ export { PartyPanel } from './PartyPanel';
 export { RightPanel } from './RightPanel';
 export { ChatPanel } from './ChatPanel';
 export { DmToolbar } from './DmToolbar';
+export { DmTokenPanel } from './DmTokenPanel';
+export type { DmTokenPanelProps } from './DmTokenPanel';
+export { DmTokenEditPanel } from './DmTokenEditPanel';
+export type { DmTokenEditPanelProps } from './DmTokenEditPanel';
 export type {
   SessionInfo,
   PartyMember,

@@ -5,6 +5,9 @@
 import Fastify from 'fastify';
 import type { FastifyInstance, FastifyError } from 'fastify';
 import { ZodError } from 'zod';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+import { mkdirSync } from 'fs';
 
 import { env } from './config/index.js';
 import { AppError } from './utils/errors.js';
@@ -13,6 +16,9 @@ import { AppError } from './utils/errors.js';
 import corsPlugin from './plugins/cors.plugin.js';
 import authPlugin from './plugins/auth.plugin.js';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // Route modules
 import authRoutes from './modules/auth/auth.routes.js';
@@ -99,6 +105,15 @@ export async function buildApp(): Promise<FastifyInstance> {
     limits: {
       fileSize: 20 * 1024 * 1024, // 20 MB limit
     },
+  });
+
+  // ── Static file serving for uploads ──────────────────────────────────────
+  const uploadDir = resolve(__dirname, '..', config.UPLOAD_DIR);
+  mkdirSync(uploadDir, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadDir,
+    prefix: '/uploads/',
+    decorateReply: false,
   });
 
   // ── Health check ───────────────────────────────────────────────────────────

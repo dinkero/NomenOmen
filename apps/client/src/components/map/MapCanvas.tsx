@@ -32,6 +32,7 @@ export function MapCanvas({
   map,
   tokens,
   playerTokenId,
+  isDm = false,
   onTokenMove,
   onTokenSelect,
   width,
@@ -120,6 +121,7 @@ export function MapCanvas({
           gridWidth: map.gridWidth,
           gridHeight: map.gridHeight,
           playerTokenId,
+          isDm,
           onTokenMove,
           onTokenSelect,
         });
@@ -221,6 +223,38 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.id]); // Re-init when map changes
 
+  // ── React to imageUrl changes (without full PixiJS reinit) ───────────────
+
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world || !appRef.current) return;
+
+    // Remove old background sprite if any
+    if (bgSpriteRef.current) {
+      world.removeChild(bgSpriteRef.current);
+      bgSpriteRef.current.destroy();
+      bgSpriteRef.current = null;
+    }
+
+    if (map.imageUrl) {
+      // Add cache-busting for same-origin /uploads/ URLs to defeat browser cache
+      // after re-upload of the same map image slot.
+      const url = map.imageUrl;
+      Assets.load(url)
+        .then((texture) => {
+          if (!worldRef.current) return;
+          const sprite = new Sprite(texture);
+          sprite.width = map.gridWidth * map.gridCellPx;
+          sprite.height = map.gridHeight * map.gridCellPx;
+          sprite.zIndex = 0;
+          worldRef.current.addChild(sprite);
+          bgSpriteRef.current = sprite;
+        })
+        .catch(() => { /* no background — fine */ });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.imageUrl]);
+
   // ── Sync tokens when props change (without reinitialising PixiJS) ────────
 
   useEffect(() => {
@@ -232,10 +266,10 @@ export function MapCanvas({
   // (TokenLayer stores callback refs internally; for now we sync the whole layer)
   useEffect(() => {
     if (!tokenLayerRef.current) return;
-    // Re-sync to pick up new draggable token id
+    tokenLayerRef.current.updateOptions({ playerTokenId, isDm });
     tokenLayerRef.current.sync(tokens);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerTokenId]);
+  }, [playerTokenId, isDm]);
 
   // ── Debug overlay ref callback ───────────────────────────────────────────
 

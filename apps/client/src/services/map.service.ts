@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { apiFetch } from './api';
+import { useAuthStore } from '../stores/authStore';
 import type {
   GameMap,
   MapDetailResponse,
@@ -137,4 +138,61 @@ export async function moveToken(
       body: JSON.stringify({ x, y }),
     },
   );
+}
+
+// ── Map image upload (multipart) ──────────────────────────────────────────
+
+/**
+ * Upload a map background image via multipart/form-data.
+ * Returns the updated map with the new imageUrl (a relative /uploads/… path).
+ */
+export async function uploadMapImage(
+  mapId: string,
+  file: File,
+): Promise<MapResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const token = useAuthStore.getState().accessToken;
+
+  const res = await fetch(`/api/v1/maps/${mapId}/image`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+    // Do NOT set Content-Type — the browser sets the multipart boundary automatically
+  });
+
+  if (res.status === 401 && useAuthStore.getState().refreshToken) {
+    // Attempt token refresh — simplified; for full retry logic see apiFetch
+    const refreshRes = await fetch('/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: useAuthStore.getState().refreshToken }),
+    });
+    if (refreshRes.ok) {
+      const data = await refreshRes.json() as { accessToken: string; refreshToken: string };
+      useAuthStore.getState().setAccessToken(data.accessToken);
+      useAuthStore.getState().setRefreshToken(data.refreshToken);
+
+      const retryRes = await fetch(`/api/v1/maps/${mapId}/image`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${data.accessToken}` },
+        body: formData,
+      });
+      if (!retryRes.ok) {
+        const err = await retryRes.json();
+        throw new Error((err as { message?: string }).message ?? 'Upload failed');
+      }
+      return retryRes.json() as Promise<MapResponse>;
+    }
+  }
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: 'Upload failed' }));
+    throw new Error((err as { message?: string }).message ?? 'Upload failed');
+  }
+
+  return res.json() as Promise<MapResponse>;
 }

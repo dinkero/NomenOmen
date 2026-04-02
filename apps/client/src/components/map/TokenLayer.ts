@@ -18,6 +18,8 @@ export interface TokenLayerOptions {
   gridWidth: number;
   gridHeight: number;
   playerTokenId?: string;
+  /** Whether the current user is the DM (can drag all tokens). */
+  isDm?: boolean;
   onTokenMove?: (tokenId: string, x: number, y: number) => void;
   onTokenSelect?: (tokenId: string | null) => void;
 }
@@ -37,6 +39,12 @@ export class TokenLayer extends Container {
     this.sortableChildren = true;
   }
 
+  /** Update mutable options (e.g. when isDm or playerTokenId changes). */
+  updateOptions(patch: Partial<Pick<TokenLayerOptions, 'playerTokenId' | 'isDm'>>) {
+    if (patch.playerTokenId !== undefined) this._opts.playerTokenId = patch.playerTokenId;
+    if (patch.isDm !== undefined) this._opts.isDm = patch.isDm;
+  }
+
   /** Sync the layer with a new array of CanvasToken data. */
   sync(tokens: CanvasToken[]) {
     const incoming = new Set(tokens.map((t) => t.id));
@@ -52,19 +60,21 @@ export class TokenLayer extends Container {
 
     // Add or update
     for (const token of tokens) {
-      const isPlayerToken = token.id === this._opts.playerTokenId;
+      const canDrag = this._opts.isDm || token.id === this._opts.playerTokenId;
       const withSelected: CanvasToken = {
         ...token,
         selected: token.id === this._selectedId,
       };
 
       if (this._sprites.has(token.id)) {
-        this._sprites.get(token.id)!.update(withSelected);
+        const sprite = this._sprites.get(token.id)!;
+        sprite.update(withSelected);
+        sprite.setDraggable(canDrag);
       } else {
         const sprite = new TokenSprite({
           token: withSelected,
           cellPx: this._opts.cellPx,
-          draggable: isPlayerToken,
+          draggable: canDrag,
           onDragStart: this._handleDragStart,
           onDragMove: this._handleDragMove,
           onDragEnd: this._handleDragEnd,

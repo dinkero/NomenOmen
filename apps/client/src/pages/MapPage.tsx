@@ -46,7 +46,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMapDetail, useMoveToken, useMaps, useCreateToken, useDeleteToken } from '../hooks/useMaps';
+import { useMapDetail, useMoveToken, useUpdateToken, useMaps, useCreateToken, useDeleteToken } from '../hooks/useMaps';
 import { useMapSocket } from '../hooks/useMapSocket';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
@@ -64,7 +64,7 @@ import type {
   DiceRollBroadcast,
   MapChangePayload,
   CampaignPlayersUpdatePayload,
-  CampaignPlayer,
+  UpdateTokenInput,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -73,6 +73,8 @@ import {
   RightPanel,
   ChatPanel,
   DmToolbar,
+  DmTokenPanel,
+  DmTokenEditPanel,
 } from '../components/session';
 import type { DmTool, InitiativeEntry } from '../components/session';
 
@@ -83,82 +85,6 @@ import type { DmTool, InitiativeEntry } from '../components/session';
  *  the token's characterId in a follow-up; for now we leave hp undefined. */
 function toCanvasToken(t: MapToken): CanvasToken {
   return { ...t };
-}
-
-// ── DM Token Panel ─────────────────────────────────────────────────────────
-
-interface DmTokenPanelProps {
-  players: CampaignPlayer[];
-  tokens: CanvasToken[];
-  onPlaceToken: (player: CampaignPlayer) => void;
-  onRemoveToken: (tokenId: string) => void;
-}
-
-/**
- * Floating panel for DMs to place / remove character tokens on the map.
- * Only shows players who have assigned a character (characterId != null).
- */
-function DmTokenPanel({ players, tokens, onPlaceToken, onRemoveToken }: DmTokenPanelProps) {
-  const [open, setOpen] = useState(false);
-
-  // Only show players with an assigned character
-  const playersWithChars = players.filter((p) => p.characterId && p.role !== 'dm');
-
-  if (playersWithChars.length === 0) return null;
-
-  return (
-    <div className="absolute left-14 top-2 z-20">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-xs font-medium shadow-lg transition hover:bg-[var(--color-surface-alt)]"
-        title="Manage character tokens"
-      >
-        🎭 Tokens {open ? '▲' : '▼'}
-      </button>
-
-      {open && (
-        <div className="mt-1 min-w-[180px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-xl">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-            Player Characters
-          </p>
-          {playersWithChars.map((player) => {
-            // Check if this character already has a token on the map
-            const existingToken = tokens.find(
-              (t) => t.characterId === player.characterId,
-            );
-
-            return (
-              <div
-                key={player.userId}
-                className="mb-1 flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[var(--color-surface-alt)]"
-              >
-                <span className="min-w-0 truncate text-xs">
-                  {player.characterName ?? player.username ?? 'Player'}
-                </span>
-                {existingToken ? (
-                  <button
-                    onClick={() => onRemoveToken(existingToken.id)}
-                    className="shrink-0 rounded border border-red-700/50 px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-900/20"
-                    title="Remove token from map"
-                  >
-                    ✕
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => onPlaceToken(player)}
-                    className="shrink-0 rounded border border-[var(--color-primary)]/50 px-1.5 py-0.5 text-[10px] text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
-                    title="Place token on map"
-                  >
-                    + Place
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ── Loading / Error states ─────────────────────────────────────────────────
@@ -442,6 +368,7 @@ function MapPageInner({
   const moveTokenMutation = useMoveToken(campaignId, mapId);
   const createTokenMutation = useCreateToken(campaignId, mapId);
   const deleteTokenMutation = useDeleteToken(campaignId, mapId);
+  const updateTokenMutation = useUpdateToken(campaignId, mapId);
 
   // Maps list — needed for the DM map selector in the top bar
   const mapsQuery = useMaps(campaignId);
@@ -733,6 +660,36 @@ function MapPageInner({
     setSelectedTokenId(id);
   }, []);
 
+  /**
+   * Called by DmTokenEditPanel when the DM edits token properties.
+   *
+   * Flow:
+   *  1. Optimistic update — patch rtTokens immediately so the canvas reflects
+   *     the change without waiting for the HTTP round-trip.
+   *  2. HTTP mutation — persists the change to the server.  The server will
+   *     broadcast a token:update event that patches rtTokens again (idempotent).
+   */
+  const handleUpdateToken = useCallback(
+    (tokenId: string, input: UpdateTokenInput) => {
+      // 1. Optimistic update
+      setRtTokens((prev) => {
+        if (!prev) return prev;
+        return prev.map((t) =>
+          t.id === tokenId ? { ...t, ...input } : t,
+        );
+      });
+
+      // 2. HTTP persistence
+      updateTokenMutation.mutate({ tokenId, input });
+    },
+    [updateTokenMutation],
+  );
+
+  // Derive the selected token object for the edit panel
+  const selectedToken = selectedTokenId
+    ? tokens.find((t) => t.id === selectedTokenId) ?? null
+    : null;
+
   // ── DM toolbar ────────────────────────────────────────────────────────────
 
   const [activeTool, setActiveTool] = useState<DmTool>('select');
@@ -829,23 +786,20 @@ function MapPageInner({
           {session.isDm && (
             <>
               <DmToolbar activeTool={activeTool} onToolChange={setActiveTool} />
-              {/* Token placement panel — shows campaign players with assigned characters */}
+              {/* Token placement panel — player characters + NPC/mob spawning */}
               <DmTokenPanel
                 players={campaignQuery.data?.players ?? []}
                 tokens={tokens}
-                onPlaceToken={(player) => {
-                  // Place the token at grid centre (5, 5) by default
-                  createTokenMutation.mutate({
-                    characterId: player.characterId!,
-                    tokenType: 'character',
-                    label: player.characterName ?? player.username ?? 'Player',
-                    x: 5,
-                    y: 5,
-                  });
-                }}
-                onRemoveToken={(tokenId) => {
-                  deleteTokenMutation.mutate(tokenId);
-                }}
+                onCreateToken={(input) => createTokenMutation.mutate(input)}
+                onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
+                isCreating={createTokenMutation.isPending}
+              />
+              {/* Token edit panel — resize, rename, visibility for selected token */}
+              <DmTokenEditPanel
+                token={selectedToken}
+                onUpdateToken={handleUpdateToken}
+                isSaving={updateTokenMutation.isPending}
+                onClose={() => setSelectedTokenId(null)}
               />
             </>
           )}
@@ -855,6 +809,7 @@ function MapPageInner({
             map={map}
             tokens={tokens}
             playerTokenId={playerTokenId}
+            isDm={session.isDm}
             onTokenMove={handleCanvasTokenMove}
             onTokenSelect={handleTokenSelect}
             debug={isDev}

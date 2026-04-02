@@ -3,6 +3,11 @@
 // ---------------------------------------------------------------------------
 
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'crypto';
+import { createWriteStream, mkdirSync } from 'fs';
+import { resolve, dirname, extname } from 'path';
+import { fileURLToPath } from 'url';
+import { pipeline } from 'stream/promises';
 import {
   createMapSchema,
   updateMapSchema,
@@ -17,8 +22,19 @@ import {
   createTerrainZoneSchema,
   updateTerrainZoneSchema,
 } from '@baldur/shared';
+import { env } from '../../config/index.js';
 
 import * as mapsService from './maps.service.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+const ALLOWED_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+]);
 
 // ── Route param/body types ─────────────────────────────────────────────────
 
@@ -126,6 +142,68 @@ export default async function mapsRoutes(app: FastifyInstance) {
     await mapsService.deleteMap(userId, mapId);
     return reply.status(204).send();
   });
+
+  // POST /maps/:mapId/image — Upload a map background image (multipart)
+  app.post<{ Params: MapParams }>(
+    '/maps/:mapId/image',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+
+      // Verify user has access to this map (will throw if not)
+      await mapsService.getMap(userId, mapId);
+
+      const data = await request.file();
+      if (!data) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'No file uploaded',
+        });
+      }
+
+      if (!ALLOWED_MIME.has(data.mimetype)) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: `Unsupported image type: ${data.mimetype}. Allowed: png, jpeg, webp, gif, svg`,
+        });
+      }
+
+      // Determine upload directory and ensure it exists
+      const config = env();
+      const uploadDir = resolve(__dirname, '../../..', config.UPLOAD_DIR, 'maps');
+      mkdirSync(uploadDir, { recursive: true });
+
+      // Generate a unique filename
+      const ext = extname(data.filename) || '.png';
+      const filename = `${mapId}-${randomUUID()}${ext}`;
+      const filePath = resolve(uploadDir, filename);
+
+      // Stream file to disk
+      await pipeline(data.file, createWriteStream(filePath));
+
+      // Check if the stream was truncated (file too large)
+      if (data.file.truncated) {
+        // Clean up the partial file
+        const { unlink } = await import('fs/promises');
+        await unlink(filePath).catch(() => {});
+        return reply.status(413).send({
+          statusCode: 413,
+          error: 'Payload Too Large',
+          message: 'File exceeds the 20 MB limit',
+        });
+      }
+
+      // Persist the relative URL to the map record
+      const relativeUrl = `/uploads/maps/${filename}`;
+      const result = await mapsService.updateMap(userId, mapId, {
+        imageUrl: relativeUrl,
+      });
+
+      return reply.send(result);
+    },
+  );
 
   // ══════════════════════════════════════════════════════════════════════════
   // TOKEN CRUD — /maps/:mapId/tokens

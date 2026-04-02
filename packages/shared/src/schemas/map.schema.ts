@@ -24,12 +24,15 @@ export const pointSchema = z.object({
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-/** Accepts both http(s) URLs and base64 data-URLs for uploaded images. */
+/** Accepts http(s) URLs, base64 data-URLs, and relative /uploads/ paths. */
 const imageUrlSchema = z
   .string()
   .refine(
-    (v) => v.startsWith('data:image/') || /^https?:\/\//.test(v),
-    'Must be a valid URL or a data: image',
+    (v) =>
+      v.startsWith('data:image/') ||
+      /^https?:\/\//.test(v) ||
+      v.startsWith('/uploads/'),
+    'Must be a valid URL, a data: image, or a /uploads/ path',
   );
 
 // ── Request schemas ────────────────────────────────────────────────────────

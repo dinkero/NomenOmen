@@ -1,0 +1,281 @@
+// ---------------------------------------------------------------------------
+// DmTokenEditPanel — DM-only floating panel for editing a selected token's
+// properties: size (D&D presets + custom), label, visibility, conditions.
+// ---------------------------------------------------------------------------
+
+import { useState, useCallback, useEffect, useRef } from 'react';
+import type { UpdateTokenInput } from '@baldur/shared';
+import type { CanvasToken } from '../map/types';
+import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/** Try to match a token's current width×height to a known D&D size preset. */
+function detectSizePreset(w: number, h: number): CreatureSizeValue | 'custom' {
+  const match = CREATURE_SIZE_PRESETS.find((p) => p.width === w && p.height === h);
+  return match ? match.value : 'custom';
+}
+
+// ── Props ──────────────────────────────────────────────────────────────────
+
+export interface DmTokenEditPanelProps {
+  /** The currently selected token to edit. `null` means nothing selected. */
+  token: CanvasToken | null;
+  /** Callback to persist changes via the API. */
+  onUpdateToken: (tokenId: string, input: UpdateTokenInput) => void;
+  /** Whether a mutation is in-flight. */
+  isSaving?: boolean;
+  /** Called when the DM wants to close/deselect. */
+  onClose: () => void;
+}
+
+// ── Component ──────────────────────────────────────────────────────────────
+
+export function DmTokenEditPanel({
+  token,
+  onUpdateToken,
+  isSaving = false,
+  onClose,
+}: DmTokenEditPanelProps) {
+  // ── Local form state — seeded from the selected token ──────────────────
+
+  const [label, setLabel] = useState('');
+  const [width, setWidth] = useState(1);
+  const [height, setHeight] = useState(1);
+  const [visible, setVisible] = useState(true);
+  const [sizePreset, setSizePreset] = useState<CreatureSizeValue | 'custom'>('medium');
+
+  // Track which token we're editing to re-seed when selection changes
+  const prevTokenId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    if (token.id !== prevTokenId.current) {
+      setLabel(token.label);
+      setWidth(token.width);
+      setHeight(token.height);
+      setVisible(token.visible);
+      setSizePreset(detectSizePreset(token.width, token.height));
+      prevTokenId.current = token.id;
+    }
+  }, [token]);
+
+  // ── Derived ──────────────────────────────────────────────────────────────
+
+  if (!token) return null;
+
+  const hasChanges =
+    label !== token.label ||
+    width !== token.width ||
+    height !== token.height ||
+    visible !== token.visible;
+
+  // ── Handlers ─────────────────────────────────────────────────────────────
+
+  const handlePresetChange = useCallback(
+    (value: CreatureSizeValue | 'custom') => {
+      setSizePreset(value);
+      if (value !== 'custom') {
+        const preset = CREATURE_SIZE_PRESETS.find((p) => p.value === value);
+        if (preset) {
+          setWidth(preset.width);
+          setHeight(preset.height);
+        }
+      }
+    },
+    [],
+  );
+
+  const handleSave = useCallback(() => {
+    if (!token) return;
+
+    const changes: UpdateTokenInput = {};
+    if (label !== token.label) changes.label = label;
+    if (width !== token.width) changes.width = width;
+    if (height !== token.height) changes.height = height;
+    if (visible !== token.visible) changes.visible = visible;
+
+    if (Object.keys(changes).length === 0) return;
+    onUpdateToken(token.id, changes);
+  }, [token, label, width, height, visible, onUpdateToken]);
+
+  const handleQuickSize = useCallback(
+    (preset: CreatureSizeValue) => {
+      if (!token) return;
+      const p = CREATURE_SIZE_PRESETS.find((s) => s.value === preset);
+      if (!p) return;
+      setSizePreset(preset);
+      setWidth(p.width);
+      setHeight(p.height);
+      // Immediately persist
+      onUpdateToken(token.id, { width: p.width, height: p.height });
+    },
+    [token, onUpdateToken],
+  );
+
+  const handleToggleVisibility = useCallback(() => {
+    if (!token) return;
+    const newVisible = !visible;
+    setVisible(newVisible);
+    // Immediately persist
+    onUpdateToken(token.id, { visible: newVisible });
+  }, [token, visible, onUpdateToken]);
+
+  // ── Render ───────────────────────────────────────────────────────────────
+
+  return (
+    <div className="absolute right-3 top-14 z-30 w-[260px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+      {/* ── Header ────────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Edit Token
+          </p>
+          <p className="truncate text-xs font-medium text-[var(--color-text)]">
+            {token.label}
+          </p>
+        </div>
+        <button
+          onClick={onClose}
+          className="ml-2 flex h-5 w-5 shrink-0 items-center justify-center rounded text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+          title="Close"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div className="space-y-3 p-3">
+        {/* ── Token info ───────────────────────────────────────────────── */}
+        <div className="flex flex-wrap gap-2 text-[10px] text-[var(--color-text-muted)]">
+          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">
+            {token.tokenType}
+          </span>
+          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">
+            pos ({token.x},{token.y})
+          </span>
+          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">
+            {token.width}×{token.height}
+          </span>
+          {!token.visible && (
+            <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-400">
+              hidden
+            </span>
+          )}
+        </div>
+
+        {/* ── Label (name) ─────────────────────────────────────────────── */}
+        <div>
+          <label className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Name
+          </label>
+          <input
+            type="text"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+            placeholder="Token name"
+          />
+        </div>
+
+        {/* ── Size preset ──────────────────────────────────────────────── */}
+        <div>
+          <label className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Size
+          </label>
+          {/* Quick-size buttons */}
+          <div className="mb-1.5 flex flex-wrap gap-1">
+            {CREATURE_SIZE_PRESETS.map((p) => {
+              const isActive =
+                sizePreset === p.value && width === p.width && height === p.height;
+              return (
+                <button
+                  key={p.value}
+                  onClick={() => handleQuickSize(p.value)}
+                  disabled={isSaving}
+                  className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition ${
+                    isActive
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/20 text-[var(--color-primary)]'
+                      : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]'
+                  }`}
+                  title={`${p.label} — ${p.width}×${p.height}`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Custom width/height inputs */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
+              <label className="text-[10px] text-[var(--color-text-muted)]">W</label>
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={width}
+                onChange={(e) => {
+                  const v = Math.max(1, Math.min(10, Number(e.target.value)));
+                  setWidth(v);
+                  setSizePreset(detectSizePreset(v, height));
+                }}
+                className="w-12 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+              />
+            </div>
+            <span className="text-[10px] text-[var(--color-text-muted)]">×</span>
+            <div className="flex items-center gap-1">
+              <label className="text-[10px] text-[var(--color-text-muted)]">H</label>
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={height}
+                onChange={(e) => {
+                  const v = Math.max(1, Math.min(10, Number(e.target.value)));
+                  setHeight(v);
+                  setSizePreset(detectSizePreset(width, v));
+                }}
+                className="w-12 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+              />
+            </div>
+            <span className="text-[10px] text-[var(--color-text-muted)]">cells</span>
+          </div>
+        </div>
+
+        {/* ── Visibility toggle ────────────────────────────────────────── */}
+        <div className="flex items-center justify-between">
+          <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Visible to players
+          </label>
+          <button
+            onClick={handleToggleVisibility}
+            disabled={isSaving}
+            className={`relative h-5 w-9 rounded-full transition ${
+              visible
+                ? 'bg-[var(--color-primary)]'
+                : 'bg-[var(--color-border)]'
+            }`}
+            title={visible ? 'Click to hide from players' : 'Click to show to players'}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                visible ? 'left-[18px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* ── Save button (for label changes that aren't instant) ──────── */}
+        {hasChanges && (
+          <button
+            onClick={handleSave}
+            disabled={isSaving || !label.trim()}
+            className="w-full rounded bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          >
+            {isSaving ? 'Saving…' : '💾 Save Changes'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

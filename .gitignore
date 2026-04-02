@@ -32,5 +32,8 @@ pnpm-debug.log*
 # Testing
 coverage/
 
+# Uploads (user-uploaded map images, etc.)
+uploads/
+
 # Misc
 *.tsbuildinfo

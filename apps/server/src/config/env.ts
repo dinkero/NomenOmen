@@ -35,6 +35,9 @@ const envSchema = z.object({
 
   /** CORS allowed origin(s), comma-separated */
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+
+  /** Directory where uploaded files (map images, etc.) are stored */
+  UPLOAD_DIR: z.string().default('uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

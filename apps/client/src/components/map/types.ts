@@ -33,6 +33,8 @@ export interface MapCanvasProps {
   tokens: CanvasToken[];
   /** ID of the token that "belongs" to the current player (for move permission). */
   playerTokenId?: string;
+  /** Whether the current user is the DM (can drag all tokens). */
+  isDm?: boolean;
   /** Called when the player drags their token to a new grid position. */
   onTokenMove?: (tokenId: string, x: number, y: number) => void;
   /** Called when a token is clicked / selected. */

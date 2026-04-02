@@ -48,6 +48,7 @@ export class TokenSprite extends Container {
   private _label: Text;
   private _hpBar: Graphics;
   private _imageSprite: Sprite | null = null;
+  private _isDraggable = false;
 
   // drag state
   private _dragging = false;
@@ -104,6 +105,7 @@ export class TokenSprite extends Container {
 
     if (opts.draggable) {
       this._setupDrag();
+      this._isDraggable = true;
     }
 
     // Position in world
@@ -127,6 +129,17 @@ export class TokenSprite extends Container {
   moveTo(worldX: number, worldY: number) {
     this.x = worldX;
     this.y = worldY;
+  }
+
+  /** Dynamically enable or disable dragging for this sprite. */
+  setDraggable(draggable: boolean) {
+    if (draggable && !this._isDraggable) {
+      this._setupDrag();
+      this._isDraggable = true;
+    } else if (!draggable && this._isDraggable) {
+      this._teardownDrag();
+      this._isDraggable = false;
+    }
   }
 
   // ── Rendering ─────────────────────────────────────────────────────────────
@@ -239,8 +252,16 @@ export class TokenSprite extends Container {
   private _setupDrag() {
     this.eventMode = 'static';
     this.cursor = 'grab';
-
     this.on('pointerdown', this._handlePointerDown, this);
+  }
+
+  private _teardownDrag() {
+    this.off('pointerdown', this._handlePointerDown, this);
+    window.removeEventListener('pointermove', this._handlePointerMove);
+    window.removeEventListener('pointerup', this._handlePointerUp);
+    this.eventMode = 'auto';
+    this.cursor = 'default';
+    this._dragging = false;
   }
 
   private _handlePointerDown = (e: FederatedPointerEvent) => {
