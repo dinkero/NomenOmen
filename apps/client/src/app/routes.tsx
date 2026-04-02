@@ -2,7 +2,7 @@
 // React Router 7 route definitions — Milestone 1 + 2 + 3-4 (maps)
 // ---------------------------------------------------------------------------
 
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, Navigate, useParams } from 'react-router';
 
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
@@ -19,6 +19,17 @@ import { CharacterImportPage } from '../pages/CharacterImportPage';
 // Milestone 2 — SRD browsers
 import { SrdSpellBrowserPage } from '../pages/SrdSpellBrowserPage';
 import { SrdItemBrowserPage } from '../pages/SrdItemBrowserPage';
+
+/**
+ * Wrapper that forces React to mount a fresh CampaignPage when the `id`
+ * route param changes. This prevents "rendered more hooks than previous render"
+ * errors that occur when React tries to reconcile the old fiber with new code
+ * after an HMR update or navigation to a different campaign.
+ */
+function KeyedCampaignPage() {
+  const { id } = useParams<{ id: string }>();
+  return <CampaignPage key={id} />;
+}
 
 export const router = createBrowserRouter([
   // ── Public routes ───────────────────────────────────────────────────────
@@ -47,7 +58,7 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: 'campaigns/:id', element: <CampaignPage /> },
+          { path: 'campaigns/:id', element: <KeyedCampaignPage /> },
           { path: 'characters/new', element: <CharacterCreatePage /> },
           { path: 'characters/import', element: <CharacterImportPage /> },
           { path: 'characters/:id', element: <CharacterPage /> },

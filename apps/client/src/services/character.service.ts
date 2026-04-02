@@ -94,6 +94,18 @@ export interface PdfImportPreview {
     wisdom: number | null;
     charisma: number | null;
   };
+  /** Extracted spells (D&D Beyond PDFs only) */
+  spells?: Array<{ name: string; level: number; prepared?: boolean }>;
+  /** Extracted equipment items */
+  items?: Array<{ name: string; quantity: number }>;
+  /** Extracted weapon attacks */
+  attacks?: Array<{ name: string; attackBonus: string; damage: string }>;
+  /** Extracted feature/trait text blocks */
+  features?: string[];
+  /** Proficiency strings */
+  proficiencies?: string[];
+  /** Currency amounts */
+  currencies?: { cp: number; sp: number; ep: number; gp: number; pp: number };
   parseConfidence: number;
   warnings: string[];
 }

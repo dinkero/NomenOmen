@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// CharacterImportPage — upload a D&D Beyond / HeroDiary PDF and create a character
+// CharacterImportPage — upload a PDF or JSON character file and create a character
 //
 // Flow:
-//   1. Drop or select a PDF file
-//   2. Server parses it → preview with confidence score
+//   1. Drop or select a file (.pdf or .json)
+//   2. Server parses it → preview with confidence score + extracted data summary
 //   3. User reviews / edits parsed fields
-//   4. Confirm → character is created → redirect to character sheet
+//   4. Confirm → character created (with spells/items/features/attacks) → redirect to sheet
 // ---------------------------------------------------------------------------
 
 import { useState, useRef } from 'react';
@@ -197,8 +197,8 @@ export function CharacterImportPage() {
       </div>
 
       <p className="text-sm text-[var(--color-text-muted)]">
-        Upload your character from D&D Beyond (PDF) or HeroDiary (JSON export).
-        The parser will extract your stats, spells, equipment, and features — then let you review before creating.
+        Upload a PDF or JSON character file. The parser will extract your stats, spells, equipment, and
+        features — review and edit before creating the character.
       </p>
 
       {error && (
@@ -221,10 +221,10 @@ export function CharacterImportPage() {
         >
           <span className="text-5xl">📄</span>
           <p className="text-base font-semibold">
-            {loading ? 'Parsing PDF…' : 'Drop PDF here or click to browse'}
+            {loading ? 'Parsing file…' : 'Drop file here or click to browse'}
           </p>
           <p className="text-xs text-[var(--color-text-muted)]">
-            Supports D&D Beyond PDF exports and HeroDiary JSON exports
+            Accepts .pdf (form-fillable) or .json character exports
           </p>
           <input
             ref={fileRef}
@@ -245,7 +245,7 @@ export function CharacterImportPage() {
       {/* Step 2: Preview & edit */}
       {step === 'preview' && preview && (
         <div className="space-y-4">
-          {/* Parse confidence */}
+          {/* Parse confidence + extracted data summary */}
           <div
             className={`rounded-lg border p-3 text-sm ${
               preview.parseConfidence >= 0.7
@@ -255,7 +255,21 @@ export function CharacterImportPage() {
                   : 'border-red-700/40 bg-red-900/20 text-red-300'
             }`}
           >
-            Parse confidence: <strong>{Math.round(preview.parseConfidence * 100)}%</strong>
+            <div className="flex flex-wrap items-center gap-4">
+              <span>Parse confidence: <strong>{Math.round(preview.parseConfidence * 100)}%</strong></span>
+              {(preview.spells?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.spells!.length} spells</span>
+              )}
+              {(preview.items?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.items!.length} items</span>
+              )}
+              {(preview.attacks?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.attacks!.length} attacks</span>
+              )}
+              {(preview.features?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.features!.length} feature blocks</span>
+              )}
+            </div>
             {preview.warnings.length > 0 && (
               <ul className="mt-1 list-inside list-disc text-xs opacity-80">
                 {preview.warnings.map((w, i) => (
@@ -310,7 +324,7 @@ export function CharacterImportPage() {
               }}
               className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm transition hover:bg-[var(--color-surface-alt)]"
             >
-              ← Try another PDF
+              ← Try another file
             </button>
             <button
               onClick={handleConfirm}
