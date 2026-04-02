@@ -55,6 +55,10 @@ export interface GameMap {
   fogEnabled: boolean;
   /** Sort order within campaign. */
   sortOrder: number;
+  /** Horizontal pixel offset of the grid origin (for aligning grid to map art). */
+  gridOffsetX: number;
+  /** Vertical pixel offset of the grid origin (for aligning grid to map art). */
+  gridOffsetY: number;
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -164,6 +168,8 @@ export interface CreateMapInput {
   gridCellPx?: number;
   gridType?: GridType;
   fogEnabled?: boolean;
+  gridOffsetX?: number;
+  gridOffsetY?: number;
 }
 
 export interface UpdateMapInput {
@@ -175,6 +181,8 @@ export interface UpdateMapInput {
   gridType?: GridType;
   fogEnabled?: boolean;
   sortOrder?: number;
+  gridOffsetX?: number;
+  gridOffsetY?: number;
 }
 
 export interface CreateTokenInput {

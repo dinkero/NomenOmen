@@ -1,44 +1,61 @@
 // ---------------------------------------------------------------------------
 // Grid utility helpers — coordinate conversions, snapping
+// All coordinate functions accept optional offsetX / offsetY (pixels) so
+// the grid can be aligned to pre-drawn map art.
 // ---------------------------------------------------------------------------
 
-/** Convert a canvas (pixel) position to a grid cell coordinate. */
+/**
+ * Convert a canvas (pixel) position to a grid cell coordinate.
+ * @param px     World-space x pixel
+ * @param py     World-space y pixel
+ * @param cellPx Pixels per grid cell
+ * @param offsetX Horizontal grid origin offset in pixels (default 0)
+ * @param offsetY Vertical grid origin offset in pixels (default 0)
+ */
 export function pixelToGrid(
   px: number,
   py: number,
   cellPx: number,
+  offsetX = 0,
+  offsetY = 0,
 ): { gx: number; gy: number } {
   return {
-    gx: Math.floor(px / cellPx),
-    gy: Math.floor(py / cellPx),
-  };
-}
-
-/** Convert a grid cell coordinate to the top-left pixel of that cell. */
-export function gridToPixel(
-  gx: number,
-  gy: number,
-  cellPx: number,
-): { px: number; py: number } {
-  return {
-    px: gx * cellPx,
-    py: gy * cellPx,
+    gx: Math.floor((px - offsetX) / cellPx),
+    gy: Math.floor((py - offsetY) / cellPx),
   };
 }
 
 /**
- * Snap a raw pixel position to the nearest grid cell's top-left corner.
- * Accounts for a token's width/height in cells so the snap point is
- * relative to the token's own top-left cell corner.
+ * Convert a grid cell coordinate to the top-left pixel of that cell,
+ * accounting for the grid offset.
+ */
+export function gridToPixel(
+  gx: number,
+  gy: number,
+  cellPx: number,
+  offsetX = 0,
+  offsetY = 0,
+): { px: number; py: number } {
+  return {
+    px: gx * cellPx + offsetX,
+    py: gy * cellPx + offsetY,
+  };
+}
+
+/**
+ * Snap a raw pixel position to the nearest grid cell's top-left corner,
+ * accounting for the grid offset.
  */
 export function snapToGrid(
   px: number,
   py: number,
   cellPx: number,
+  offsetX = 0,
+  offsetY = 0,
 ): { px: number; py: number } {
   return {
-    px: Math.round(px / cellPx) * cellPx,
-    py: Math.round(py / cellPx) * cellPx,
+    px: Math.round((px - offsetX) / cellPx) * cellPx + offsetX,
+    py: Math.round((py - offsetY) / cellPx) * cellPx + offsetY,
   };
 }
 

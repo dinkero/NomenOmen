@@ -11,12 +11,16 @@ import type {
   DragEndCb,
   TokenClickCb,
 } from './TokenSprite';
-import { snapToGrid, clampGridPos, gridToPixel } from './gridUtils';
+import { snapToGrid, clampGridPos, gridToPixel, pixelToGrid } from './gridUtils';
 
 export interface TokenLayerOptions {
   cellPx: number;
   gridWidth: number;
   gridHeight: number;
+  /** Horizontal grid origin offset in pixels (default 0). */
+  gridOffsetX?: number;
+  /** Vertical grid origin offset in pixels (default 0). */
+  gridOffsetY?: number;
   playerTokenId?: string;
   /** Whether the current user is the DM (can drag all tokens). */
   isDm?: boolean;
@@ -45,6 +49,15 @@ export class TokenLayer extends Container {
     if (patch.isDm !== undefined) this._opts.isDm = patch.isDm;
   }
 
+  /** Update grid options (e.g. when cell size or offset changes). */
+  updateGrid(patch: Partial<Pick<TokenLayerOptions, 'cellPx' | 'gridOffsetX' | 'gridOffsetY' | 'gridWidth' | 'gridHeight'>>) {
+    if (patch.cellPx !== undefined) this._opts.cellPx = patch.cellPx;
+    if (patch.gridOffsetX !== undefined) this._opts.gridOffsetX = patch.gridOffsetX;
+    if (patch.gridOffsetY !== undefined) this._opts.gridOffsetY = patch.gridOffsetY;
+    if (patch.gridWidth !== undefined) this._opts.gridWidth = patch.gridWidth;
+    if (patch.gridHeight !== undefined) this._opts.gridHeight = patch.gridHeight;
+  }
+
   /** Sync the layer with a new array of CanvasToken data. */
   sync(tokens: CanvasToken[]) {
     const incoming = new Set(tokens.map((t) => t.id));
@@ -68,12 +81,14 @@ export class TokenLayer extends Container {
 
       if (this._sprites.has(token.id)) {
         const sprite = this._sprites.get(token.id)!;
-        sprite.update(withSelected);
+        sprite.update(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
         sprite.setDraggable(canDrag);
       } else {
         const sprite = new TokenSprite({
           token: withSelected,
           cellPx: this._opts.cellPx,
+          gridOffsetX: this._opts.gridOffsetX ?? 0,
+          gridOffsetY: this._opts.gridOffsetY ?? 0,
           draggable: canDrag,
           onDragStart: this._handleDragStart,
           onDragMove: this._handleDragMove,
@@ -91,7 +106,12 @@ export class TokenLayer extends Container {
     this._selectedId = id;
     for (const [spriteId, sprite] of this._sprites) {
       const token = sprite['_token'] as CanvasToken;
-      sprite.update({ ...token, selected: spriteId === id });
+      sprite.update(
+        { ...token, selected: spriteId === id },
+        this._opts.cellPx,
+        this._opts.gridOffsetX ?? 0,
+        this._opts.gridOffsetY ?? 0,
+      );
     }
   }
 
@@ -113,15 +133,17 @@ export class TokenLayer extends Container {
     if (!sprite) return;
 
     const { cellPx, gridWidth, gridHeight } = this._opts;
+    const offsetX = this._opts.gridOffsetX ?? 0;
+    const offsetY = this._opts.gridOffsetY ?? 0;
     const token = sprite['_token'] as CanvasToken;
     const wCells = token.width ?? 1;
     const hCells = token.height ?? 1;
 
-    // Snap to grid
-    const snapped = snapToGrid(worldX, worldY, cellPx);
-    const raw = { gx: Math.round(snapped.px / cellPx), gy: Math.round(snapped.py / cellPx) };
+    // Snap to grid (offset-aware)
+    const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
+    const raw = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
     const clamped = clampGridPos(raw.gx, raw.gy, wCells, hCells, gridWidth, gridHeight);
-    const finalPx = gridToPixel(clamped.gx, clamped.gy, cellPx);
+    const finalPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
 
     // Snap sprite back to grid-aligned position immediately
     sprite.moveTo(finalPx.px, finalPx.py);

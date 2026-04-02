@@ -36,6 +36,10 @@ export const maps = pgTable(
     fogEnabled: boolean('fog_enabled').notNull().default(false),
     /** Sort order within campaign. */
     sortOrder: integer('sort_order').notNull().default(0),
+    /** Horizontal pixel offset of the grid origin (for aligning grid to map art). */
+    gridOffsetX: integer('grid_offset_x').notNull().default(0),
+    /** Vertical pixel offset of the grid origin (for aligning grid to map art). */
+    gridOffsetY: integer('grid_offset_y').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

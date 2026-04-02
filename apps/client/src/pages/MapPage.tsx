@@ -46,7 +46,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMapDetail, useMoveToken, useUpdateToken, useMaps, useCreateToken, useDeleteToken } from '../hooks/useMaps';
+import { useMapDetail, useMoveToken, useUpdateToken, useMaps, useCreateToken, useDeleteToken, useUpdateMap } from '../hooks/useMaps';
 import { useMapSocket } from '../hooks/useMapSocket';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
@@ -75,8 +75,9 @@ import {
   DmToolbar,
   DmTokenPanel,
   DmTokenEditPanel,
+  DmGridPanel,
 } from '../components/session';
-import type { DmTool, InitiativeEntry } from '../components/session';
+import type { DmTool, InitiativeEntry, GridPreviewState } from '../components/session';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -369,6 +370,7 @@ function MapPageInner({
   const createTokenMutation = useCreateToken(campaignId, mapId);
   const deleteTokenMutation = useDeleteToken(campaignId, mapId);
   const updateTokenMutation = useUpdateToken(campaignId, mapId);
+  const updateMapMutation = useUpdateMap(campaignId, mapId);
 
   // Maps list — needed for the DM map selector in the top bar
   const mapsQuery = useMaps(campaignId);
@@ -691,8 +693,68 @@ function MapPageInner({
     : null;
 
   // ── DM toolbar ────────────────────────────────────────────────────────────
+  //
+  // The 'grid' tool acts as a toggle for the DmGridPanel — selecting it opens
+  // the panel, re-selecting it (or cancelling) closes it.
 
   const [activeTool, setActiveTool] = useState<DmTool>('select');
+
+  // ── DM grid settings panel ────────────────────────────────────────────────
+  //
+  // `gridPreview` — local override values while the panel is open;
+  //                 drives MapCanvas in real-time without persisting.
+  //                 null means "use values from map object directly".
+  //
+  // The panel is open whenever activeTool === 'grid'.
+
+  const gridPanelOpen = activeTool === 'grid';
+  const [gridPreview, setGridPreview] = useState<GridPreviewState | null>(null);
+
+  // When the DM switches away from the 'grid' tool, clear the preview so the
+  // canvas reverts to persisted values without requiring an explicit Cancel.
+  useEffect(() => {
+    if (activeTool !== 'grid') {
+      setGridPreview(null);
+    }
+  }, [activeTool]);
+
+  const handleToolChange = useCallback((tool: DmTool) => {
+    // Selecting 'grid' again while open closes the panel (toggle behaviour)
+    if (tool === 'grid' && activeTool === 'grid') {
+      setActiveTool('select');
+    } else {
+      setActiveTool(tool);
+    }
+  }, [activeTool]);
+
+  const handleGridPreview = useCallback((values: GridPreviewState) => {
+    setGridPreview(values);
+  }, []);
+
+  const handleGridApply = useCallback(
+    (values: GridPreviewState) => {
+      updateMapMutation.mutate(
+        {
+          gridCellPx: values.gridCellPx,
+          gridOffsetX: values.gridOffsetX,
+          gridOffsetY: values.gridOffsetY,
+        },
+        {
+          onSuccess: () => {
+            // Clear preview and close grid panel
+            setGridPreview(null);
+            setActiveTool('select');
+          },
+        },
+      );
+    },
+    [updateMapMutation],
+  );
+
+  const handleGridCancel = useCallback(() => {
+    setGridPreview(null);
+    setActiveTool('select');
+  }, []);
 
   // ── Initiative turn management ────────────────────────────────────────────
   //
@@ -736,13 +798,21 @@ function MapPageInner({
   }, []);
 
   // ── Selected party member character sheet ─────────────────────────────────
+  //
+  // DM: user clicks a party member row → loads that member's sheet.
+  // Player: auto-selects their own token → their own sheet loads immediately.
 
   const [selectedPartyMemberId, setSelectedPartyMemberId] = useState<string | null>(null);
 
   const selectedPartyToken = selectedPartyMemberId
     ? tokens.find((t) => t.id === selectedPartyMemberId)
     : null;
-  const selectedCharacterId = selectedPartyToken?.characterId ?? null;
+
+  // For players, resolve characterId from their own token (auto-populated) if no
+  // explicit selection has been made; DM always uses the explicit selection.
+  const selectedCharacterId = !session.isDm && playerTokenId
+    ? (selectedPartyToken?.characterId ?? playerToken?.characterId ?? null)
+    : (selectedPartyToken?.characterId ?? null);
 
   const characterQuery = useSelectedCharacter(selectedCharacterId);
   const characterData = characterQuery.data;
@@ -754,6 +824,17 @@ function MapPageInner({
 
   const { map } = data;
   const isDev = import.meta.env.DEV;
+
+  // If the DM has an unsaved grid preview, overlay those values for real-time canvas feedback.
+  const effectiveMap = gridPreview
+    ? { ...map, ...gridPreview }
+    : map;
+
+  // Players only see visible tokens; DM sees all tokens (invisible ones rendered
+  // at reduced opacity inside TokenSprite).
+  const canvasTokens = session.isDm
+    ? tokens
+    : tokens.filter((t) => t.visible !== false);
 
   return (
     <div
@@ -782,10 +863,20 @@ function MapPageInner({
 
         {/* ── Center: map viewport ─────────────────────────────────────── */}
         <div className="relative min-w-0 flex-1 overflow-hidden">
-          {/* DM toolbar + token panel (only for DM) */}
+
+          {/* ── DM control surface ───────────────────────────────────────
+              All DM-only overlays are grouped here and rendered as a unit.
+              The right-side DmToolbar is the primary entry point:
+                • Select / wall / fog / light / measure / ping — map interaction tools
+                • Grid — opens DmGridPanel for grid offset/cell-size editing
+              DmTokenPanel (top-left) handles token spawning.
+              DmTokenEditPanel (top-right) handles editing the selected token.
+          ─────────────────────────────────────────────────────────────── */}
           {session.isDm && (
             <>
-              <DmToolbar activeTool={activeTool} onToolChange={setActiveTool} />
+              {/* Right-side vertical tool palette */}
+              <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
+
               {/* Token placement panel — player characters + NPC/mob spawning */}
               <DmTokenPanel
                 players={campaignQuery.data?.players ?? []}
@@ -794,20 +885,32 @@ function MapPageInner({
                 onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
                 isCreating={createTokenMutation.isPending}
               />
-              {/* Token edit panel — resize, rename, visibility for selected token */}
+
+              {/* Token edit panel — appears when a token is selected */}
               <DmTokenEditPanel
                 token={selectedToken}
                 onUpdateToken={handleUpdateToken}
                 isSaving={updateTokenMutation.isPending}
                 onClose={() => setSelectedTokenId(null)}
               />
+
+              {/* Grid settings panel — opens when the ⊞ Grid tool is active */}
+              {gridPanelOpen && (
+                <DmGridPanel
+                  map={map}
+                  onPreview={handleGridPreview}
+                  onApply={handleGridApply}
+                  onCancel={handleGridCancel}
+                  isSaving={updateMapMutation.isPending}
+                />
+              )}
             </>
           )}
 
-          {/* PixiJS canvas */}
+          {/* PixiJS canvas — token list is filtered by visibility for players */}
           <MapCanvas
-            map={map}
-            tokens={tokens}
+            map={effectiveMap}
+            tokens={canvasTokens}
             playerTokenId={playerTokenId}
             isDm={session.isDm}
             onTokenMove={handleCanvasTokenMove}
@@ -815,15 +918,17 @@ function MapPageInner({
             debug={isDev}
           />
 
-          {/* Token info overlay */}
+          {/* Token info overlay — shown for the selected token */}
           {selectedTokenId && (() => {
             const tok = tokens.find((t) => t.id === selectedTokenId);
             return tok ? (
               <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs shadow-xl">
                 <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
-                <span className="ml-2 text-[var(--color-text-muted)]">
-                  ({tok.x}, {tok.y})
-                </span>
+                {session.isDm && (
+                  <span className="ml-2 text-[var(--color-text-muted)]">
+                    ({tok.x}, {tok.y})
+                  </span>
+                )}
                 {tok.hp && (
                   <span className="ml-2 text-green-400">
                     HP {tok.hp.current}/{tok.hp.max}
@@ -833,14 +938,30 @@ function MapPageInner({
             ) : null;
           })()}
 
-          {/* Map info / hint bar */}
+          {/* Map info bar — DM sees full technical details, players see minimal hints */}
           <div className="absolute bottom-3 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
-            <span>{map.gridWidth}×{map.gridHeight}</span>
-            <span>cell {map.gridCellPx}px</span>
-            <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
-            <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
-            {playerTokenId && (
-              <span className="text-green-400">● Your token</span>
+            {session.isDm ? (
+              /* DM: full grid diagnostics */
+              <>
+                <span className="font-medium text-amber-400 opacity-70">DM</span>
+                <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
+                <span>cell {effectiveMap.gridCellPx}px</span>
+                {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
+                  <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
+                ) : null}
+                <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
+                {gridPanelOpen && (
+                  <span className="text-amber-400">● Grid editing</span>
+                )}
+              </>
+            ) : (
+              /* Player: simple hints only */
+              <>
+                <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
+                {playerTokenId && (
+                  <span className="text-green-400">● Your token</span>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -850,6 +971,7 @@ function MapPageInner({
           character={characterData?.character}
           abilityScores={characterData?.abilityScores}
           classes={characterData?.classes}
+          isDm={session.isDm}
         />
       </div>
 

@@ -11,6 +11,8 @@ export { DmTokenPanel } from './DmTokenPanel';
 export type { DmTokenPanelProps } from './DmTokenPanel';
 export { DmTokenEditPanel } from './DmTokenEditPanel';
 export type { DmTokenEditPanelProps } from './DmTokenEditPanel';
+export { DmGridPanel } from './DmGridPanel';
+export type { DmGridPanelProps, GridPreviewState } from './DmGridPanel';
 export type {
   SessionInfo,
   PartyMember,

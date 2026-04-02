@@ -20,6 +20,8 @@ interface RightPanelProps {
   classes?: CharacterClass[];
   /** Start collapsed. */
   defaultCollapsed?: boolean;
+  /** Whether the current user is the DM — adjusts messaging and header label. */
+  isDm?: boolean;
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -68,17 +70,21 @@ function SheetTab({
   character,
   abilityScores,
   classes,
+  isDm = false,
 }: {
   character?: Character;
   abilityScores?: CharacterAbilityScores;
   classes?: CharacterClass[];
+  isDm?: boolean;
 }) {
   if (!character) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center px-3">
         <span className="text-2xl">📜</span>
         <p className="text-xs text-[var(--color-text-muted)]">
-          Select a party member to view their sheet.
+          {isDm
+            ? 'Select a party member to view their sheet.'
+            : 'Your character sheet will appear here once your token is on the map.'}
         </p>
       </div>
     );
@@ -181,13 +187,15 @@ function SheetTab({
 
 // ── Inventory tab (placeholder) ───────────────────────────────────────────────
 
-function InventoryTab({ character }: { character?: Character }) {
+function InventoryTab({ character, isDm = false }: { character?: Character; isDm?: boolean }) {
   if (!character) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 text-center">
         <span className="text-2xl">🎒</span>
         <p className="text-xs text-[var(--color-text-muted)]">
-          Select a party member to view their inventory.
+          {isDm
+            ? 'Select a party member to view their inventory.'
+            : 'Your inventory will appear here.'}
         </p>
       </div>
     );
@@ -208,13 +216,15 @@ function InventoryTab({ character }: { character?: Character }) {
 
 // ── Spells tab (placeholder) ──────────────────────────────────────────────────
 
-function SpellsTab({ character }: { character?: Character }) {
+function SpellsTab({ character, isDm = false }: { character?: Character; isDm?: boolean }) {
   if (!character) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 text-center">
         <span className="text-2xl">✨</span>
         <p className="text-xs text-[var(--color-text-muted)]">
-          Select a party member to view their spells.
+          {isDm
+            ? 'Select a party member to view their spells.'
+            : 'Your spellbook will appear here.'}
         </p>
       </div>
     );
@@ -246,9 +256,13 @@ export function RightPanel({
   abilityScores,
   classes,
   defaultCollapsed = false,
+  isDm = false,
 }: RightPanelProps) {
   const [activeTab, setActiveTab] = useState<RightPanelTab>('sheet');
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+
+  // DM panel label says "Party Sheet"; player panel says "My Character"
+  const panelLabel = isDm ? 'Party Sheet' : 'My Character';
 
   if (collapsed) {
     return (
@@ -265,7 +279,7 @@ export function RightPanel({
           className="mt-4 origin-center text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]"
           style={{ writingMode: 'vertical-rl' }}
         >
-          Character
+          {panelLabel}
         </div>
       </div>
     );
@@ -273,11 +287,18 @@ export function RightPanel({
 
   return (
     <aside className="flex w-64 shrink-0 flex-col overflow-hidden border-l border-[var(--color-border)] bg-[var(--color-surface)]">
-      {/* Header with collapse */}
+      {/* Header with role badge + collapse */}
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--color-border)] px-2">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
-          Character
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
+            {panelLabel}
+          </span>
+          {isDm && (
+            <span className="rounded bg-[var(--color-primary)] bg-opacity-20 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--color-primary)]">
+              DM
+            </span>
+          )}
+        </div>
         <button
           onClick={() => setCollapsed(true)}
           title="Collapse panel"
@@ -311,10 +332,11 @@ export function RightPanel({
             character={character}
             abilityScores={abilityScores}
             classes={classes}
+            isDm={isDm}
           />
         )}
-        {activeTab === 'inventory' && <InventoryTab character={character} />}
-        {activeTab === 'spells' && <SpellsTab character={character} />}
+        {activeTab === 'inventory' && <InventoryTab character={character} isDm={isDm} />}
+        {activeTab === 'spells' && <SpellsTab character={character} isDm={isDm} />}
       </div>
     </aside>
   );

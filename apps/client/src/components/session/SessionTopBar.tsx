@@ -44,7 +44,7 @@ export function SessionTopBar({
           ←
         </Link>
 
-        {/* Campaign name */}
+        {/* Campaign + map name */}
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-xs text-[var(--color-text-muted)]">
             {session.campaignName}
@@ -57,20 +57,28 @@ export function SessionTopBar({
         {/* Separator */}
         <span className="hidden h-5 w-px bg-[var(--color-border)] sm:block" />
 
-        {/* Role badge */}
-        <Badge label="Role:" value={session.isDm ? 'DM' : 'Player'} />
+        {/* Role badge — DM gets a highlighted indicator */}
+        {session.isDm ? (
+          <span className="hidden shrink-0 items-center gap-1 sm:flex">
+            <span className="rounded bg-amber-500 bg-opacity-20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              DM
+            </span>
+          </span>
+        ) : (
+          <Badge label="Role:" value="Player" />
+        )}
 
-        {/* DM-only: active map selector */}
+        {/* DM-only: active map selector — grouped inside a labelled section */}
         {session.isDm && maps && maps.length > 0 && onMapChange && (
           <>
             <span className="hidden h-5 w-px bg-[var(--color-border)] sm:block" />
             <div className="hidden items-center gap-1.5 sm:flex">
-              <span className="text-[10px] text-[var(--color-text-muted)]">Map:</span>
+              <span className="text-[10px] text-amber-400 opacity-80">⊞ Map:</span>
               <select
                 value={session.mapId ?? ''}
                 onChange={(e) => onMapChange(e.target.value || null)}
                 className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]"
-                title="Change active map"
+                title="Change active map (DM only)"
               >
                 <option value="">— None —</option>
                 {maps.map((m) => (
@@ -84,9 +92,9 @@ export function SessionTopBar({
         )}
       </div>
 
-      {/* ── Right: actions ─────────────────────────────────────────────── */}
+      {/* ── Right: status + settings ────────────────────────────────────── */}
       <div className="flex shrink-0 items-center gap-2">
-        {/* Online indicator — placeholder count */}
+        {/* Online indicator */}
         <span className="hidden items-center gap-1 text-xs text-green-400 sm:flex">
           <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
           Online

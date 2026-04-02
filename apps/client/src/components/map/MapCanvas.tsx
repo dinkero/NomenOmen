@@ -110,6 +110,8 @@ export function MapCanvas({
           gridWidth: map.gridWidth,
           gridHeight: map.gridHeight,
           cellPx: map.gridCellPx,
+          offsetX: map.gridOffsetX ?? 0,
+          offsetY: map.gridOffsetY ?? 0,
         });
         gridLayer.zIndex = 10;
         world.addChild(gridLayer);
@@ -120,6 +122,8 @@ export function MapCanvas({
           cellPx: map.gridCellPx,
           gridWidth: map.gridWidth,
           gridHeight: map.gridHeight,
+          gridOffsetX: map.gridOffsetX ?? 0,
+          gridOffsetY: map.gridOffsetY ?? 0,
           playerTokenId,
           isDm,
           onTokenMove,
@@ -255,6 +259,32 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.imageUrl]);
 
+  // ── React to grid setting changes (cellPx, offset) ───────────────────────
+
+  useEffect(() => {
+    if (!gridLayerRef.current || !tokenLayerRef.current) return;
+
+    gridLayerRef.current.refresh({
+      gridWidth: map.gridWidth,
+      gridHeight: map.gridHeight,
+      cellPx: map.gridCellPx,
+      offsetX: map.gridOffsetX ?? 0,
+      offsetY: map.gridOffsetY ?? 0,
+    });
+
+    tokenLayerRef.current.updateGrid({
+      cellPx: map.gridCellPx,
+      gridOffsetX: map.gridOffsetX ?? 0,
+      gridOffsetY: map.gridOffsetY ?? 0,
+      gridWidth: map.gridWidth,
+      gridHeight: map.gridHeight,
+    });
+
+    // Re-sync tokens so positions are recalculated with the new grid params
+    tokenLayerRef.current.sync(tokens);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.gridCellPx, map.gridOffsetX, map.gridOffsetY, map.gridWidth, map.gridHeight]);
+
   // ── Sync tokens when props change (without reinitialising PixiJS) ────────
 
   useEffect(() => {
@@ -312,7 +342,7 @@ export function MapCanvas({
             pointerEvents: 'none',
           }}
         >
-          {map.name} · {map.gridWidth}×{map.gridHeight} · cell={map.gridCellPx}px
+          {map.name} · {map.gridWidth}×{map.gridHeight} · cell={map.gridCellPx}px · offset=({map.gridOffsetX ?? 0},{map.gridOffsetY ?? 0})
         </div>
       )}
     </div>

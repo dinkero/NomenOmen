@@ -77,6 +77,8 @@ function toMapDto(row: typeof maps.$inferSelect): GameMap {
     gridType: row.gridType as GridType,
     fogEnabled: row.fogEnabled,
     sortOrder: row.sortOrder,
+    gridOffsetX: row.gridOffsetX,
+    gridOffsetY: row.gridOffsetY,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -319,6 +321,8 @@ export async function createMap(
       gridType: input.gridType ?? 'square',
       fogEnabled: input.fogEnabled ?? false,
       sortOrder: nextSortOrder,
+      gridOffsetX: input.gridOffsetX ?? 0,
+      gridOffsetY: input.gridOffsetY ?? 0,
     })
     .returning();
 
@@ -407,6 +411,8 @@ export async function updateMap(
       ...(input.gridType !== undefined && { gridType: input.gridType }),
       ...(input.fogEnabled !== undefined && { fogEnabled: input.fogEnabled }),
       ...(input.sortOrder !== undefined && { sortOrder: input.sortOrder }),
+      ...(input.gridOffsetX !== undefined && { gridOffsetX: input.gridOffsetX }),
+      ...(input.gridOffsetY !== undefined && { gridOffsetY: input.gridOffsetY }),
       updatedAt: new Date(),
     })
     .where(eq(maps.id, mapId))

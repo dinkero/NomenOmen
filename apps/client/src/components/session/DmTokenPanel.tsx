@@ -118,12 +118,12 @@ export function DmTokenPanel({
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute left-14 top-2 z-20">
+    <div className="absolute left-2 top-2 z-20">
       {/* Toggle button */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-xs font-medium shadow-lg transition hover:bg-[var(--color-surface-alt)]"
-        title="Manage tokens"
+        className="flex items-center gap-1.5 rounded-md border border-amber-500 border-opacity-40 bg-[var(--color-surface)] px-2 py-1.5 text-xs font-medium shadow-lg transition hover:bg-[var(--color-surface-alt)]"
+        title="Manage tokens on the map (DM only)"
       >
         🎭 Tokens {open ? '▲' : '▼'}
       </button>

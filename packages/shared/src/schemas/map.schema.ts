@@ -48,6 +48,8 @@ export const createMapSchema = z.object({
   gridCellPx: z.number().int().min(10).max(300).default(70),
   gridType: gridTypeSchema.default('square'),
   fogEnabled: z.boolean().default(false),
+  gridOffsetX: z.number().int().min(0).max(300).default(0),
+  gridOffsetY: z.number().int().min(0).max(300).default(0),
 });
 
 export const updateMapSchema = z.object({
@@ -63,6 +65,8 @@ export const updateMapSchema = z.object({
   gridType: gridTypeSchema.optional(),
   fogEnabled: z.boolean().optional(),
   sortOrder: z.number().int().min(0).optional(),
+  gridOffsetX: z.number().int().min(0).max(300).optional(),
+  gridOffsetY: z.number().int().min(0).max(300).optional(),
 });
 
 export const createTokenSchema = z.object({
@@ -188,6 +192,8 @@ export const gameMapEntitySchema = z.object({
   gridType: gridTypeSchema,
   fogEnabled: z.boolean(),
   sortOrder: z.number().int(),
+  gridOffsetX: z.number().int(),
+  gridOffsetY: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

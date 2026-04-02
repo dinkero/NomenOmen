@@ -50,12 +50,12 @@ export async function createMap(
 }
 
 export async function updateMap(
-  campaignId: string,
+  _campaignId: string,
   mapId: string,
   input: UpdateMapInput,
 ): Promise<GameMap> {
   const data = await apiFetch<MapResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}`,
+    `/maps/${mapId}`,
     {
       method: 'PATCH',
       body: JSON.stringify(input),
@@ -65,10 +65,10 @@ export async function updateMap(
 }
 
 export async function deleteMap(
-  campaignId: string,
+  _campaignId: string,
   mapId: string,
 ): Promise<void> {
-  await apiFetch<void>(`/campaigns/${campaignId}/maps/${mapId}`, {
+  await apiFetch<void>(`/maps/${mapId}`, {
     method: 'DELETE',
   });
 }

@@ -54,8 +54,12 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
       }`}
     >
       <div className="flex items-center gap-2">
-        {/* Portrait / initial */}
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface-alt)] text-xs font-bold text-[var(--color-primary)]">
+        {/* Portrait / initial — own character gets a ring highlight */}
+        <div
+          className={`flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface-alt)] text-xs font-bold text-[var(--color-primary)] ${
+            member.isOwn ? 'ring-2 ring-[var(--color-primary)]' : ''
+          }`}
+        >
           {member.portraitUrl ? (
             <img
               src={member.portraitUrl}
@@ -69,7 +73,7 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
 
         {/* Name + class */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <span
               className={`truncate text-xs font-semibold ${
                 member.isOwn ? 'text-[var(--color-primary)]' : 'text-[var(--color-text)]'
@@ -77,9 +81,16 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
             >
               {member.name}
             </span>
-            <span className="ml-1 shrink-0 text-[10px] text-[var(--color-text-muted)]">
-              AC {member.ac}
-            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {member.isOwn && (
+                <span className="rounded bg-[var(--color-primary)] bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-[var(--color-primary)]">
+                  You
+                </span>
+              )}
+              <span className="text-[10px] text-[var(--color-text-muted)]">
+                AC {member.ac}
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-1">
             <span className="truncate text-[10px] text-[var(--color-text-muted)]">
@@ -183,11 +194,18 @@ export function PartyPanel({
       {/* ── Party list ───────────────────────────────────────────────────── */}
       <section className="flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
-            Party
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
+              Party
+            </span>
+            {isDm && (
+              <span className="rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-amber-400">
+                DM
+              </span>
+            )}
+          </div>
           <span className="text-[10px] text-[var(--color-text-muted)]">
-            {party.length} members
+            {party.length} {party.length === 1 ? 'member' : 'members'}
           </span>
         </div>
 
@@ -207,6 +225,12 @@ export function PartyPanel({
                 />
               ))}
             </div>
+          )}
+          {/* DM hint: clicking a member loads their sheet in the right panel */}
+          {isDm && party.length > 0 && (
+            <p className="mt-1 px-1 text-[9px] text-[var(--color-text-muted)] opacity-60">
+              Click a member to view their sheet →
+            </p>
           )}
         </div>
       </section>

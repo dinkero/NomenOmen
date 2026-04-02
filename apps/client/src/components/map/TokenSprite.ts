@@ -33,6 +33,10 @@ const TOKEN_COLORS: Record<string, number> = {
 export interface TokenSpriteOptions {
   token: CanvasToken;
   cellPx: number;
+  /** Horizontal grid origin offset in pixels (default 0). */
+  gridOffsetX?: number;
+  /** Vertical grid origin offset in pixels (default 0). */
+  gridOffsetY?: number;
   draggable?: boolean;
   onDragStart?: DragStartCb;
   onDragMove?: DragMoveCb;
@@ -43,6 +47,8 @@ export interface TokenSpriteOptions {
 export class TokenSprite extends Container {
   private _token: CanvasToken;
   private _cellPx: number;
+  private _gridOffsetX: number;
+  private _gridOffsetY: number;
   private _bg: Graphics;
   private _ring: Graphics;
   private _label: Text;
@@ -67,6 +73,8 @@ export class TokenSprite extends Container {
 
     this._token = opts.token;
     this._cellPx = opts.cellPx;
+    this._gridOffsetX = opts.gridOffsetX ?? 0;
+    this._gridOffsetY = opts.gridOffsetY ?? 0;
     this._onDragStart = opts.onDragStart;
     this._onDragMove = opts.onDragMove;
     this._onDragEnd = opts.onDragEnd;
@@ -108,20 +116,23 @@ export class TokenSprite extends Container {
       this._isDraggable = true;
     }
 
-    // Position in world
-    this.x = opts.token.x * this._cellPx;
-    this.y = opts.token.y * this._cellPx;
+    // Position in world (offset-aware: grid cell → world pixel)
+    this.x = opts.token.x * this._cellPx + this._gridOffsetX;
+    this.y = opts.token.y * this._cellPx + this._gridOffsetY;
     this.zIndex = opts.token.zIndex;
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
 
-  /** Update token data and re-render. */
-  update(token: CanvasToken) {
+  /** Update token data and re-render. Optionally update grid params at the same time. */
+  update(token: CanvasToken, cellPx?: number, gridOffsetX?: number, gridOffsetY?: number) {
     this._token = token;
+    if (cellPx !== undefined) this._cellPx = cellPx;
+    if (gridOffsetX !== undefined) this._gridOffsetX = gridOffsetX;
+    if (gridOffsetY !== undefined) this._gridOffsetY = gridOffsetY;
     this._render();
-    this.x = token.x * this._cellPx;
-    this.y = token.y * this._cellPx;
+    this.x = token.x * this._cellPx + this._gridOffsetX;
+    this.y = token.y * this._cellPx + this._gridOffsetY;
     this.zIndex = token.zIndex;
   }
 
