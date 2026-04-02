@@ -52,6 +52,8 @@ export interface ParsedCharacterPreview {
   speed: number | null;
   proficiencyBonus: number | null;
   initiativeBonus: number | null;
+  /** Pact magic / spell slots extracted from spellSlotHeader fields */
+  pactSlots?: Array<{ level: number; total: number }>;
   abilityScores: {
     strength: number | null;
     dexterity: number | null;
@@ -400,22 +402,60 @@ export async function createImportJobFromFields(
     };
 
     // ── Spells ────────────────────────────────────────────────────────
-    const spells: ParsedSpell[] = [];
-    let currentSpellLevel = 0;
-    for (let i = 0; i < 100; i++) {
-      const header = fields.get(`spellHeader${i}`);
-      if (header) {
-        const lvlMatch = header.match(/(\d+)\s*(st|nd|rd|th)/i);
-        currentSpellLevel = lvlMatch?.[1] ? parseInt(lvlMatch[1], 10) : 0;
+    // D&D Beyond PDFs use independent sequential indices for headers vs spells.
+    // spellHeaderN = Nth section header (CANTRIPS, 1st LEVEL, etc.)
+    // spellNameM = Mth spell in the global list across all levels.
+    // Build a level-break table by scanning headers first, then assign
+    // levels using the last header whose index ≤ spell index.
+    // Since spell level is corrected by the SRD lookup on confirm,
+    // this is display-only and we just need a reasonable heuristic.
+    //
+    // Strategy: collect all header indices → level mappings first,
+    // then for each spell, find the largest header index ≤ spell index.
+    const headerLevels: Array<{ idx: number; level: number }> = [];
+    for (let hi = 0; hi < 20; hi++) {
+      const header = fields.get(`spellHeader${hi}`);
+      if (!header) continue;
+      const lvlMatch = header.match(/(\d+)\s*(st|nd|rd|th)/i);
+      headerLevels.push({
+        idx: hi,
+        level: lvlMatch?.[1] ? parseInt(lvlMatch[1], 10) : 0,
+      });
+    }
+
+    const getSpellLevel = (spellIdx: number): number => {
+      // Find the last header whose index ≤ spellIdx
+      let level = 0;
+      for (const h of headerLevels) {
+        if (h.idx <= spellIdx) level = h.level;
       }
+      return level;
+    };
+
+    const spells: ParsedSpell[] = [];
+    for (let i = 0; i < 100; i++) {
       const spellName = fields.get(`spellName${i}`);
       if (!spellName) continue;
       spells.push({
         name: spellName,
         source: fields.get(`spellSource${i}`) ?? undefined,
-        level: currentSpellLevel,
+        level: getSpellLevel(i),
         prepared: fields.get(`spellPrepared${i}`) === 'P' || fields.get(`spellPrepared${i}`) === 'O',
       });
+    }
+
+    // ── Pact Magic slots ─────────────────────────────────────────────
+    // spellSlotHeaderN = "2 Pact OO" for pact magic slots
+    const pactSlots: Array<{ level: number; total: number }> = [];
+    for (let hi = 0; hi < 20; hi++) {
+      const slotHeader = fields.get(`spellSlotHeader${hi}`);
+      if (!slotHeader || !slotHeader.toLowerCase().includes('pact')) continue;
+      // Parse "2 Pact OO" → total=2, level comes from header level
+      const countMatch = slotHeader.match(/^(\d+)/);
+      const headerLevel = headerLevels.find(h => h.idx === hi)?.level ?? 0;
+      if (countMatch?.[1]) {
+        pactSlots.push({ level: headerLevel || 3, total: parseInt(countMatch[1], 10) });
+      }
     }
 
     // ── Equipment ─────────────────────────────────────────────────────
@@ -430,32 +470,55 @@ export async function createImportJobFromFields(
     }
 
     // ── Attacks ───────────────────────────────────────────────────────
+    // Attack field names: "Wpn Name" (first), "Wpn Name 2", "Wpn Name 3"...
+    // Bonus: "Wpn1 AtkBonus", "Wpn2 AtkBonus " (trailing space variant)...
     const attacks: ParsedAttack[] = [];
     const wpnName1 = fields.get('Wpn Name');
     if (wpnName1) {
+      const notes1 = fields.get('Wpn Notes 1') ?? '';
+      // Extract range from notes e.g. "Range (20/60)" or "Thrown (Range 20/60)"
+      const rangeMatch1 = notes1.match(/Range\s*\(([^)]+)\)/i);
       attacks.push({
         name: wpnName1,
         attackBonus: fields.get('Wpn1 AtkBonus') ?? '',
         damage: fields.get('Wpn1 Damage') ?? '',
-        notes: fields.get('Wpn Notes 1') ?? undefined,
+        notes: notes1 || undefined,
       });
+      (void rangeMatch1); // stored in notes for display
     }
     for (let i = 2; i <= 10; i++) {
-      const name = fields.get(`Wpn Name ${i}`);
-      if (!name) continue;
-      attacks.push({
-        name,
-        attackBonus: fields.get(`Wpn${i} AtkBonus`) ?? fields.get(`Wpn${i} AtkBonus `) ?? '',
-        damage: fields.get(`Wpn${i} Damage`) ?? fields.get(`Wpn${i} Damage `) ?? '',
-        notes: fields.get(`Wpn Notes ${i}`) ?? undefined,
-      });
+      const wName = fields.get(`Wpn Name ${i}`);
+      if (!wName) continue;
+      // Try several key variations for field names
+      const atkBonus = fields.get(`Wpn${i} AtkBonus`) ?? fields.get(`Wpn${i} AtkBonus `) ?? '';
+      const dmg = fields.get(`Wpn${i} Damage`) ?? fields.get(`Wpn${i} Damage `) ?? '';
+      const notes = fields.get(`Wpn Notes ${i}`) ?? '';
+      attacks.push({ name: wName, attackBonus: atkBonus, damage: dmg, notes: notes || undefined });
     }
 
     // ── Features/traits ──────────────────────────────────────────────
-    const features: string[] = [];
+    // Merge all FeaturesTraits blocks into one, then split by feature using
+    // "* FeatureName" pattern. Filter out empty and trivial entries.
+    const rawFeatureBlocks: string[] = [];
     for (let i = 1; i <= 10; i++) {
       const text = fields.get(`FeaturesTraits${i}`);
-      if (text?.trim()) features.push(text.trim());
+      if (text?.trim()) rawFeatureBlocks.push(text.trim());
+    }
+    // Merge into a single block and split on individual feature entries
+    const mergedFeatureText = rawFeatureBlocks.join('\n\n');
+    const features: string[] = [];
+    if (mergedFeatureText) {
+      // Split on lines starting with "* FeatureName" (feature markers)
+      const featureChunks = mergedFeatureText
+        .split(/(?=\n\*\s+[A-Z])/g)
+        .map(chunk => chunk.trim())
+        .filter(chunk => {
+          if (!chunk) return false;
+          // Filter out chunks that are just section headers (=== ... ===) with no content
+          const withoutHeaders = chunk.replace(/===.*===/g, '').trim();
+          return withoutHeaders.length > 5;
+        });
+      features.push(...featureChunks.slice(0, 20)); // max 20 feature entries
     }
 
     // ── Proficiencies ────────────────────────────────────────────────
@@ -504,6 +567,7 @@ export async function createImportJobFromFields(
       attacks,
       proficiencies,
       currencies,
+      pactSlots: pactSlots.length > 0 ? pactSlots : undefined,
       parseConfidence: 0,
       warnings,
     };
@@ -594,9 +658,13 @@ export async function createImportJobFromHeroDiaryJson(
     };
 
     // AC, HP, speed
-    const ac: number | null = c.armorClass ?? null;
-    const maxHp: number | null = c.health?.totalHitPoints ?? null;
-    const speedWalk: number | null = c.speed?.walk ?? null;
+    // HeroDiary stores totalHitPoints as the base max HP, but may be 0 if
+    // all HP is managed dynamically — fall back to currentHitPoints in that case.
+    const ac: number | null = c.armorClass > 0 ? c.armorClass : null;
+    const rawTotalHp = c.health?.totalHitPoints ?? 0;
+    const rawCurrentHp = c.health?.currentHitPoints ?? 0;
+    const maxHp: number | null = (rawTotalHp > 0 ? rawTotalHp : rawCurrentHp) || null;
+    const speedWalk: number | null = c.speed?.walk > 0 ? c.speed.walk : null;
 
     // ── Items ──────────────────────────────────────────────────────────
     const rawItems: Array<{ name: string; quantity?: number }> = c.inventory?.items ?? [];
@@ -806,26 +874,26 @@ export async function confirmImportJob(
   }
 
   // ── Features ───────────────────────────────────────────────────────────
+  // Features are already split into individual entries (up to 20) during parsing.
+  // Each entry is either a section block (=== HEADER ===) or a single feature.
   for (const featureText of p.features) {
-    // Split the feature text block into individual features by "* " markers
-    const featureLines = featureText.split(/\n(?=\*|\| )/);
-    for (const line of featureLines) {
-      const trimmed = line.trim().replace(/^\*\s*/, '').replace(/^\|\s*/, '');
-      if (!trimmed || trimmed.length < 3) continue;
-      // Extract name (up to first bullet, newline, or source ref)
-      const nameMatch = trimmed.match(/^([^•\n]+?)(?:\s+•\s+PHB|\s+•\s+br|\n|$)/);
-      const featureName = nameMatch?.[1]?.trim() ?? trimmed.slice(0, 60);
-      const featureDesc = trimmed.slice(featureName.length).trim().replace(/^•[^•]+\n?/, '');
-      if (!featureName || featureName.length < 2) continue;
-      try {
-        await depthService.createFeature(userId, characterId, {
-          name: featureName,
-          description: featureDesc || undefined,
-          source: 'class',
-        });
-      } catch {
-        // Skip duplicates / errors
-      }
+    const trimmed = featureText.trim();
+    if (!trimmed || trimmed.length < 3) continue;
+    // Extract a clean name from the beginning of the block
+    // Patterns: "* Feature Name • Source\nDescription"  or plain text
+    const nameMatch = trimmed.match(/^\*?\s*([^\n•]+?)(?:\s+•[^\n]*)?(?:\n|$)/);
+    const featureName = nameMatch?.[1]?.trim().replace(/^[|=\s*]+/, '').replace(/[|=\s*]+$/, '') ?? trimmed.slice(0, 80);
+    if (!featureName || featureName.length < 2) continue;
+    // The rest is the description
+    const featureDesc = trimmed.slice(trimmed.indexOf('\n') + 1).trim() || undefined;
+    try {
+      await depthService.createFeature(userId, characterId, {
+        name: featureName.slice(0, 80),
+        description: featureDesc?.slice(0, 2000) || undefined,
+        source: 'class',
+      });
+    } catch {
+      // Skip duplicates / errors
     }
   }
 
@@ -873,12 +941,51 @@ export async function confirmImportJob(
     }
   }
 
+  // ── Spell slots (pact magic and standard) ────────────────────────────────
+  // Create spell slot entries using direct DB upsert for each slot level.
+  const allSlots = p.pactSlots;
+  if (allSlots?.length) {
+    const db = (await import('../../db/index.js')).getDb();
+    const { characterSpellSlots } = await import('../../db/index.js');
+    for (const slot of allSlots) {
+      try {
+        await db
+          .insert(characterSpellSlots)
+          .values({ characterId, slotLevel: slot.level, total: slot.total, used: 0 })
+          .onConflictDoUpdate({
+            target: [characterSpellSlots.characterId, characterSpellSlots.slotLevel],
+            set: { total: slot.total },
+          });
+      } catch {
+        // Skip
+      }
+    }
+  }
+
   // ── Currencies ─────────────────────────────────────────────────────────
-  if (p.currencies.gp > 0 || p.currencies.sp > 0 || p.currencies.cp > 0) {
+  const { cp, sp, ep, gp, pp } = p.currencies;
+  if (cp > 0 || sp > 0 || ep > 0 || gp > 0 || pp > 0) {
     try {
       await depthService.updateCurrencies(userId, characterId, p.currencies);
     } catch {
-      // Skip
+      // Try to create the currency record if it doesn't exist yet
+      try {
+        const db = (await import('../../db/index.js')).getDb();
+        const { characterCurrencies } = await import('../../db/index.js');
+        await db.insert(characterCurrencies).values({
+          characterId,
+          copper: cp,
+          silver: sp,
+          electrum: ep,
+          gold: gp,
+          platinum: pp,
+        }).onConflictDoUpdate({
+          target: [characterCurrencies.characterId],
+          set: { copper: cp, silver: sp, electrum: ep, gold: gp, platinum: pp },
+        });
+      } catch {
+        // Skip entirely
+      }
     }
   }
 
