@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------------------
+ // ---------------------------------------------------------------------------
 // DmTokenPanel — DM-only floating panel for spawning player & NPC/mob tokens
 // ---------------------------------------------------------------------------
 
@@ -61,17 +61,30 @@ export function DmTokenPanel({
   const [npcX, setNpcX] = useState(5);
   const [npcY, setNpcY] = useState(5);
 
-  // Only show players with an assigned character (excluding DM)
-  const playersWithChars = players.filter(
-    (p) => p.characterId && p.role !== 'dm',
-  );
+  // All non-DM players (regardless of character assignment).
+  // Players without an assigned character are shown but the Place button is
+  // disabled — this ensures the DM can see who is in the lobby even before
+  // characters are assigned.
+  const nonDmPlayers = players.filter((p) => p.role !== 'dm');
+
+  if (import.meta.env.DEV && players.length > 0) {
+    console.debug('[DmTokenPanel] players:', players.map((p) => ({
+      userId: p.userId,
+      username: p.username,
+      role: p.role,
+      characterId: p.characterId,
+      characterName: p.characterName,
+    })));
+  }
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
   const handlePlacePlayer = useCallback(
     (player: CampaignPlayer) => {
+      // Guard: should only be called when characterId is set (button is disabled otherwise)
+      if (!player.characterId) return;
       onCreateToken({
-        characterId: player.characterId!,
+        characterId: player.characterId,
         tokenType: 'character',
         label: player.characterName ?? player.username ?? 'Player',
         x: 5,
@@ -158,7 +171,7 @@ export function DmTokenPanel({
             {/* ── Players tab ───────────────────────────────────────── */}
             {activeTab === 'players' && (
               <PlayerTokenSection
-                players={playersWithChars}
+                players={nonDmPlayers}
                 tokens={tokens}
                 onPlace={handlePlacePlayer}
                 onRemove={onRemoveToken}
@@ -248,7 +261,7 @@ function PlayerTokenSection({
   if (players.length === 0) {
     return (
       <p className="py-2 text-center text-[11px] text-[var(--color-text-muted)]">
-        No players have assigned characters yet.
+        No players in the lobby yet.
       </p>
     );
   }
@@ -259,9 +272,11 @@ function PlayerTokenSection({
         Player Characters
       </p>
       {players.map((player) => {
-        const existingToken = tokens.find(
-          (t) => t.characterId === player.characterId,
-        );
+        const hasCharacter = Boolean(player.characterId);
+        // Only search for an existing token if the player has a character
+        const existingToken = hasCharacter
+          ? tokens.find((t) => t.characterId === player.characterId)
+          : undefined;
 
         return (
           <div
@@ -269,12 +284,17 @@ function PlayerTokenSection({
             className="mb-1 flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[var(--color-surface-alt)]"
           >
             <div className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium">
+              <span className={`block truncate text-xs font-medium ${!hasCharacter ? 'opacity-50' : ''}`}>
                 {player.characterName ?? player.username ?? 'Player'}
               </span>
               {existingToken && (
                 <span className="text-[10px] text-[var(--color-text-muted)]">
                   at ({existingToken.x},{existingToken.y})
+                </span>
+              )}
+              {!hasCharacter && (
+                <span className="block text-[9px] text-[var(--color-text-muted)] opacity-60">
+                  No character assigned
                 </span>
               )}
             </div>
@@ -288,10 +308,10 @@ function PlayerTokenSection({
               </button>
             ) : (
               <button
-                onClick={() => onPlace(player)}
-                disabled={isCreating}
-                className="shrink-0 rounded border border-[var(--color-primary)]/50 px-1.5 py-0.5 text-[10px] text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 disabled:opacity-50"
-                title="Place token on map at (5,5)"
+                onClick={() => hasCharacter ? onPlace(player) : undefined}
+                disabled={isCreating || !hasCharacter}
+                className="shrink-0 rounded border border-[var(--color-primary)]/50 px-1.5 py-0.5 text-[10px] text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                title={hasCharacter ? 'Place token on map at (5,5)' : 'Player has not assigned a character yet'}
               >
                 + Place
               </button>

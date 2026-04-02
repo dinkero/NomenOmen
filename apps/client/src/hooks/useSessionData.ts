@@ -29,9 +29,10 @@ interface SessionData {
  * Builds the session info, party list, and a mock initiative tracker from
  * campaign/map/token data that is already available client-side.
  *
- * We derive party members directly from character tokens on the map since
- * full party list with HP requires character details fetched separately.
- * The initiative tracker is seeded from tokens ordered by a mock initiative.
+ * Party is sourced from the campaign player list (all non-DM members), merged
+ * with token data for HP/position when a token exists.  This ensures players
+ * appear in the Party panel even before a token is placed on the map.
+ * The initiative tracker is still seeded from tokens (combat-relevant entries).
  */
 export function useSessionData({
   campaignId,
@@ -43,6 +44,7 @@ export function useSessionData({
 
   const campaignQuery = useCampaign(campaignId);
   const campaign: Campaign | null = campaignQuery.data?.campaign ?? null;
+  const campaignPlayers = campaignQuery.data?.players ?? [];
 
   // Determine if the current user is the DM
   const isDm = Boolean(campaign && campaign.dmUserId === userId);
@@ -60,24 +62,51 @@ export function useSessionData({
     [campaignId, mapId, campaign, map, isDm, userId],
   );
 
-  // Build party members from character tokens on the map
-  // (for a full implementation these would come from campaign players +
-  //  character details; here we derive from tokens as a best-effort)
+  // Build party members from the campaign player list (non-DM members).
+  // When a character token exists on the map for that player, augment with
+  // HP and portrait data.  This ensures all lobby members are visible even
+  // before their token is placed.
   const party = useMemo<PartyMember[]>(() => {
-    const characterTokens = tokens.filter((t) => t.tokenType === 'character');
-    return characterTokens.map((t): PartyMember => ({
-      id: t.id,
-      name: t.label ?? 'Unknown',
-      className: '—',
-      level: 1,
-      hpCurrent: t.hp?.current ?? 10,
-      hpMax: t.hp?.max ?? 10,
-      ac: 10,
-      initiativeBonus: 0,
-      portraitUrl: t.imageUrl ?? null,
-      isOwn: Boolean(t.characterId && userId),
-    }));
-  }, [tokens, userId]);
+    const dmUserId = campaign?.dmUserId;
+    const nonDmPlayers = campaignPlayers.filter((p) => p.userId !== dmUserId);
+
+    if (nonDmPlayers.length === 0) {
+      // Fall back to token-based list when campaign data isn't loaded yet
+      const characterTokens = tokens.filter((t) => t.tokenType === 'character');
+      return characterTokens.map((t): PartyMember => ({
+        id: t.id,
+        name: t.label ?? 'Unknown',
+        className: '—',
+        level: 1,
+        hpCurrent: t.hp?.current ?? 10,
+        hpMax: t.hp?.max ?? 10,
+        ac: 10,
+        initiativeBonus: 0,
+        portraitUrl: t.imageUrl ?? null,
+        isOwn: Boolean(t.characterId && userId),
+      }));
+    }
+
+    return nonDmPlayers.map((player): PartyMember => {
+      // Find this player's character token on the map (if any)
+      const token = player.characterId
+        ? tokens.find((t) => t.characterId === player.characterId)
+        : undefined;
+
+      return {
+        id: player.userId,
+        name: player.characterName ?? player.username ?? 'Player',
+        className: '—',
+        level: 1,
+        hpCurrent: token?.hp?.current ?? 0,
+        hpMax: token?.hp?.max ?? 0,
+        ac: 10,
+        initiativeBonus: 0,
+        portraitUrl: token?.imageUrl ?? null,
+        isOwn: player.userId === userId,
+      };
+    });
+  }, [campaignPlayers, campaign?.dmUserId, tokens, userId]);
 
   // Build a mock initiative list from all tokens (sorted by a stable pseudo-roll)
   const initiative = useMemo<InitiativeEntry[]>(() => {

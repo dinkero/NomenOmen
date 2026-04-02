@@ -305,6 +305,9 @@ function MapPageResolver({
 
   // Handle map:change socket event — update active map for all clients.
   const handleMapChange = useCallback((payload: MapChangePayload) => {
+    if (import.meta.env.DEV) {
+      console.debug('[MapPageResolver] map:change', payload, { campaignId });
+    }
     if (payload.campaignId === campaignId) {
       setActiveMapId(payload.mapId);
       // Invalidate campaign query so dmUserId / activeMapId reflect the new state
@@ -314,6 +317,9 @@ function MapPageResolver({
 
   // Handle campaign:players_update — invalidate player list
   const handlePlayersUpdate = useCallback((_payload: CampaignPlayersUpdatePayload) => {
+    if (import.meta.env.DEV) {
+      console.debug('[MapPageResolver] campaign:players_update', _payload);
+    }
     queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
   }, [campaignId, queryClient]);
 
@@ -514,6 +520,9 @@ function MapPageInner({
    * Maps the server `ChatMessage` → local `SessionChatMessage`.
    */
   const handleChatMessage = useCallback((payload: ChatMessageBroadcast) => {
+    if (import.meta.env.DEV) {
+      console.debug('[MapPageInner] chat:message', payload.message.content, { mapId });
+    }
     const { message } = payload;
     // Map server ChatMessageType to local SessionChatMessage type
     let localType: SessionChatMessage['type'] = 'ooc';

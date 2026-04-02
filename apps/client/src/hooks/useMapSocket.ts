@@ -138,6 +138,13 @@ export function useMapSocket({
 
     // ── Room-join helper — called on every connect/reconnect ─────────────
     function joinRooms() {
+      if (import.meta.env.DEV) {
+        console.debug('[useMapSocket] joinRooms', {
+          campaignId: campaignIdRef.current,
+          mapId: mapIdRef.current,
+          socketId: socket.id,
+        });
+      }
       socket.emit('campaign:join', { campaignId: campaignIdRef.current });
       if (mapIdRef.current) {
         socket.emit('map:join', { mapId: mapIdRef.current });
@@ -157,27 +164,62 @@ export function useMapSocket({
     }
 
     // ── Domain event bindings ────────────────────────────────────────────
-    socket.on('map:state',    (p) => onMapStateRef.current?.(p));
-    socket.on('token:move',   (p) => onTokenMoveRef.current?.(p));
-    socket.on('token:create', (p) => onTokenCreateRef.current?.(p));
-    socket.on('token:update', (p) => onTokenUpdateRef.current?.(p));
-    socket.on('token:delete', (p) => onTokenDeleteRef.current?.(p));
-    socket.on('chat:message', (p) => onChatMessageRef.current?.(p));
-    socket.on('dice:roll',    (p) => onDiceRollRef.current?.(p));
-    socket.on('map:change',   (p) => onMapChangeRef.current?.(p));
-    socket.on('campaign:players_update', (p) => onPlayersUpdateRef.current?.(p));
+    // IMPORTANT: keep a stable reference to each handler lambda so that the
+    // cleanup below can call socket.off(event, handler) to remove ONLY this
+    // hook instance's listener.  Without a reference, socket.off(event) would
+    // remove ALL listeners for the event, which silently kills the sibling
+    // MapPageResolver hook that shares the same singleton socket.
+    const onMapState    = (p: MapStatePayload) => onMapStateRef.current?.(p);
+    const onTokenMove   = (p: TokenMovePayload) => onTokenMoveRef.current?.(p);
+    const onTokenCreate = (p: TokenCreatePayload) => onTokenCreateRef.current?.(p);
+    const onTokenUpdate = (p: TokenUpdatePayload) => onTokenUpdateRef.current?.(p);
+    const onTokenDelete = (p: TokenDeletePayload) => onTokenDeleteRef.current?.(p);
+    const onChatMessage = (p: ChatMessageBroadcast) => onChatMessageRef.current?.(p);
+    const onDiceRoll    = (p: DiceRollBroadcast) => onDiceRollRef.current?.(p);
+    const onMapChange   = (p: MapChangePayload) => {
+      if (import.meta.env.DEV) {
+        console.debug('[useMapSocket] map:change received', p, { socketId: socket.id });
+      }
+      onMapChangeRef.current?.(p);
+    };
+    const onPlayersUpdate = (p: CampaignPlayersUpdatePayload) => {
+      if (import.meta.env.DEV) {
+        console.debug('[useMapSocket] campaign:players_update received', p, { socketId: socket.id });
+      }
+      onPlayersUpdateRef.current?.(p);
+    };
+
+    socket.on('map:state',    onMapState);
+    socket.on('token:move',   onTokenMove);
+    socket.on('token:create', onTokenCreate);
+    socket.on('token:update', onTokenUpdate);
+    socket.on('token:delete', onTokenDelete);
+    socket.on('chat:message', onChatMessage);
+    socket.on('dice:roll',    onDiceRoll);
+    socket.on('map:change',   onMapChange);
+    socket.on('campaign:players_update', onPlayersUpdate);
 
     return () => {
-      socket.off('connect', joinRooms);
-      socket.off('map:state');
-      socket.off('token:move');
-      socket.off('token:create');
-      socket.off('token:update');
-      socket.off('token:delete');
-      socket.off('chat:message');
-      socket.off('dice:roll');
-      socket.off('map:change');
-      socket.off('campaign:players_update');
+      if (import.meta.env.DEV) {
+        console.debug('[useMapSocket] cleanup — removing this instance\'s listeners', {
+          campaignId: campaignIdRef.current,
+          mapId: mapIdRef.current,
+          socketId: socket.id,
+        });
+      }
+      // Remove only THIS hook instance's specific listener functions.
+      // Using socket.off(event) without a handler reference would strip ALL
+      // listeners (including sibling hook instances sharing the same socket).
+      socket.off('connect',  joinRooms);
+      socket.off('map:state',    onMapState);
+      socket.off('token:move',   onTokenMove);
+      socket.off('token:create', onTokenCreate);
+      socket.off('token:update', onTokenUpdate);
+      socket.off('token:delete', onTokenDelete);
+      socket.off('chat:message', onChatMessage);
+      socket.off('dice:roll',    onDiceRoll);
+      socket.off('map:change',   onMapChange);
+      socket.off('campaign:players_update', onPlayersUpdate);
 
       if (mapIdRef.current) {
         socket.emit('map:leave', { mapId: mapIdRef.current });
