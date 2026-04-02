@@ -95,6 +95,7 @@ export function useSessionData({
 
       return {
         id: player.userId,
+        characterId: player.characterId ?? null,
         name: player.characterName ?? player.username ?? 'Player',
         className: '—',
         level: 1,

@@ -13,8 +13,8 @@
 //   ┌─────────────────────────── SessionTopBar ───────────────────────────┐
 //   │ PartyPanel │       Map viewport (PixiJS)         │   RightPanel      │
 //   │  (left)    │  [DmToolbar overlaid on left edge]  │  (sheet/inv/spl)  │
-//   │            │                                     │                   │
-//   └────────────┴──────────── ChatPanel (bottom) ─────┴───────────────────┘
+//   │            │                                     │   [ChatWidget ↘]  │
+//   └────────────┴──────────── SessionDock (bottom) ───┴───────────────────┘
 //
 // Token sync model:
 //  1. On mount, React Query fetches the map detail (HTTP).  Its `tokens` array
@@ -71,7 +71,7 @@ import {
   SessionTopBar,
   PartyPanel,
   RightPanel,
-  ChatPanel,
+  ChatWidget,
   DmToolbar,
   DmTokenPanel,
   DmTokenEditPanel,
@@ -511,7 +511,7 @@ function MapPageInner({
   //
   // All messages are sourced from the server (authoritative); the array is
   // append-only within a session and is reset on mount.  Local optimistic
-  // messages in ChatPanel are disabled when these handlers are wired.
+  // messages in ChatWidget are disabled when these handlers are wired.
 
   const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([]);
 
@@ -590,7 +590,7 @@ function MapPageInner({
   // ── Chat / dice action handlers ───────────────────────────────────────────
 
   /**
-   * Called by ChatPanel when the user sends a text message.
+   * Called by ChatWidget when the user sends a text message.
    * Emits the message to the server; authoritative echo lands via handleChatMessage.
    */
   const handleSendChatMessage = useCallback(
@@ -601,7 +601,7 @@ function MapPageInner({
   );
 
   /**
-   * Called by ChatPanel when the user rolls dice.
+   * Called by ChatWidget when the user rolls dice.
    * Sends the notation expression to the server for authoritative evaluation;
    * result arrives via handleDiceRoll.
    */
@@ -842,10 +842,11 @@ function MapPageInner({
   // ── Overlay panel visibility ──────────────────────────────────────────────
   //
   // Open panel set — any combination may be open simultaneously.
-  // Default: party and chat are open at session start.
+  // Default: party is open at session start.
+  // Chat is now managed by the always-rendered ChatWidget (bottom-right widget).
 
   const [openPanels, setOpenPanels] = useState<Set<OverlayPanelId>>(
-    () => new Set<OverlayPanelId>(['party', 'chat']),
+    () => new Set<OverlayPanelId>(['party']),
   );
 
   const handleTogglePanel = useCallback((id: OverlayPanelId) => {
@@ -888,37 +889,110 @@ function MapPageInner({
     });
   }, [activeTool]);
 
-  // ── Selected party member character sheet ─────────────────────────────────
+  // ── Active character selection — drives the RightPanel sheet ─────────────
   //
-  // DM: user clicks a party member row → loads that member's sheet.
-  // Player: auto-selects their own token → their own sheet loads immediately.
+  // `activeCharacterId`:
+  //   - Players: initialised to their own character ID; persists across token
+  //     deselection; clicking own token resets to own character.
+  //   - DM: null by default; set when DM clicks a canvas token (with characterId)
+  //     or a party member row.
+  //
+  // This replaces the old `selectedPartyMemberId` / `selectedPartyToken` pattern
+  // which incorrectly tried to look up tokens by userId.
 
-  const [selectedPartyMemberId, setSelectedPartyMemberId] = useState<string | null>(null);
+  const [activeCharacterId, setActiveCharacterId] = useState<string | null>(
+    // Players start with their own character pre-selected
+    !isDmOverride ? (myCharacterId ?? null) : null,
+  );
 
-  const selectedPartyToken = selectedPartyMemberId
-    ? tokens.find((t) => t.id === selectedPartyMemberId)
-    : null;
+  // When myCharacterId becomes available (e.g. after campaign data loads) and
+  // no explicit selection has been made yet, auto-select own character for players.
+  useEffect(() => {
+    if (!isDmOverride && myCharacterId && activeCharacterId === null) {
+      setActiveCharacterId(myCharacterId);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDmOverride, myCharacterId]);
 
-  // For players, resolve characterId from their own token (auto-populated) if no
-  // explicit selection has been made; DM always uses the explicit selection.
-  const selectedCharacterId = !session.isDm && playerTokenId
-    ? (selectedPartyToken?.characterId ?? playerToken?.characterId ?? null)
-    : (selectedPartyToken?.characterId ?? null);
+  // React to canvas token selection changes.
+  //
+  // `selectedTokenId` is set by `handleTokenSelect` (PixiJS TokenLayer click).
+  // We drive `activeCharacterId` and optionally open the sheet panel here so
+  // the effect has access to the already-initialised `setActiveCharacterId`.
+  //
+  // DM: any token with a characterId → load that character, open sheet panel
+  // Player: own token → revert to own character; other character token → load it
+  useEffect(() => {
+    if (selectedTokenId === null) {
+      // Deselect: players revert to their own character, DM clears selection
+      if (!isDmOverride && myCharacterId) {
+        setActiveCharacterId(myCharacterId);
+      } else if (isDmOverride) {
+        // DM: keep current selection on deselect (don't clear sheet)
+      }
+      return;
+    }
 
-  const characterQuery = useSelectedCharacter(selectedCharacterId);
+    const clickedToken = tokens.find((t) => t.id === selectedTokenId);
+    if (!clickedToken) return;
+
+    const charId = clickedToken.characterId ?? null;
+
+    if (isDmOverride) {
+      // DM: load character sheet if token has one, open sheet panel
+      if (charId) {
+        setActiveCharacterId(charId);
+        setOpenPanels((prev) => {
+          const next = new Set(prev);
+          next.add('sheet');
+          return next;
+        });
+      }
+    } else {
+      // Player: own token → reset to own character; other character token → view their sheet
+      if (selectedTokenId === playerTokenId) {
+        setActiveCharacterId(myCharacterId);
+      } else if (charId) {
+        setActiveCharacterId(charId);
+        setOpenPanels((prev) => {
+          const next = new Set(prev);
+          next.add('sheet');
+          return next;
+        });
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTokenId]);
+
+  const characterQuery = useSelectedCharacter(activeCharacterId);
   const characterData = characterQuery.data;
 
-  // When a party member is selected, also open the sheet panel (DM flow)
+  // When a party member row is clicked (party panel), load their character sheet.
   // Must be defined before early returns to maintain hook call order.
-  const handleSelectPartyMember = useCallback((id: string) => {
-    setSelectedPartyMemberId(id);
-    // Automatically open the character sheet panel when DM clicks a party member
-    setOpenPanels((prev) => {
-      const next = new Set(prev);
-      next.add('sheet');
-      return next;
-    });
-  }, []);
+  const handleSelectPartyMember = useCallback(
+    (userId: string) => {
+      // Find the party member to get their characterId
+      const member = party.find((m) => m.id === userId);
+      const charId = member?.characterId ?? null;
+      if (charId) {
+        setActiveCharacterId(charId);
+        // Automatically open the character sheet panel
+        setOpenPanels((prev) => {
+          const next = new Set(prev);
+          next.add('sheet');
+          return next;
+        });
+      }
+    },
+    [party],
+  );
+
+  // The party panel highlights the member whose character matches activeCharacterId.
+  // We derive the userId back from activeCharacterId so the highlight stays in sync
+  // regardless of whether the selection came from a canvas click or party row click.
+  const selectedPartyMemberId = activeCharacterId
+    ? (party.find((m) => m.characterId === activeCharacterId)?.id ?? null)
+    : null;
 
   // ── Render states ─────────────────────────────────────────────────────────
 
@@ -1073,16 +1147,13 @@ function MapPageInner({
         </FloatingPanel>
       )}
 
-      {/* Chat + dice roller */}
-      {openPanels.has('chat') && (
-        <ChatPanel
-          messages={chatMessages}
-          currentUser={username}
-          onSendMessage={handleSendChatMessage}
-          onRoll={handleChatRoll}
-          onClose={() => handleClosePanel('chat')}
-        />
-      )}
+      {/* Chat widget — always rendered; manages its own open/close state */}
+      <ChatWidget
+        messages={chatMessages}
+        currentUser={username}
+        onSendMessage={handleSendChatMessage}
+        onRoll={handleChatRoll}
+      />
 
       {/* ── Token info overlay — shown for the selected token (z-20) ──── */}
       {selectedTokenId && (() => {

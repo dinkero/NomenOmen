@@ -6,6 +6,8 @@ export { SessionTopBar } from './SessionTopBar';
 export { PartyPanel } from './PartyPanel';
 export { RightPanel } from './RightPanel';
 export { ChatPanel } from './ChatPanel';
+export { ChatWidget } from './ChatWidget';
+export type { ChatWidgetProps } from './ChatWidget';
 export { DmToolbar } from './DmToolbar';
 export { DmTokenPanel } from './DmTokenPanel';
 export type { DmTokenPanelProps } from './DmTokenPanel';

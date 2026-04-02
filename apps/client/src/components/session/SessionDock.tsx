@@ -31,10 +31,11 @@ interface DockButton {
   dmOnly: boolean;
 }
 
+// Note: 'chat' is intentionally excluded — the chat widget has its own
+// always-visible collapsed/expanded toggle in the bottom-right corner.
 const DOCK_BUTTONS: DockButton[] = [
   { id: 'party',    icon: '👥', label: 'Party',      dmOnly: false },
   { id: 'sheet',    icon: '📜', label: 'Sheet',      dmOnly: false },
-  { id: 'chat',     icon: '💬', label: 'Chat',       dmOnly: false },
   { id: 'maps',     icon: '🗺',  label: 'Maps',       dmOnly: true  },
   { id: 'tokens',   icon: '🎭', label: 'Tokens',     dmOnly: true  },
   { id: 'grid',     icon: '⊞',  label: 'Grid',       dmOnly: true  },

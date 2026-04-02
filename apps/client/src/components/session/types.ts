@@ -33,7 +33,10 @@ export interface InitiativeEntry {
 
 /** Compact party member summary shown in the left sidebar. */
 export interface PartyMember {
+  /** Stable identifier — the campaign player's userId. */
   id: string;
+  /** The character assigned to this player in the campaign (may be null). */
+  characterId?: string | null;
   name: string;
   className: string;
   level: number;

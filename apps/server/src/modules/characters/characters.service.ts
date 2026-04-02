@@ -2,7 +2,7 @@
 // Characters service — Milestone 1
 // ---------------------------------------------------------------------------
 
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 
 import {
   getDb,
@@ -18,6 +18,7 @@ import {
   characterItems,
   characterFeatures,
   characterAttacks,
+  campaignPlayers,
 } from '../../db/index.js';
 import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
 
@@ -196,7 +197,12 @@ export async function createCharacter(
 
 /**
  * Get a character by ID with ability scores and classes.
- * User must be the owner.
+ *
+ * Access is granted to:
+ *  1. The character owner.
+ *  2. Any member of a campaign where this character is assigned as a player
+ *     character (DM or fellow party member).  This enables the party sheet and
+ *     token-click character views without requiring character ownership.
  */
 export async function getCharacter(
   userId: string,
@@ -213,7 +219,31 @@ export async function getCharacter(
   }
 
   if (character.userId !== userId) {
-    throw new ForbiddenError('You do not own this character');
+    // Not the owner — check if the requesting user is in the same campaign
+    // where this character is assigned.
+    //
+    // Strategy: find a campaign_players row where characterId matches, then
+    // verify the requesting userId also has a row in that same campaign.
+    const ownerRecord = await db.query.campaignPlayers.findFirst({
+      where: eq(campaignPlayers.characterId, characterId),
+    });
+
+    if (!ownerRecord) {
+      // Character is not assigned to any campaign — no shared access
+      throw new ForbiddenError('You do not own this character');
+    }
+
+    // Check if the requesting user is also a member of the same campaign
+    const requesterRecord = await db.query.campaignPlayers.findFirst({
+      where: and(
+        eq(campaignPlayers.campaignId, ownerRecord.campaignId),
+        eq(campaignPlayers.userId, userId),
+      ),
+    });
+
+    if (!requesterRecord) {
+      throw new ForbiddenError('You do not own this character');
+    }
   }
 
   const scores = await db.query.characterAbilityScores.findFirst({
