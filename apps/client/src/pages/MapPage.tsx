@@ -44,7 +44,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMapDetail, useMoveToken, useMaps, useCreateToken, useDeleteToken } from '../hooks/useMaps';
 import { useMapSocket } from '../hooks/useMapSocket';
@@ -175,12 +175,13 @@ function LoadingScreen() {
 }
 
 function ErrorScreen({ campaignId }: { campaignId: string }) {
+  const navigate = useNavigate();
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--color-bg)]">
       <span className="text-3xl">⚠</span>
       <p className="text-sm text-red-400">Failed to load map session.</p>
       <button
-        onClick={() => window.location.href = `/campaigns/${campaignId}`}
+        onClick={() => navigate(`/campaigns/${campaignId}`)}
         className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
       >
         ← Back to campaign
@@ -266,12 +267,12 @@ function NoActiveMapScreen({
         </p>
       )}
 
-      <a
-        href={`/campaigns/${campaignId}`}
+      <Link
+        to={`/campaigns/${campaignId}`}
         className="mt-2 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
       >
         ← Back to campaign
-      </a>
+      </Link>
     </div>
   );
 }
@@ -284,12 +285,12 @@ function MissingParamsScreen() {
       <p className="text-sm text-[var(--color-text-muted)]">
         No campaign specified. Please open a session via the campaign page.
       </p>
-      <a
-        href="/"
+      <Link
+        to="/"
         className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
       >
         ← Back to Dashboard
-      </a>
+      </Link>
     </div>
   );
 }
