@@ -14,10 +14,30 @@
 
 import { randomUUID } from 'crypto';
 import * as charactersService from './characters.service.js';
+import * as depthService from './characters-depth.service.js';
 
 // ── Job types ──────────────────────────────────────────────────────────────
 
 export type JobStatus = 'pending' | 'processing' | 'done' | 'failed';
+
+export interface ParsedSpell {
+  name: string;
+  source?: string;
+  level: number; // 0 = cantrip
+  prepared?: boolean;
+}
+
+export interface ParsedItem {
+  name: string;
+  quantity: number;
+}
+
+export interface ParsedAttack {
+  name: string;
+  attackBonus: string;
+  damage: string;
+  notes?: string;
+}
 
 export interface ParsedCharacterPreview {
   name: string | null;
@@ -29,6 +49,9 @@ export interface ParsedCharacterPreview {
   experiencePoints: number | null;
   hitPointsMax: number | null;
   armorClass: number | null;
+  speed: number | null;
+  proficiencyBonus: number | null;
+  initiativeBonus: number | null;
   abilityScores: {
     strength: number | null;
     dexterity: number | null;
@@ -37,6 +60,26 @@ export interface ParsedCharacterPreview {
     wisdom: number | null;
     charisma: number | null;
   };
+  saveProficiencies: {
+    strength: boolean;
+    dexterity: boolean;
+    constitution: boolean;
+    intelligence: boolean;
+    wisdom: boolean;
+    charisma: boolean;
+  };
+  /** Extracted spells from the spellbook page */
+  spells: ParsedSpell[];
+  /** Extracted features/traits text blocks */
+  features: string[];
+  /** Extracted equipment items */
+  items: ParsedItem[];
+  /** Extracted weapon attacks */
+  attacks: ParsedAttack[];
+  /** Extracted proficiency categories */
+  proficiencies: string[];
+  /** Currency amounts */
+  currencies: { cp: number; sp: number; ep: number; gp: number; pp: number };
   /** Confidence score 0-1 indicating how well the PDF was parsed */
   parseConfidence: number;
   /** Human-readable warnings about fields that could not be extracted */
@@ -221,7 +264,17 @@ export function parseCharacterSheetText(
     experiencePoints,
     hitPointsMax,
     armorClass,
+    speed: null,
+    proficiencyBonus: null,
+    initiativeBonus: null,
     abilityScores,
+    saveProficiencies: { strength: false, dexterity: false, constitution: false, intelligence: false, wisdom: false, charisma: false },
+    spells: [],
+    features: [],
+    items: [],
+    attacks: [],
+    proficiencies: [],
+    currencies: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
     parseConfidence: 0, // computed below
     warnings,
   };
@@ -270,6 +323,196 @@ export async function createImportJob(
   // Process synchronously (no async queue in Milestone 2)
   try {
     const preview = parseCharacterSheetText(pdfText, fileName);
+    job.status = 'done';
+    job.preview = preview;
+  } catch (err) {
+    job.status = 'failed';
+    job.error = err instanceof Error ? err.message : String(err);
+  }
+  job.updatedAt = new Date().toISOString();
+
+  return { ...job };
+}
+
+/**
+ * Create an import job from D&D Beyond AcroForm fields — high-fidelity extraction.
+ * This is the preferred path for PDFs that have form field data.
+ */
+export async function createImportJobFromFields(
+  userId: string,
+  fileName: string,
+  fields: Map<string, string>,
+): Promise<PdfImportJob> {
+  const jobId = randomUUID();
+  const now = new Date().toISOString();
+
+  const job: PdfImportJob = {
+    jobId,
+    userId,
+    status: 'processing',
+    fileName,
+    createdAt: now,
+    updatedAt: now,
+    preview: null,
+    error: null,
+  };
+
+  jobStore.set(jobId, job);
+
+  try {
+    const warnings: string[] = [];
+
+    // ── Core fields ──────────────────────────────────────────────────────
+    const name = fields.get('CharacterName') ?? null;
+    if (!name) warnings.push('No character name found');
+
+    const race = fields.get('RACE') ?? null;
+    const background = fields.get('BACKGROUND') ?? null;
+    const classLevel = fields.get('CLASS  LEVEL') ?? '';
+    const classMatch = classLevel.match(/^([A-Za-z ]+?)\s+(\d+)/);
+    const className = classMatch?.[1]?.trim() ?? null;
+    const level = classMatch?.[2] ? parseInt(classMatch[2], 10) : null;
+
+    const alignment = fields.get('Alignment') ?? null;
+
+    const str = parseInt(fields.get('STR') ?? '', 10) || null;
+    const dex = parseInt(fields.get('DEX') ?? '', 10) || null;
+    const con = parseInt(fields.get('CON') ?? '', 10) || null;
+    const int = parseInt(fields.get('INT') ?? '', 10) || null;
+    const wis = parseInt(fields.get('WIS') ?? '', 10) || null;
+    const cha = parseInt(fields.get('CHA') ?? '', 10) || null;
+
+    const ac = parseInt(fields.get('AC') ?? '', 10) || null;
+    const maxHp = parseInt(fields.get('MaxHP') ?? '', 10) || null;
+    const speedRaw = fields.get('Speed') ?? '';
+    const speedNum = parseInt(speedRaw, 10) || null;
+    const profBonus = parseInt((fields.get('ProfBonus') ?? '').replace('+', ''), 10) || null;
+    const initBonus = parseInt((fields.get('Init') ?? '').replace('+', ''), 10) || null;
+
+    // ── Save proficiencies ─────────────────────────────────────────────
+    const saveProficiencies = {
+      strength: fields.get('StrProf')?.trim() === '•',
+      dexterity: fields.get('DexProf')?.trim() === '•',
+      constitution: fields.get('ConProf')?.trim() === '•',
+      intelligence: fields.get('IntProf')?.trim() === '•',
+      wisdom: fields.get('WisProf')?.trim() === '•',
+      charisma: fields.get('ChaProf')?.trim() === '•',
+    };
+
+    // ── Spells ────────────────────────────────────────────────────────
+    const spells: ParsedSpell[] = [];
+    let currentSpellLevel = 0;
+    for (let i = 0; i < 100; i++) {
+      const header = fields.get(`spellHeader${i}`);
+      if (header) {
+        const lvlMatch = header.match(/(\d+)\s*(st|nd|rd|th)/i);
+        currentSpellLevel = lvlMatch?.[1] ? parseInt(lvlMatch[1], 10) : 0;
+      }
+      const spellName = fields.get(`spellName${i}`);
+      if (!spellName) continue;
+      spells.push({
+        name: spellName,
+        source: fields.get(`spellSource${i}`) ?? undefined,
+        level: currentSpellLevel,
+        prepared: fields.get(`spellPrepared${i}`) === 'P' || fields.get(`spellPrepared${i}`) === 'O',
+      });
+    }
+
+    // ── Equipment ─────────────────────────────────────────────────────
+    const items: ParsedItem[] = [];
+    for (let i = 0; i < 50; i++) {
+      const itemName = fields.get(`Eq Name${i}`);
+      if (!itemName) continue;
+      items.push({
+        name: itemName,
+        quantity: parseInt(fields.get(`Eq Qty${i}`) ?? '1', 10) || 1,
+      });
+    }
+
+    // ── Attacks ───────────────────────────────────────────────────────
+    const attacks: ParsedAttack[] = [];
+    const wpnName1 = fields.get('Wpn Name');
+    if (wpnName1) {
+      attacks.push({
+        name: wpnName1,
+        attackBonus: fields.get('Wpn1 AtkBonus') ?? '',
+        damage: fields.get('Wpn1 Damage') ?? '',
+        notes: fields.get('Wpn Notes 1') ?? undefined,
+      });
+    }
+    for (let i = 2; i <= 10; i++) {
+      const name = fields.get(`Wpn Name ${i}`);
+      if (!name) continue;
+      attacks.push({
+        name,
+        attackBonus: fields.get(`Wpn${i} AtkBonus`) ?? fields.get(`Wpn${i} AtkBonus `) ?? '',
+        damage: fields.get(`Wpn${i} Damage`) ?? fields.get(`Wpn${i} Damage `) ?? '',
+        notes: fields.get(`Wpn Notes ${i}`) ?? undefined,
+      });
+    }
+
+    // ── Features/traits ──────────────────────────────────────────────
+    const features: string[] = [];
+    for (let i = 1; i <= 10; i++) {
+      const text = fields.get(`FeaturesTraits${i}`);
+      if (text?.trim()) features.push(text.trim());
+    }
+
+    // ── Proficiencies ────────────────────────────────────────────────
+    const proficiencies: string[] = [];
+    const profText = fields.get('ProficienciesLang') ?? '';
+    if (profText) {
+      // Parse sections: === ARMOR === \n Light Armor \n === WEAPONS === ...
+      const sections = profText.split(/===\s*([^=]+)\s*===/).filter(Boolean);
+      for (let i = 0; i < sections.length; i += 2) {
+        const category = sections[i]?.trim();
+        const items = sections[i + 1]?.trim();
+        if (category && items) {
+          proficiencies.push(`${category}: ${items.split('\n').map(l => l.trim()).filter(Boolean).join(', ')}`);
+        }
+      }
+    }
+
+    // ── Currencies ───────────────────────────────────────────────────
+    const currencies = {
+      cp: parseInt((fields.get('CP') ?? '0').replace(/,/g, ''), 10) || 0,
+      sp: parseInt((fields.get('SP') ?? '0').replace(/,/g, ''), 10) || 0,
+      ep: parseInt((fields.get('EP') ?? '0').replace(/,/g, ''), 10) || 0,
+      gp: parseInt((fields.get('GP') ?? '0').replace(/,/g, ''), 10) || 0,
+      pp: parseInt((fields.get('PP') ?? '0').replace(/,/g, ''), 10) || 0,
+    };
+
+    // ── Build preview ────────────────────────────────────────────────
+    const preview: ParsedCharacterPreview = {
+      name,
+      race,
+      background,
+      alignment,
+      className,
+      level,
+      experiencePoints: null,
+      hitPointsMax: maxHp,
+      armorClass: ac,
+      speed: speedNum,
+      proficiencyBonus: profBonus,
+      initiativeBonus: initBonus,
+      abilityScores: { strength: str, dexterity: dex, constitution: con, intelligence: int, wisdom: wis, charisma: cha },
+      saveProficiencies,
+      spells,
+      features,
+      items,
+      attacks,
+      proficiencies,
+      currencies,
+      parseConfidence: 0,
+      warnings,
+    };
+
+    // Compute confidence based on core fields
+    const keyFields = [name, race, className, level, maxHp, ac, str, dex, con, int, wis, cha];
+    const found = keyFields.filter((v) => v !== null).length;
+    preview.parseConfidence = Math.round((found / keyFields.length) * 100) / 100;
+
     job.status = 'done';
     job.preview = preview;
   } catch (err) {
@@ -366,18 +609,126 @@ export async function confirmImportJob(
     abilityScores: mergedAbilityScores,
   });
 
-  // Apply level, HP, AC if extracted
-  if (level !== undefined || hitPointsMax !== undefined || armorClass !== undefined) {
-    const updates: Parameters<typeof charactersService.updateCharacter>[2] = {};
-    if (level !== undefined) updates.level = level;
-    if (hitPointsMax !== undefined) {
-      updates.hitPointsMax = hitPointsMax;
-      updates.hitPointsCurrent = hitPointsMax;
-    }
-    if (armorClass !== undefined) updates.armorClass = armorClass;
+  // Apply level, HP, AC, speed, proficiencyBonus, initiativeBonus if extracted
+  const updates: Parameters<typeof charactersService.updateCharacter>[2] = {};
+  if (level !== undefined) updates.level = level;
+  if (hitPointsMax !== undefined) {
+    updates.hitPointsMax = hitPointsMax;
+    updates.hitPointsCurrent = hitPointsMax;
+  }
+  if (armorClass !== undefined) updates.armorClass = armorClass;
+  if (p.speed !== null) updates.speed = { walk: p.speed };
+  if (p.proficiencyBonus !== null) updates.proficiencyBonus = p.proficiencyBonus;
+  if (p.initiativeBonus !== null) updates.initiativeBonus = p.initiativeBonus;
+  // Apply save proficiencies from preview
+  updates.saveProficiencies = p.saveProficiencies;
 
-    if (Object.keys(updates).length > 0) {
-      await charactersService.updateCharacter(userId, result.character.id, updates);
+  if (Object.keys(updates).length > 0) {
+    await charactersService.updateCharacter(userId, result.character.id, updates);
+  }
+
+  const characterId = result.character.id;
+
+  // ── Spells — look up by name in the SRD, then add to character ──────────
+  if (p.spells.length > 0) {
+    const db = (await import('../../db/index.js')).getDb();
+    const { srdSpells } = await import('../../db/index.js');
+    const { ilike } = await import('drizzle-orm');
+    for (const spell of p.spells) {
+      try {
+        // Find SRD spell by name (case-insensitive)
+        const srdSpell = await db.query.srdSpells.findFirst({
+          where: ilike(srdSpells.name, spell.name),
+        });
+        if (!srdSpell) continue; // Spell not in SRD — skip
+
+        await depthService.addSpell(userId, characterId, {
+          spellId: srdSpell.id,
+          prepared: spell.prepared ?? true,
+          inSpellbook: true,
+          known: true,
+          source: spell.source ?? undefined,
+        });
+      } catch {
+        // Skip spells that already exist or fail
+      }
+    }
+  }
+
+  // ── Features ───────────────────────────────────────────────────────────
+  for (const featureText of p.features) {
+    // Split the feature text block into individual features by "* " markers
+    const featureLines = featureText.split(/\n(?=\*|\| )/);
+    for (const line of featureLines) {
+      const trimmed = line.trim().replace(/^\*\s*/, '').replace(/^\|\s*/, '');
+      if (!trimmed || trimmed.length < 3) continue;
+      // Extract name (up to first bullet, newline, or source ref)
+      const nameMatch = trimmed.match(/^([^•\n]+?)(?:\s+•\s+PHB|\s+•\s+br|\n|$)/);
+      const featureName = nameMatch?.[1]?.trim() ?? trimmed.slice(0, 60);
+      const featureDesc = trimmed.slice(featureName.length).trim().replace(/^•[^•]+\n?/, '');
+      if (!featureName || featureName.length < 2) continue;
+      try {
+        await depthService.createFeature(userId, characterId, {
+          name: featureName,
+          description: featureDesc || undefined,
+          source: 'class',
+        });
+      } catch {
+        // Skip duplicates / errors
+      }
+    }
+  }
+
+  // ── Items ──────────────────────────────────────────────────────────────
+  for (const item of p.items) {
+    try {
+      await depthService.addItem(userId, characterId, {
+        customName: item.name,
+        quantity: item.quantity,
+        equipped: false,
+      });
+    } catch {
+      // Skip
+    }
+  }
+
+  // ── Attacks ────────────────────────────────────────────────────────────
+  for (const attack of p.attacks) {
+    try {
+      // Parse damage string "1d4+2 Piercing" → damageDice="1d4+2", damageType="Piercing"
+      const dmgParts = attack.damage.split(' ');
+      const damageDice = dmgParts[0] ?? '1d4';
+      const damageType = dmgParts.slice(1).join(' ') || undefined;
+      await depthService.createAttack(userId, characterId, {
+        name: attack.name,
+        damageDice,
+        damageType,
+        notes: attack.notes,
+        proficient: true,
+      });
+    } catch {
+      // Skip
+    }
+  }
+
+  // ── Proficiencies ──────────────────────────────────────────────────────
+  for (const prof of p.proficiencies) {
+    try {
+      await depthService.addProficiency(userId, characterId, {
+        type: 'other',
+        name: prof,
+      });
+    } catch {
+      // Skip
+    }
+  }
+
+  // ── Currencies ─────────────────────────────────────────────────────────
+  if (p.currencies.gp > 0 || p.currencies.sp > 0 || p.currencies.cp > 0) {
+    try {
+      await depthService.updateCurrencies(userId, characterId, p.currencies);
+    } catch {
+      // Skip
     }
   }
 
@@ -387,7 +738,7 @@ export async function confirmImportJob(
   job.updatedAt = new Date().toISOString();
 
   // Return the fresh character detail
-  return charactersService.getCharacter(userId, result.character.id);
+  return charactersService.getCharacter(userId, characterId);
 }
 
 // ── Store cleanup utility (used in tests / health checks) ─────────────────

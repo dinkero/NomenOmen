@@ -124,37 +124,25 @@ export default async function pdfImportRoutes(app: FastifyInstance) {
       }
 
       if (formFields && formFields.size > 0) {
-        // Build a synthetic text representation from form fields for the parser
-        // This converts field names to the patterns the regex parser expects
-        const lines: string[] = [];
-        if (formFields.has('CharacterName')) lines.push(`Character Name: ${formFields.get('CharacterName')}`);
-        if (formFields.has('RACE'))          lines.push(`Race: ${formFields.get('RACE')}`);
-        if (formFields.has('BACKGROUND'))    lines.push(`Background: ${formFields.get('BACKGROUND')}`);
-        if (formFields.has('CLASS  LEVEL'))  lines.push(`Class: ${formFields.get('CLASS  LEVEL')}`);
-        if (formFields.has('EXPERIENCE POINTS')) lines.push(`Experience Points: ${formFields.get('EXPERIENCE POINTS')}`);
-        if (formFields.has('STR'))           lines.push(`Strength: ${formFields.get('STR')}`);
-        if (formFields.has('DEX'))           lines.push(`Dexterity: ${formFields.get('DEX')}`);
-        if (formFields.has('CON'))           lines.push(`Constitution: ${formFields.get('CON')}`);
-        if (formFields.has('INT'))           lines.push(`Intelligence: ${formFields.get('INT')}`);
-        if (formFields.has('WIS'))           lines.push(`Wisdom: ${formFields.get('WIS')}`);
-        if (formFields.has('CHA'))           lines.push(`Charisma: ${formFields.get('CHA')}`);
-        if (formFields.has('AC'))            lines.push(`Armor Class: ${formFields.get('AC')}`);
-        if (formFields.has('MaxHP'))         lines.push(`Hit Points Maximum: ${formFields.get('MaxHP')}`);
-        if (formFields.has('Speed'))         lines.push(`Speed: ${formFields.get('Speed')}`);
-        if (formFields.has('ProfBonus'))     lines.push(`Proficiency Bonus: ${formFields.get('ProfBonus')}`);
-        if (formFields.has('Init'))          lines.push(`Initiative: ${formFields.get('Init')}`);
-        // Alignment from page 4 fields
-        for (const [k, v] of formFields) {
-          if (k.toLowerCase().includes('alignment') && v) lines.push(`Alignment: ${v}`);
-        }
-        pdfText = lines.join('\n');
-      } else {
-        // Fall back to raw text extraction
-        try {
-          pdfText = await extractPdfText(buffer);
-        } catch {
-          pdfText = buffer.toString('utf8');
-        }
+        // Pass the raw form fields to the service for full extraction
+        const job = await pdfImportService.createImportJobFromFields(userId, fileName, formFields);
+        return reply.status(202).send({
+          jobId: job.jobId,
+          status: job.status,
+          message:
+            job.status === 'done'
+              ? `PDF parsed with ${Math.round((job.preview?.parseConfidence ?? 0) * 100)}% confidence`
+              : job.status === 'failed'
+              ? `Parse failed: ${job.error}`
+              : 'Processing',
+        });
+      }
+
+      // Fall back to raw text extraction for non-AcroForm PDFs
+      try {
+        pdfText = await extractPdfText(buffer);
+      } catch {
+        pdfText = buffer.toString('utf8');
       }
     } else if (contentType.includes('application/json')) {
       // JSON body with pre-extracted text (useful for testing and future integrations)
