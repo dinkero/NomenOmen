@@ -1,621 +1,120 @@
 PS C:\BALDUR> git pull
-remote: Enumerating objects: 41, done.
-remote: Counting objects: 100% (41/41), done.
-remote: Compressing objects: 100% (3/3), done.
-remote: Total 21 (delta 17), reused 21 (delta 17), pack-reused 0 (from 0)
-Unpacking objects: 100% (21/21), 2.97 KiB | 104.00 KiB/s, done.
+remote: Enumerating objects: 69, done.
+remote: Counting objects: 100% (69/69), done.
+remote: Compressing objects: 100% (7/7), done.
+remote: Total 36 (delta 28), reused 36 (delta 28), pack-reused 0 (from 0)
+Unpacking objects: 100% (36/36), 15.01 KiB | 279.00 KiB/s, done.
 From https://github.com/dinkero/BALDUR
-   af1ac01..4c4310f  main       -> origin/main
-Updating af1ac01..4c4310f
+   99c6889..d484f52  main       -> origin/main
+Updating 99c6889..d484f52
 Fast-forward
- apps/client/src/hooks/useMapSocket.ts              |  43 +++++---
- .../src/modules/campaigns/campaigns.service.ts     | 108 +++++++++++----------
- .../src/modules/realtime/realtime.handlers.ts      |   2 -
- packages/shared/src/schemas/realtime.schema.ts     |   1 -
- packages/shared/src/types/campaign.ts              |   1 -
- 5 files changed, 87 insertions(+), 68 deletions(-)
+ apps/client/src/app/routes.tsx                     |   2 +
+ .../src/components/character/CharacterAvatar.tsx   | 119 ++++++++
+ .../src/components/character/CharacterCard.tsx     |  28 +-
+ .../src/components/character/CharacterSheet.tsx    |  12 +
+ apps/client/src/pages/CampaignPage.tsx             |  43 ++-
+ apps/client/src/pages/CharacterImportPage.tsx      | 327 +++++++++++++++++++++
+ apps/client/src/pages/DashboardPage.tsx            |  21 +-
+ apps/client/src/pages/MapPage.tsx                  | 105 ++++++-
+ apps/client/src/services/character.service.ts      |  83 ++++++
+ apps/server/package.json                           |   3 +
+ apps/server/src/app.ts                             |   7 +
+ .../src/modules/characters/characters.service.ts   |   1 +
+ .../src/modules/characters/pdf-import.routes.ts    |  29 +-
+ packages/shared/src/schemas/character.schema.ts    |   2 +
+ packages/shared/src/schemas/map.schema.ts          |  18 +-
+ packages/shared/src/types/character.ts             |   2 +
+ pnpm-lock.yaml                                     | 162 ++++++++++
+ 17 files changed, 936 insertions(+), 28 deletions(-)
+ create mode 100644 apps/client/src/components/character/CharacterAvatar.tsx
+ create mode 100644 apps/client/src/pages/CharacterImportPage.tsx
 PS C:\BALDUR> pnpm dev
 
 > baldur@ dev C:\BALDUR
 > turbo run dev
 
+╭──────────────────────────────────────────────────────────────────────────╮
+│                                                                          │
+│                     Update available v2.9.2 ≫ v2.9.3                     │
+│    Changelog: https://github.com/vercel/turborepo/releases/tag/v2.9.3    │
+│          Run "pnpm dlx @turbo/codemod@latest update" to update           │
+│                                                                          │
+│          Follow @turborepo for updates: https://x.com/turborepo          │
+╰──────────────────────────────────────────────────────────────────────────╯
 • turbo 2.9.2
 
    • Packages in scope: @baldur/client, @baldur/server, @baldur/shared
    • Running dev in 3 packages
    • Remote caching disabled
 
-@baldur/shared:build: cache miss, executing 9a6dad4edc12c7cb
+@baldur/shared:build: cache miss, executing b8502e4eba40a205
 @baldur/shared:build: 
 @baldur/shared:build: > @baldur/shared@0.0.0 build C:\BALDUR\packages\shared
 @baldur/shared:build: > tsc --project tsconfig.json
 @baldur/shared:build:
-@baldur/client:dev: cache bypass, force executing 0f2d4a62242b54bb
-@baldur/server:dev: cache bypass, force executing bccc05eb84ba96ce
-@baldur/server:dev: 
-@baldur/server:dev: > @baldur/server@0.0.0 dev C:\BALDUR\apps\server
-@baldur/server:dev: > tsx watch src/server.ts
-@baldur/server:dev:
-@baldur/client:dev:
+@baldur/client:dev: cache bypass, force executing 8b3fb81c88eba9d9
+@baldur/server:dev: cache bypass, force executing 96c65d9ee3afc66c
+@baldur/client:dev: 
 @baldur/client:dev: > @baldur/client@0.0.0 dev C:\BALDUR\apps\client
 @baldur/client:dev: > vite
 @baldur/client:dev:
+@baldur/server:dev:
+@baldur/server:dev: > @baldur/server@0.0.0 dev C:\BALDUR\apps\server
+@baldur/server:dev: > tsx watch src/server.ts
+@baldur/server:dev:
 @baldur/client:dev: 
-@baldur/client:dev:   VITE v6.4.1  ready in 253 ms
+@baldur/client:dev:   VITE v6.4.1  ready in 249 ms
 @baldur/client:dev:
 @baldur/client:dev:   ➜  Local:   http://localhost:3000/
 @baldur/client:dev:   ➜  Network: use --host to expose
-@baldur/server:dev: [14:40:19 UTC] INFO: Redis connected
-@baldur/server:dev: [14:40:19 UTC] INFO: Server listening at http://127.0.0.1:3001
-@baldur/server:dev: [14:40:19 UTC] INFO: Server listening at http://192.168.32.1:3001
-@baldur/server:dev: [14:40:19 UTC] INFO: Server listening at http://192.168.88.3:3001
-@baldur/server:dev: [14:40:19 UTC] INFO: 🎲 BALDUR server listening on http://0.0.0.0:3001
-@baldur/server:dev: [14:40:19 UTC] INFO: Socket.io Redis adapter connected
-@baldur/server:dev: [14:40:19 UTC] INFO: Socket.io server initialised
-@baldur/server:dev: [14:40:19 UTC] INFO: 🔌 Realtime (Socket.io) server ready
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50701
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.0964999943971634
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-2"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50702
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-2"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.3781999945640564
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-3"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50703
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-3"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.3473999947309494
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-4"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50705
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-5"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50708
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-6"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50709
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-6"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 20.665899991989136
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-5"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 21.49090000987053
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-4"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 23.14980000257492
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-7"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63650
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-8"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63651
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-8"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.3933999985456467
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-7"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.718099996447563
-@baldur/server:dev: [14:40:23 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-9"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 56899
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-9"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 1.6125999987125397
-@baldur/server:dev: [14:40:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-a"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63413
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:24 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-a"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.2421000003814697
-@baldur/server:dev: [14:40:25 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-b"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50576
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:25 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-c"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50577
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:25 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-d"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50578
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:25 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-b"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.709399998188019
-@baldur/server:dev: [14:40:25 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:25 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-c"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.5042999982833862
-@baldur/server:dev: [14:40:25 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-d"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.4189999997615814
-@baldur/server:dev: [14:40:26 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-e"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 50580
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:26 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:26 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-e"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.109699994325638
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-f"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63518
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-f"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.5059999972581863
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-g"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63519
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-g"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.3252999931573868
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-h"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63520
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-h"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.2888000011444092
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-i"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63522
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-j"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63524
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-k"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63526
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-i"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.1146000027656555
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-j"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.6435000002384186
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-k"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.2740000039339066
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-l"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 62493
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-m"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51052
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-l"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 1.6344000101089478
-@baldur/server:dev: [14:40:29 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-n"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51054
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-m"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 1.7595000118017197
-@baldur/server:dev: [14:40:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-n"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 1.5075000077486038
-@baldur/server:dev: [14:40:30 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-o"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57841
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:30 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-p"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57843
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:30 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-q"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57844
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:30 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-o"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.3363999873399734
-@baldur/server:dev: [14:40:30 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:30 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-p"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.1260999888181686
-@baldur/server:dev: [14:40:30 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-q"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.152300000190735
-@baldur/server:dev: [14:40:31 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-r"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57846
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:31 UTC] ERROR: column "active_map_id" does not exist
-@baldur/server:dev:     err: {
-@baldur/server:dev:       "type": "PostgresError",
-@baldur/server:dev:       "message": "column \"active_map_id\" does not exist",
-@baldur/server:dev:       "stack":
-@baldur/server:dev:           PostgresError: column "active_map_id" does not exist
-@baldur/server:dev:               at ErrorResponse (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:815:30)
-@baldur/server:dev:               at handle (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:489:6)
-@baldur/server:dev:               at Socket.data (file:///C:/BALDUR/node_modules/.pnpm/postgres@3.4.8/node_modules/postgres/src/connection.js:324:9)
-@baldur/server:dev:               at Socket.emit (node:events:508:20)
-@baldur/server:dev:               at addChunk (node:internal/streams/readable:564:12)
-@baldur/server:dev:               at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
-@baldur/server:dev:               at Readable.push (node:internal/streams/readable:395:5)
-@baldur/server:dev:               at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
-@baldur/server:dev:       "name": "PostgresError",
-@baldur/server:dev:       "severity_local": "ERROR",
-@baldur/server:dev:       "severity": "ERROR",
-@baldur/server:dev:       "code": "42703",
-@baldur/server:dev:       "position": "105",
-@baldur/server:dev:       "file": "parse_relation.c",
-@baldur/server:dev:       "line": "3722",
-@baldur/server:dev:       "routine": "errorMissingColumn"
-@baldur/server:dev:     }
-@baldur/server:dev: [14:40:31 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-r"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 500
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.0793000012636185
+@baldur/server:dev: 
+@baldur/server:dev: node:internal/modules/run_main:107
+@baldur/server:dev:     triggerUncaughtException(
+@baldur/server:dev:     ^
+@baldur/server:dev: Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@fastify/multipart' imported from C:\BALDUR\apps\server\src\app.ts
+@baldur/server:dev:     at Object.getPackageJSONURL (node:internal/modules/package_json_reader:301:9)
+@baldur/server:dev:     at packageResolve (node:internal/modules/esm/resolve:764:81)
+@baldur/server:dev:     at moduleResolve (node:internal/modules/esm/resolve:855:18)
+@baldur/server:dev:     at defaultResolve (node:internal/modules/esm/resolve:988:11)
+@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28)
+@baldur/server:dev:     at resolveBase (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775124523478:2:3744)
+@baldur/server:dev:     at resolveDirectory (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775124523478:2:4243)
+@baldur/server:dev:     at resolveTsPaths (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775124523478:2:4984)
+@baldur/server:dev:     at resolve (file:///C:/BALDUR/node_modules/.pnpm/tsx@4.21.0/node_modules/tsx/dist/esm/index.mjs?1775124523478:2:5361)
+@baldur/server:dev:     at nextResolve (node:internal/modules/esm/hooks:769:28) {
+@baldur/server:dev:   code: 'ERR_MODULE_NOT_FOUND'
+@baldur/server:dev: }
+@baldur/server:dev:
+@baldur/server:dev: Node.js v25.8.1
+@baldur/client:dev: 12:08:44 [vite] http proxy error: /api/v1/auth/me
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:44 [vite] http proxy error: /api/v1/characters/7f6e03fd-e97f-4dbc-9a07-3f77f7fd56c8/full
+@baldur/client:dev: AggregateError [ECONNREFUSED]:
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:45 [vite] http proxy error: /api/v1/characters/7f6e03fd-e97f-4dbc-9a07-3f77f7fd56c8/full
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:48 [vite] http proxy error: /api/v1/campaigns
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:48 [vite] http proxy error: /api/v1/characters
+@baldur/client:dev: AggregateError [ECONNREFUSED]:
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:49 [vite] http proxy error: /api/v1/campaigns
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:08:49 [vite] http proxy error: /api/v1/characters
+@baldur/client:dev: AggregateError [ECONNREFUSED]:
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
+@baldur/client:dev: 12:09:13 [vite] http proxy error: /api/v1/characters/import-pdf
+@baldur/client:dev: AggregateError [ECONNREFUSED]: 
+@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
+@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
