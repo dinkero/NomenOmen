@@ -128,6 +128,8 @@ async function main() {
   // Check columns added by ALTER TABLE migrations (not detectable via table existence)
   const columnChecks: Array<{ table: string; column: string; migration: string }> = [
     { table: 'campaigns', column: 'active_map_id', migration: '0004_campaign_active_map.sql' },
+    { table: 'maps', column: 'grid_offset_x', migration: '0005_grid_offset.sql' },
+    { table: 'maps', column: 'grid_offset_y', migration: '0005_grid_offset.sql' },
   ];
 
   for (const { table, column, migration } of columnChecks) {
