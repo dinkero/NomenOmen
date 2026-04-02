@@ -193,12 +193,12 @@ export function CharacterImportPage() {
         >
           ← Back
         </Link>
-        <h1 className="text-2xl font-bold">Import Character from PDF</h1>
+        <h1 className="text-2xl font-bold">Import Character</h1>
       </div>
 
       <p className="text-sm text-[var(--color-text-muted)]">
-        Upload your D&D Beyond or HeroDiary character sheet PDF. The parser will
-        extract your stats and prefill the form below for you to review.
+        Upload your character from D&D Beyond (PDF) or HeroDiary (JSON export).
+        The parser will extract your stats, spells, equipment, and features — then let you review before creating.
       </p>
 
       {error && (
@@ -224,12 +224,12 @@ export function CharacterImportPage() {
             {loading ? 'Parsing PDF…' : 'Drop PDF here or click to browse'}
           </p>
           <p className="text-xs text-[var(--color-text-muted)]">
-            Supports D&D Beyond and HeroDiary exports (.pdf)
+            Supports D&D Beyond PDF exports and HeroDiary JSON exports
           </p>
           <input
             ref={fileRef}
             type="file"
-            accept=".pdf,application/pdf"
+            accept=".pdf,application/pdf,.json,application/json"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];

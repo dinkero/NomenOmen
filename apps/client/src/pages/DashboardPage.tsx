@@ -64,7 +64,7 @@ export function DashboardPage() {
               className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
               title="Import character from D&D Beyond or HeroDiary PDF"
             >
-              📄 Import PDF
+              📄 Import Character
             </Link>
             <Link
               to="/characters/new"

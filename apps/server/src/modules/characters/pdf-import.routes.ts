@@ -115,6 +115,27 @@ export default async function pdfImportRoutes(app: FastifyInstance) {
       }
       const buffer = Buffer.concat(chunks);
 
+      // ── HeroDiary JSON export ─────────────────────────────────────────
+      const isJson = fileName.endsWith('.json') || data.mimetype?.includes('json');
+      if (isJson) {
+        try {
+          const jsonContent = JSON.parse(buffer.toString('utf8'));
+          const job = await pdfImportService.createImportJobFromHeroDiaryJson(userId, fileName, jsonContent);
+          return reply.status(202).send({
+            jobId: job.jobId,
+            status: job.status,
+            message:
+              job.status === 'done'
+                ? `JSON parsed with ${Math.round((job.preview?.parseConfidence ?? 0) * 100)}% confidence`
+                : job.status === 'failed'
+                ? `Parse failed: ${job.error}`
+                : 'Processing',
+          });
+        } catch (parseErr) {
+          throw new BadRequestError(`Invalid JSON file: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`);
+        }
+      }
+
       // Try form-field extraction first (D&D Beyond PDFs use AcroForm fields)
       let formFields: Map<string, string> | null = null;
       try {

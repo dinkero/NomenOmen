@@ -525,6 +525,156 @@ export async function createImportJobFromFields(
 }
 
 /**
+ * Create an import job from a HeroDiary JSON export.
+ * HeroDiary exports contain a rich JSON structure with full character data.
+ */
+export async function createImportJobFromHeroDiaryJson(
+  userId: string,
+  fileName: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  json: Record<string, any>,
+): Promise<PdfImportJob> {
+  const jobId = randomUUID();
+  const now = new Date().toISOString();
+
+  const job: PdfImportJob = {
+    jobId,
+    userId,
+    status: 'processing',
+    fileName,
+    createdAt: now,
+    updatedAt: now,
+    preview: null,
+    error: null,
+  };
+
+  jobStore.set(jobId, job);
+
+  try {
+    const warnings: string[] = [];
+    const c = json.character ?? {};
+
+    // ── Core fields ─────────────────────────────────────────────────────
+    const name: string | null = c.name ?? null;
+    const race: string | null = c.species ?? null;
+    const background: string | null = c.background ?? null;
+    const alignment: string | null = c.alignment ?? null;
+
+    // Classes
+    const classes: Array<{ name: string; level: number }> = c.classes?.classes ?? [];
+    const primaryClass = classes[0];
+    const className: string | null = primaryClass?.name ?? null;
+    const level: number | null = primaryClass?.level ?? null;
+
+    // Ability scores
+    const abilities: Array<{ name: string; score: number; skills: Array<{ name: string; skillLevel: string }> }> =
+      c.abilities?.values ?? [];
+    const getAbility = (aName: string) =>
+      abilities.find((a) => a.name.toLowerCase() === aName.toLowerCase())?.score ?? null;
+
+    const str = getAbility('Strength');
+    const dex = getAbility('Dexterity');
+    const con = getAbility('Constitution');
+    const int = getAbility('Intelligence');
+    const wis = getAbility('Wisdom');
+    const cha = getAbility('Charisma');
+
+    // Save proficiencies from ability.skills where name === "Saving Throws"
+    const getSaveProficient = (aName: string) => {
+      const ab = abilities.find((a) => a.name.toLowerCase() === aName.toLowerCase());
+      return ab?.skills.find((s) => s.name === 'Saving Throws')?.skillLevel === 'proficient' ?? false;
+    };
+    const saveProficiencies = {
+      strength: getSaveProficient('Strength'),
+      dexterity: getSaveProficient('Dexterity'),
+      constitution: getSaveProficient('Constitution'),
+      intelligence: getSaveProficient('Intelligence'),
+      wisdom: getSaveProficient('Wisdom'),
+      charisma: getSaveProficient('Charisma'),
+    };
+
+    // AC, HP, speed
+    const ac: number | null = c.armorClass ?? null;
+    const maxHp: number | null = c.health?.totalHitPoints ?? null;
+    const speedWalk: number | null = c.speed?.walk ?? null;
+
+    // ── Items ──────────────────────────────────────────────────────────
+    const rawItems: Array<{ name: string; quantity?: number }> = c.inventory?.items ?? [];
+    const items: ParsedItem[] = rawItems.map((i) => ({
+      name: i.name,
+      quantity: i.quantity ?? 1,
+    }));
+
+    // ── Currencies ────────────────────────────────────────────────────
+    const cur = c.inventory?.currency ?? {};
+    const currencies = {
+      cp: cur.copper ?? 0,
+      sp: cur.silver ?? 0,
+      ep: cur.electrum ?? 0,
+      gp: cur.gold ?? 0,
+      pp: cur.platinum ?? 0,
+    };
+
+    // ── Proficiencies ─────────────────────────────────────────────────
+    const rawProf = c.proficiencies ?? {};
+    const proficiencies: string[] = [];
+    if (rawProf.weapons?.length) proficiencies.push(`Weapons: ${rawProf.weapons.join(', ')}`);
+    if (rawProf.armor?.length) proficiencies.push(`Armor: ${rawProf.armor.join(', ')}`);
+    if (rawProf.tools?.length) proficiencies.push(`Tools: ${rawProf.tools.join(', ')}`);
+    if (rawProf.languages?.length) proficiencies.push(`Languages: ${rawProf.languages.join(', ')}`);
+
+    // ── Features ─────────────────────────────────────────────────────
+    // HeroDiary doesn't export features in text form in this version, but
+    // we can pull resources as features/traits
+    const features: string[] = [];
+    const rawResources: Array<{ name: string }> = c.resources ?? [];
+    if (rawResources.length > 0) {
+      features.push('=== CLASS RESOURCES ===\n' + rawResources.map((r) => `• ${r.name}`).join('\n'));
+    }
+
+    const preview: ParsedCharacterPreview = {
+      name,
+      race,
+      background,
+      alignment,
+      className,
+      level,
+      experiencePoints: null,
+      hitPointsMax: maxHp,
+      armorClass: ac,
+      speed: speedWalk,
+      proficiencyBonus: null,
+      initiativeBonus: c.initiative ?? null,
+      abilityScores: { strength: str, dexterity: dex, constitution: con, intelligence: int, wisdom: wis, charisma: cha },
+      saveProficiencies,
+      spells: [], // spellcasting not in this JSON export
+      features,
+      items,
+      attacks: [],
+      proficiencies,
+      currencies,
+      parseConfidence: 0,
+      warnings,
+    };
+
+    const keyFields = [name, race, className, level, maxHp, ac, str, dex, con, int, wis, cha];
+    const found = keyFields.filter((v) => v !== null).length;
+    preview.parseConfidence = Math.round((found / keyFields.length) * 100) / 100;
+
+    if (!name) warnings.push('No character name found in JSON');
+
+    job.status = 'done';
+    job.preview = preview;
+  } catch (err) {
+    job.status = 'failed';
+    job.error = err instanceof Error ? err.message : String(err);
+  }
+  job.updatedAt = new Date().toISOString();
+
+  return { ...job };
+}
+
+/**
  * Get an existing job by ID.
  * Returns null if the job does not exist.
  */
