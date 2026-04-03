@@ -1,8 +1,11 @@
 // ---------------------------------------------------------------------------
 // CampaignPlayerList — list of players in a campaign — Milestone 1
+//
+// Phase-4 update: accepts optional `presence` array from sessionStore so each
+// player row can show a live online/offline indicator dot.
 // ---------------------------------------------------------------------------
 
-import type { CampaignPlayer } from '../../types';
+import type { CampaignPlayer, PresenceEntry } from '../../types';
 import { capitalize, formatDate } from '../../utils/format';
 
 interface CampaignPlayerListProps {
@@ -15,6 +18,24 @@ interface CampaignPlayerListProps {
   onTransferDm?: (userId: string, username: string) => void;
   /** Whether a DM transfer is currently pending. */
   isTransferPending?: boolean;
+  /**
+   * Live presence data from sessionStore.
+   * When provided, each player row shows a green/grey online indicator.
+   * When omitted or empty the indicator column is hidden.
+   */
+  presence?: PresenceEntry[];
+}
+
+/** Green dot when online, grey dot when offline. */
+function OnlineDot({ isOnline }: { isOnline: boolean }) {
+  return (
+    <span
+      title={isOnline ? 'Online' : 'Offline'}
+      className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${
+        isOnline ? 'bg-green-400' : 'bg-gray-600'
+      }`}
+    />
+  );
 }
 
 export function CampaignPlayerList({
@@ -23,8 +44,13 @@ export function CampaignPlayerList({
   dmUserId,
   onTransferDm,
   isTransferPending = false,
+  presence = [],
 }: CampaignPlayerListProps) {
   const isDm = currentUserId === dmUserId;
+  const showPresence = presence.length > 0;
+
+  // Build a set of online user IDs for O(1) lookup
+  const onlineUserIds = new Set(presence.map((p) => p.userId));
 
   if (players.length === 0) {
     return (
@@ -39,6 +65,9 @@ export function CampaignPlayerList({
       <table className="w-full text-left text-sm">
         <thead className="border-b border-[var(--color-border)] bg-[var(--color-surface-alt)]">
           <tr>
+            {showPresence && (
+              <th className="w-6 px-3 py-2" aria-label="Online status" />
+            )}
             <th className="px-4 py-2 font-medium">Player</th>
             <th className="px-4 py-2 font-medium">Character</th>
             <th className="px-4 py-2 font-medium">Role</th>
@@ -53,12 +82,18 @@ export function CampaignPlayerList({
             const isCurrentUser = p.userId === currentUserId;
             const isPlayerDm = p.userId === dmUserId;
             const displayName = p.username ?? p.userId.slice(0, 8);
+            const isOnline = onlineUserIds.has(p.userId);
 
             return (
               <tr
                 key={`${p.campaignId}-${p.userId}`}
                 className="border-b border-[var(--color-border)] last:border-0"
               >
+                {showPresence && (
+                  <td className="px-3 py-2">
+                    <OnlineDot isOnline={isOnline} />
+                  </td>
+                )}
                 <td className="px-4 py-2 font-medium">
                   {displayName}
                   {isCurrentUser && (

@@ -13,11 +13,22 @@
 //   • Session card showing active map status + "Join Session" button
 //   • Character selector — assigns character to campaign_players.characterId
 //   • Player list (read-only, with character names)
+//
+// Phase-4 changes:
+//   • Replaced direct useSessionSocket call with useCampaignLobby — same
+//     socket behaviour but with a clean unmount reset.
+//   • activeMapId now read from sessionStore (socket-authoritative) with HTTP
+//     campaign.activeMapId as initial fallback before the socket syncs.
+//   • presence read from sessionStore and forwarded to CampaignPlayerList.
+//   • useAssignCharacter onSuccess replaced with setQueryData so that the
+//     player list update driven by campaign:players_update socket broadcast
+//     is the single source of truth after character assignment.
 // ---------------------------------------------------------------------------
 
-import { useState, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import type { CampaignDetailResponse } from '../types';
 import {
   useCampaign,
   useDeleteCampaign,
@@ -29,10 +40,9 @@ import { useMaps, useCreateMap, useDeleteMap, useUploadMapImage } from '../hooks
 import { useCharacters } from '../hooks/useCharacters';
 import { CampaignPlayerList } from '../components/campaign/CampaignPlayerList';
 import { useAuthStore } from '../stores/authStore';
-import { useMapSocket } from '../hooks/useMapSocket';
+import { useCampaignLobby } from '../hooks/useCampaignLobby';
+import { useSessionStore } from '../stores/sessionStore';
 import { capitalize, formatDate } from '../utils/format';
-import type { CampaignPlayersUpdatePayload } from '../types';
-import { mapKeys } from '../hooks/useMaps';
 
 // ── Create Map dialog ───────────────────────────────────────────────────────
 
@@ -148,19 +158,47 @@ export function CampaignPage() {
   // ── Characters (player only) ───────────────────────────────────────────────
   const charactersQuery = useCharacters();
 
-  // ── Socket: refresh player list on campaign:players_update ────────────────
-  const handlePlayersUpdate = useCallback(
-    (_payload: CampaignPlayersUpdatePayload) => {
-      queryClient.invalidateQueries({ queryKey: ['campaigns', id] });
-    },
-    [id, queryClient],
-  );
+  // ── Realtime lobby connection ─────────────────────────────────────────────
+  //
+  // useCampaignLobby joins the campaign room and wires all campaign-scoped
+  // events into sessionStore: campaign:players_update, presence:update,
+  // map:change, and error.  It resets the store on unmount.
+  //
+  // The single-instance guarantee is maintained: the lobby and the session
+  // page are never mounted at the same time (they are different routes).
+  useCampaignLobby({ campaignId: id! });
 
-  useMapSocket({
-    campaignId: id!,
-    mapId: null,
-    onPlayersUpdate: handlePlayersUpdate,
-  });
+  // ── Realtime state from sessionStore ──────────────────────────────────────
+
+  // Player list: socket-authoritative after the first campaign:players_update
+  // event; falls back to HTTP campaign detail data until the socket fires.
+  const storePlayers = useSessionStore((s) => s.players);
+
+  // Presence: live online status for campaign members — populated from
+  // presence:update events; empty array until the socket fires.
+  const presence = useSessionStore((s) => s.presence);
+
+  // Active map ID: socket-authoritative after map:change events; falls back to
+  // HTTP campaign.activeMapId until the first socket sync.
+  const storeActiveMapId = useSessionStore((s) => s.activeMapId);
+
+  // ── Sync storePlayers → React Query campaign cache ────────────────────────
+  //
+  // Write socket-provided player list directly into the campaign detail cache.
+  // setQueryData with an updater keeps the campaign object intact and only
+  // replaces the players array, preventing an HTTP refetch race.
+  useEffect(() => {
+    if (storePlayers.length === 0) return;
+    queryClient.setQueryData<CampaignDetailResponse>(
+      ['campaigns', id],
+      (prev) => {
+        if (!prev) return prev;
+        return { ...prev, players: storePlayers };
+      },
+    );
+  // Re-run only when storePlayers reference changes (i.e. on socket update).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storePlayers]);
 
   // ── Loading / error states ─────────────────────────────────────────────────
 
@@ -183,6 +221,10 @@ export function CampaignPage() {
   const isDM = campaign.dmUserId === currentUserId;
   const maps = mapsQuery.data ?? [];
   const sessionUrl = `/campaigns/${campaign.id}/session`;
+
+  // Authoritative active map ID: prefer socket store value once the socket
+  // fires; fall back to HTTP campaign.activeMapId for initial render.
+  const activeMapId = storeActiveMapId ?? campaign.activeMapId;
 
   // Current player's own record (for character assignment)
   const myPlayer = players.find((p) => p.userId === currentUserId);
@@ -229,6 +271,8 @@ export function CampaignPage() {
   };
 
   const handleCharacterSelect = (characterId: string) => {
+    // The server broadcasts campaign:players_update after assigning a character,
+    // so the player list will update via the socket — no HTTP invalidation needed.
     assignCharacterMutation.mutate({ characterId: characterId || null });
   };
 
@@ -290,6 +334,11 @@ export function CampaignPage() {
       <InviteCodeDisplay inviteCode={campaign.inviteCode} isDM={isDM} />
 
       {/* ── Session card ────────────────────────────────────────────────── */}
+      {/*
+        activeMapId is socket-authoritative (falls back to HTTP value).
+        When the DM sets an active map from another tab or from within
+        the session, the lobby reflects it via map:change without refresh.
+      */}
       <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -297,8 +346,8 @@ export function CampaignPage() {
               {isDM ? 'Session Management' : 'Campaign Session'}
             </p>
             <p className="text-xs text-[var(--color-text-muted)]">
-              {campaign.activeMapId
-                ? `Active map: ${maps.find((m) => m.id === campaign.activeMapId)?.name ?? campaign.activeMapId}`
+              {activeMapId
+                ? `Active map: ${maps.find((m) => m.id === activeMapId)?.name ?? activeMapId}`
                 : isDM
                   ? 'No active map. Select a map below to set one, then start the session.'
                   : 'Waiting for the DM to set an active map.'}
@@ -309,12 +358,12 @@ export function CampaignPage() {
             className={`shrink-0 rounded-md px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 ${
               isDM
                 ? 'bg-[var(--color-primary)]'
-                : campaign.activeMapId
+                : activeMapId
                   ? 'bg-green-700 hover:bg-green-600'
                   : 'cursor-not-allowed bg-[var(--color-border)] opacity-60'
             }`}
-            onClick={!campaign.activeMapId && !isDM ? (e) => e.preventDefault() : undefined}
-            title={!campaign.activeMapId && !isDM ? 'Waiting for DM to set an active map' : undefined}
+            onClick={!activeMapId && !isDM ? (e) => e.preventDefault() : undefined}
+            title={!activeMapId && !isDM ? 'Waiting for DM to set an active map' : undefined}
           >
             {isDM ? '▶ Start Session' : '▶ Join Session'}
           </Link>
@@ -429,7 +478,7 @@ export function CampaignPage() {
           {maps.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {maps.map((map) => {
-                const isActive = campaign.activeMapId === map.id;
+                const isActive = activeMapId === map.id;
                 const isSetting = setActiveMapMutation.isPending;
                 return (
                   <div
@@ -535,10 +584,22 @@ export function CampaignPage() {
       )}
 
       {/* ── Player list ──────────────────────────────────────────────────── */}
+      {/*
+        presence is forwarded to CampaignPlayerList to render live online dots.
+        When presence is empty (socket not yet connected or no other users),
+        the indicator column is hidden entirely.
+      */}
       <div>
-        <h2 className="mb-3 text-lg font-semibold">
-          Players ({players.length})
-        </h2>
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="text-lg font-semibold">
+            Players ({players.length})
+          </h2>
+          {presence.length > 0 && (
+            <span className="text-xs text-[var(--color-text-muted)]">
+              {presence.length} online
+            </span>
+          )}
+        </div>
         {transferDmMutation.isError && (
           <p className="mb-2 text-xs text-red-400">
             Failed to transfer DM role. Please try again.
@@ -550,6 +611,7 @@ export function CampaignPage() {
           dmUserId={campaign.dmUserId}
           onTransferDm={isDM ? handleTransferDm : undefined}
           isTransferPending={transferDmMutation.isPending}
+          presence={presence}
         />
       </div>
     </div>

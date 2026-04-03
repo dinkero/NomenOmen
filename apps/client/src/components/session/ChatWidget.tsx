@@ -1,13 +1,11 @@
 // ---------------------------------------------------------------------------
-// ChatWidget — bottom-right chatbot-style widget (Phase 2 replacement for
-// the floating ChatPanel overlay).
+// ChatWidget — bottom-right chatbot-style widget
 //
 // Behaviour:
 //   • Collapsed: small launcher button in bottom-right corner with an unread
 //     count badge when messages arrive while closed.
 //   • Expanded: 320 × 420 px panel with tab bar, message list, text input,
-//     and the dice roller — all reusing the existing rendering logic from
-//     ChatPanel.
+//     and the dice roller.
 //
 // Unread tracking is managed by `useChatWidgetStore` (Zustand).
 // The widget is self-contained; MapPage simply passes messages + callbacks.

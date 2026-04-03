@@ -31,10 +31,13 @@ export function useMapDetail(campaignId: string, mapId: string) {
     queryKey: mapKeys.detail(campaignId, mapId),
     queryFn: () => mapService.getMap(campaignId, mapId),
     enabled: Boolean(campaignId) && Boolean(mapId),
-    // Stale time: once loaded, don't refetch on every focus — the socket
-    // keeps token positions in sync, so aggressive HTTP refetch would
-    // fight against the optimistic/RT state in MapPage.
-    staleTime: 60_000,
+    // Phase-3: staleTime raised to Infinity — once the map detail is loaded,
+    // do not background-refetch it.  The socket (map:state on join/reconnect)
+    // is the authoritative source for token positions; the HTTP detail query
+    // is used only for initial hydration of grid settings and image URL.
+    // useUpdateMap explicitly invalidates this key when grid settings change,
+    // so the cache will be refreshed via invalidation (not stale-time triggers).
+    staleTime: Infinity,
   });
 }
 
@@ -74,19 +77,30 @@ export function useDeleteMap(campaignId: string) {
 
 // ── Token mutations ───────────────────────────────────────────────────────
 
+/**
+ * useCreateToken — persists a new token to the HTTP API.
+ *
+ * Intentionally does NOT invalidate the detail query on success: the socket
+ * broadcast (token:create) from the server updates sessionStore on all connected
+ * clients including the initiator.  Invalidating would race against the socket
+ * state and briefly show stale HTTP data on the canvas (GAP-4).
+ */
 export function useCreateToken(campaignId: string, mapId: string) {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTokenInput) =>
       mapService.createToken(campaignId, mapId, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: mapKeys.detail(campaignId, mapId) });
-    },
+    // No onSuccess invalidation — socket token:create broadcast handles state.
   });
 }
 
+/**
+ * useUpdateToken — persists a token property update to the HTTP API.
+ *
+ * No cache invalidation: socket token:update broadcast is the source of truth.
+ * The optimistic update in MapPage.handleUpdateToken writes to sessionStore
+ * immediately, so the canvas reflects the change before the HTTP response.
+ */
 export function useUpdateToken(campaignId: string, mapId: string) {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       tokenId,
@@ -95,20 +109,20 @@ export function useUpdateToken(campaignId: string, mapId: string) {
       tokenId: string;
       input: UpdateTokenInput;
     }) => mapService.updateToken(campaignId, mapId, tokenId, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: mapKeys.detail(campaignId, mapId) });
-    },
+    // No onSuccess invalidation — socket token:update broadcast handles state.
   });
 }
 
+/**
+ * useDeleteToken — removes a token via the HTTP API.
+ *
+ * No cache invalidation: socket token:delete broadcast is the source of truth.
+ */
 export function useDeleteToken(campaignId: string, mapId: string) {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (tokenId: string) =>
       mapService.deleteToken(campaignId, mapId, tokenId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: mapKeys.detail(campaignId, mapId) });
-    },
+    // No onSuccess invalidation — socket token:delete broadcast handles state.
   });
 }
 

@@ -10,6 +10,7 @@ import {
   campaigns,
   campaignPlayers,
   users,
+  characters,
   maps,
   mapTokens,
   mapFogRegions,
@@ -198,8 +199,11 @@ function guard(
 // ── Campaign player list helpers ────────────────────────────────────────────
 
 /**
- * Fetch all campaign players with user info and broadcast
- * CAMPAIGN_PLAYERS_UPDATE to the campaign room.
+ * Fetch all campaign players with user info (including character name) and
+ * broadcast CAMPAIGN_PLAYERS_UPDATE to the campaign room.
+ *
+ * Phase-4: added left-join on characters table so characterName is included
+ * in the socket payload, matching the HTTP campaign detail response shape.
  */
 async function broadcastCampaignPlayers(
   io: BaldurIO,
@@ -215,9 +219,11 @@ async function broadcastCampaignPlayers(
       role: campaignPlayers.role,
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
+      characterName: characters.name,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
+    .leftJoin(characters, eq(campaignPlayers.characterId, characters.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
   const players = playerRows.map((p) => ({
@@ -227,6 +233,7 @@ async function broadcastCampaignPlayers(
     role: p.role as CampaignRole,
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
+    characterName: p.characterName ?? null,
   }));
 
   io.to(campaignRoom(campaignId)).emit(EV.CAMPAIGN_PLAYERS_UPDATE, {
@@ -1029,8 +1036,6 @@ export function registerSocketHandlers(
 
   // ── disconnect ─────────────────────────────────────────────────────────────
   socket.on('disconnect', () => {
-    const record = (socket as any)._campaignId as string | undefined;
-
     // Collect campaign IDs from joined rooms for presence cleanup
     const campaignIds = new Set<string>();
     for (const room of socket.rooms) {

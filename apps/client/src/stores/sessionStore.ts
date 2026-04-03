@@ -1,0 +1,393 @@
+// ---------------------------------------------------------------------------
+// sessionStore — Zustand store for realtime session state — Phase 1
+//
+// This is the single source of truth for all realtime data that flows through
+// the socket layer: tokens, chat messages, presence, active map ID, and player
+// list.  HTTP fetches are used only for initial hydration of map metadata (grid
+// settings, image URL) — not for the entities kept live by the socket.
+//
+// Design goals:
+//  • ONE place to read rtTokens, chatMessages, presence — no local state copies
+//  • Socket event handlers write here; components read from here via selectors
+//  • No stale-closure risk: Zustand actions always read current state via `get`
+//  • Scoped to a single campaign session; `reset()` on page leave
+// ---------------------------------------------------------------------------
+
+import { create } from 'zustand';
+import type {
+  MapToken,
+  FogRegion,
+  Wall,
+  LightSource,
+  TerrainZone,
+  MapStatePayload,
+  PresenceEntry,
+  CampaignPlayer,
+} from '@baldur/shared';
+import type { SessionChatMessage } from '../components/session/types';
+
+// ── State shape ─────────────────────────────────────────────────────────────
+
+export interface SessionStoreState {
+  // ── Connection ──────────────────────────────────────────────────────────
+  /** Whether the singleton socket is currently connected. */
+  connected: boolean;
+  /** Socket.io socket ID (changes on reconnect). */
+  socketId: string | null;
+
+  // ── Campaign scope ───────────────────────────────────────────────────────
+  /** The campaign this session belongs to (set when the socket joins the room). */
+  campaignId: string | null;
+  /** The map currently displayed in the session (null = no active map). */
+  activeMapId: string | null;
+  /** Campaign player list (from HTTP hydration then kept live by socket events). */
+  players: CampaignPlayer[];
+  /** Live presence data for all connected users in the campaign. */
+  presence: PresenceEntry[];
+
+  // ── Map scope ────────────────────────────────────────────────────────────
+  /**
+   * Authoritative token list maintained by the socket after `map:state`.
+   * null = socket hasn't hydrated yet; consumers should fall back to HTTP data.
+   */
+  rtTokens: MapToken[] | null;
+  /** Fog regions — hydrated from map:state, updated by fog:* events. */
+  fogRegions: FogRegion[];
+  /** Walls — hydrated from map:state, updated by wall:* events. */
+  walls: Wall[];
+  /** Light sources — hydrated from map:state, updated by light:* events. */
+  lightSources: LightSource[];
+  /** Terrain zones — hydrated from map:state, updated by terrain:* events. */
+  terrainZones: TerrainZone[];
+
+  // ── Chat ─────────────────────────────────────────────────────────────────
+  /** Append-only chat/dice log for the current campaign session. */
+  chatMessages: SessionChatMessage[];
+
+  // ── Socket error ─────────────────────────────────────────────────────────
+  /** Last socket error code, or null if none. */
+  lastSocketError: string | null;
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+
+  /** Called when the socket connects or reconnects. */
+  setConnected: (connected: boolean, socketId?: string | null) => void;
+
+  /** Set the active campaign ID for this session. */
+  setCampaignId: (id: string) => void;
+
+  /** Update the active map ID (from map:change event or local DM action). */
+  setActiveMapId: (id: string | null) => void;
+
+  /** Overwrite the player list (from HTTP campaign query or players_update event). */
+  setPlayers: (players: CampaignPlayer[]) => void;
+
+  /** Overwrite the presence list (from presence:update event). */
+  setPresence: (entries: PresenceEntry[]) => void;
+
+  /**
+   * Fully replace map-scoped realtime state with the server's authoritative
+   * snapshot (received from `map:state` on join / reconnect).
+   */
+  hydrateMapState: (payload: MapStatePayload) => void;
+
+  /** Apply an incremental position update from `token:move`. */
+  patchTokenPosition: (tokenId: string, x: number, y: number) => void;
+
+  /** Apply a partial property update from `token:update`. */
+  patchToken: (tokenId: string, changes: Partial<MapToken>) => void;
+
+  /** Insert a token from `token:create` (idempotent — ignores duplicates). */
+  addToken: (token: MapToken) => void;
+
+  /** Remove a token from `token:delete`. */
+  removeToken: (tokenId: string) => void;
+
+  /**
+   * Optimistically update a token's (x, y) before the socket round-trip.
+   * Identical to patchToken but named explicitly for the optimistic-update path.
+   */
+  optimisticMoveToken: (tokenId: string, x: number, y: number) => void;
+
+  // ── Fog region actions ───────────────────────────────────────────────────
+
+  /** Insert a fog region from `fog:create` (idempotent — ignores duplicates). */
+  addFogRegion: (region: FogRegion) => void;
+
+  /** Apply a partial update from `fog:update`. */
+  patchFogRegion: (fogRegionId: string, changes: Partial<FogRegion>) => void;
+
+  /** Remove a fog region from `fog:delete`. */
+  removeFogRegion: (fogRegionId: string) => void;
+
+  // ── Wall actions ─────────────────────────────────────────────────────────
+
+  /** Insert a wall from `wall:create` (idempotent — ignores duplicates). */
+  addWall: (wall: Wall) => void;
+
+  /** Apply a partial update from `wall:update`. */
+  patchWall: (wallId: string, changes: Partial<Wall>) => void;
+
+  /** Remove a wall from `wall:delete`. */
+  removeWall: (wallId: string) => void;
+
+  // ── Light source actions ─────────────────────────────────────────────────
+
+  /** Insert a light source from `light:create` (idempotent — ignores duplicates). */
+  addLightSource: (light: LightSource) => void;
+
+  /** Apply a partial update from `light:update`. */
+  patchLightSource: (lightSourceId: string, changes: Partial<LightSource>) => void;
+
+  /** Remove a light source from `light:delete`. */
+  removeLightSource: (lightSourceId: string) => void;
+
+  // ── Terrain zone actions ─────────────────────────────────────────────────
+
+  /** Insert a terrain zone from `terrain:create` (idempotent — ignores duplicates). */
+  addTerrainZone: (zone: TerrainZone) => void;
+
+  /** Apply a partial update from `terrain:update`. */
+  patchTerrainZone: (terrainZoneId: string, changes: Partial<TerrainZone>) => void;
+
+  /** Remove a terrain zone from `terrain:delete`. */
+  removeTerrainZone: (terrainZoneId: string) => void;
+
+  /** Append a chat or dice-roll message (idempotent — ignores duplicate IDs). */
+  addChatMessage: (msg: SessionChatMessage) => void;
+
+  /** Record a socket error (clears automatically on next successful event). */
+  setSocketError: (code: string | null) => void;
+
+  /**
+   * Clear all map-scoped state (rtTokens, fogRegions, walls, lightSources,
+   * terrainZones) without touching campaign-scoped state (players, presence,
+   * chatMessages, campaignId).  Call this before joining a new map room.
+   */
+  clearMapState: () => void;
+
+  /**
+   * Full reset — call on session page unmount to prevent stale data leaking
+   * into subsequent sessions.
+   */
+  reset: () => void;
+}
+
+// ── Initial / empty state ────────────────────────────────────────────────────
+
+const initialState: Omit<
+  SessionStoreState,
+  | 'setConnected'
+  | 'setCampaignId'
+  | 'setActiveMapId'
+  | 'setPlayers'
+  | 'setPresence'
+  | 'hydrateMapState'
+  | 'patchTokenPosition'
+  | 'patchToken'
+  | 'addToken'
+  | 'removeToken'
+  | 'optimisticMoveToken'
+  | 'addFogRegion'
+  | 'patchFogRegion'
+  | 'removeFogRegion'
+  | 'addWall'
+  | 'patchWall'
+  | 'removeWall'
+  | 'addLightSource'
+  | 'patchLightSource'
+  | 'removeLightSource'
+  | 'addTerrainZone'
+  | 'patchTerrainZone'
+  | 'removeTerrainZone'
+  | 'addChatMessage'
+  | 'setSocketError'
+  | 'clearMapState'
+  | 'reset'
+> = {
+  connected: false,
+  socketId: null,
+  campaignId: null,
+  activeMapId: null,
+  players: [],
+  presence: [],
+  rtTokens: null,
+  fogRegions: [],
+  walls: [],
+  lightSources: [],
+  terrainZones: [],
+  chatMessages: [],
+  lastSocketError: null,
+};
+
+// ── Store ────────────────────────────────────────────────────────────────────
+
+export const useSessionStore = create<SessionStoreState>()((set) => ({
+  ...initialState,
+
+  setConnected: (connected, socketId = null) =>
+    set({ connected, socketId: connected ? socketId : null }),
+
+  setCampaignId: (id) => set({ campaignId: id }),
+
+  setActiveMapId: (id) => set({ activeMapId: id }),
+
+  setPlayers: (players) => set({ players }),
+
+  setPresence: (entries) => set({ presence: entries }),
+
+  hydrateMapState: (payload) =>
+    set({
+      rtTokens: payload.tokens,
+      fogRegions: payload.fogRegions,
+      walls: payload.walls,
+      lightSources: payload.lightSources,
+      terrainZones: payload.terrainZones,
+      // Clear any previous socket error on successful hydration
+      lastSocketError: null,
+    }),
+
+  patchTokenPosition: (tokenId, x, y) =>
+    set((state) => {
+      if (!state.rtTokens) return state;
+      return {
+        rtTokens: state.rtTokens.map((t) =>
+          t.id === tokenId ? { ...t, x, y } : t,
+        ),
+      };
+    }),
+
+  patchToken: (tokenId, changes) =>
+    set((state) => {
+      if (!state.rtTokens) return state;
+      return {
+        rtTokens: state.rtTokens.map((t) =>
+          t.id === tokenId ? { ...t, ...changes } : t,
+        ),
+      };
+    }),
+
+  addToken: (token) =>
+    set((state) => {
+      const existing = state.rtTokens ?? [];
+      // Idempotency: skip if the token is already in the list
+      if (existing.some((t) => t.id === token.id)) return state;
+      return { rtTokens: [...existing, token] };
+    }),
+
+  removeToken: (tokenId) =>
+    set((state) => {
+      if (!state.rtTokens) return state;
+      return { rtTokens: state.rtTokens.filter((t) => t.id !== tokenId) };
+    }),
+
+  optimisticMoveToken: (tokenId, x, y) =>
+    set((state) => {
+      if (!state.rtTokens) return state;
+      return {
+        rtTokens: state.rtTokens.map((t) =>
+          t.id === tokenId ? { ...t, x, y } : t,
+        ),
+      };
+    }),
+
+  // ── Fog region ──────────────────────────────────────────────────────────
+
+  addFogRegion: (region) =>
+    set((state) => {
+      if (state.fogRegions.some((r) => r.id === region.id)) return state;
+      return { fogRegions: [...state.fogRegions, region] };
+    }),
+
+  patchFogRegion: (fogRegionId, changes) =>
+    set((state) => ({
+      fogRegions: state.fogRegions.map((r) =>
+        r.id === fogRegionId ? { ...r, ...changes } : r,
+      ),
+    })),
+
+  removeFogRegion: (fogRegionId) =>
+    set((state) => ({
+      fogRegions: state.fogRegions.filter((r) => r.id !== fogRegionId),
+    })),
+
+  // ── Wall ─────────────────────────────────────────────────────────────────
+
+  addWall: (wall) =>
+    set((state) => {
+      if (state.walls.some((w) => w.id === wall.id)) return state;
+      return { walls: [...state.walls, wall] };
+    }),
+
+  patchWall: (wallId, changes) =>
+    set((state) => ({
+      walls: state.walls.map((w) =>
+        w.id === wallId ? { ...w, ...changes } : w,
+      ),
+    })),
+
+  removeWall: (wallId) =>
+    set((state) => ({
+      walls: state.walls.filter((w) => w.id !== wallId),
+    })),
+
+  // ── Light source ──────────────────────────────────────────────────────────
+
+  addLightSource: (light) =>
+    set((state) => {
+      if (state.lightSources.some((l) => l.id === light.id)) return state;
+      return { lightSources: [...state.lightSources, light] };
+    }),
+
+  patchLightSource: (lightSourceId, changes) =>
+    set((state) => ({
+      lightSources: state.lightSources.map((l) =>
+        l.id === lightSourceId ? { ...l, ...changes } : l,
+      ),
+    })),
+
+  removeLightSource: (lightSourceId) =>
+    set((state) => ({
+      lightSources: state.lightSources.filter((l) => l.id !== lightSourceId),
+    })),
+
+  // ── Terrain zone ──────────────────────────────────────────────────────────
+
+  addTerrainZone: (zone) =>
+    set((state) => {
+      if (state.terrainZones.some((z) => z.id === zone.id)) return state;
+      return { terrainZones: [...state.terrainZones, zone] };
+    }),
+
+  patchTerrainZone: (terrainZoneId, changes) =>
+    set((state) => ({
+      terrainZones: state.terrainZones.map((z) =>
+        z.id === terrainZoneId ? { ...z, ...changes } : z,
+      ),
+    })),
+
+  removeTerrainZone: (terrainZoneId) =>
+    set((state) => ({
+      terrainZones: state.terrainZones.filter((z) => z.id !== terrainZoneId),
+    })),
+
+  addChatMessage: (msg) =>
+    set((state) => {
+      // Idempotency: server may echo to both campaign room and whisper targets
+      if (state.chatMessages.some((m) => m.id === msg.id)) return state;
+      return { chatMessages: [...state.chatMessages, msg] };
+    }),
+
+  setSocketError: (code) => set({ lastSocketError: code }),
+
+  clearMapState: () =>
+    set({
+      rtTokens: null,
+      fogRegions: [],
+      walls: [],
+      lightSources: [],
+      terrainZones: [],
+    }),
+
+  reset: () => set({ ...initialState }),
+}));

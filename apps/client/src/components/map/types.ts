@@ -2,7 +2,7 @@
 // Map canvas local types — Milestones 3-4
 // ---------------------------------------------------------------------------
 
-import type { MapToken, GameMap } from '@baldur/shared';
+import type { MapToken, GameMap, FogRegion, Wall, LightSource, TerrainZone } from '@baldur/shared';
 
 /** Viewport transform state (pan + zoom). */
 export interface Viewport {
@@ -45,6 +45,33 @@ export interface MapCanvasProps {
   height?: number;
   /** Show the debug overlay (fps, tile coords). */
   debug?: boolean;
+
+  // ── Map subsystem state (Phase 5 — realtime-wired, rendering pending) ──
+
+  /**
+   * Fog of war regions for this map.
+   * Hydrated from `map:state` on join; kept live by `fog:create/update/delete` events.
+   * Rendering implementation pending (Phase 6 canvas work).
+   */
+  fogRegions?: FogRegion[];
+
+  /**
+   * Wall segments for this map.
+   * Hydrated from `map:state` on join; kept live by `wall:create/update/delete` events.
+   */
+  walls?: Wall[];
+
+  /**
+   * Light sources for this map.
+   * Hydrated from `map:state` on join; kept live by `light:create/update/delete` events.
+   */
+  lightSources?: LightSource[];
+
+  /**
+   * Terrain zones for this map.
+   * Hydrated from `map:state` on join; kept live by `terrain:create/update/delete` events.
+   */
+  terrainZones?: TerrainZone[];
 }
 
 /** Callback shape used by the useMapViewport hook. */

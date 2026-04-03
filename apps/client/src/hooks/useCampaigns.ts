@@ -97,27 +97,35 @@ export function useTransferDm(campaignId: string) {
   });
 }
 
-/** Set or clear the active map for a campaign session. DM only. */
+/**
+ * Set or clear the active map for a campaign session. DM only.
+ *
+ * Phase-3: `onSuccess` invalidation removed.  The server broadcasts `map:change`
+ * to all campaign room members after persisting — `useSessionSocket.handleMapChange`
+ * updates `sessionStore.activeMapId` on every client, including the DM.  An HTTP
+ * refetch here would race against that socket event and momentarily show stale data.
+ */
 export function useSetActiveMap(campaignId: string) {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (mapId: string | null) =>
       campaignService.setActiveMap(campaignId, mapId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
-    },
+    // No onSuccess invalidation — socket map:change broadcast handles state.
   });
 }
 
-/** Assign (or clear) the current user's character for a campaign. */
+/**
+ * Assign (or clear) the current user's character for a campaign.
+ *
+ * Phase-4: `onSuccess` invalidation removed. The server now broadcasts
+ * `campaign:players_update` (with characterName included) after persisting
+ * the assignment. The socket handler in `useSessionSocket` writes the updated
+ * player list to `sessionStore`, which `CampaignPage` syncs into the React
+ * Query cache via `setQueryData` — no HTTP round-trip needed.
+ */
 export function useAssignCharacter(campaignId: string) {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: AssignCharacterInput) =>
       campaignService.assignCharacter(campaignId, input),
-    onSuccess: () => {
-      // Invalidate the campaign detail so the player list refreshes with new characterId
-      qc.invalidateQueries({ queryKey: ['campaigns', campaignId] });
-    },
+    // No onSuccess invalidation — socket campaign:players_update handles state.
   });
 }

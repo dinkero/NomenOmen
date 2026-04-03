@@ -200,6 +200,9 @@ export default async function campaignsRoutes(app: FastifyInstance) {
 
   // ── PATCH /campaigns/:id/players/me/character ──────────────────────────────
   // Assign (or clear) the current user's character for this campaign. Any member.
+  // Phase-4: after persisting, fetches the full player list (with characterName)
+  // and broadcasts campaign:players_update so lobby clients update in real-time
+  // without an HTTP invalidation round-trip.
   app.patch<{ Params: CampaignParams; Body: AssignCharacterBody }>(
     '/:id/players/me/character',
     async (request, reply) => {
@@ -207,6 +210,19 @@ export default async function campaignsRoutes(app: FastifyInstance) {
       const { id } = request.params;
       const body = assignCharacterSchema.parse(request.body);
       const result = await campaignsService.assignCharacter(userId, id, body);
+
+      // Broadcast updated player list (with characterName) to lobby clients.
+      try {
+        const io = getIO();
+        const { players } = await campaignsService.getCampaignPlayers(userId, id);
+        io.to(campaignRoom(id)).emit(WS_EVENTS.CAMPAIGN_PLAYERS_UPDATE, {
+          campaignId: id,
+          players,
+        });
+      } catch {
+        // Socket.io may not be initialised in test environments — ignore.
+      }
+
       return reply.send(result);
     },
   );

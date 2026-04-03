@@ -21,33 +21,36 @@
 //     seeds the display until the socket sends `map:state`.
 //  2. On socket connect / reconnect the hook emits `map:join`.  The server
 //     responds with `map:state` which contains the authoritative token list.
-//     `handleMapState` replaces `rtTokens` entirely — this is the hydration path.
+//     `hydrateMapState` in sessionStore replaces `rtTokens` entirely — hydration path.
 //  3. When any client moves a token, the server broadcasts `token:move`.
-//     `handleRtTokenMove` patches only the moved token's (x, y) in `rtTokens`.
+//     `patchTokenPosition` in sessionStore patches only the moved token's (x, y).
 //  4. When the *local* player drags their token:
-//     a. `handleCanvasTokenMove` applies an optimistic patch to `rtTokens`
+//     a. `optimisticMoveToken` applies an optimistic patch to `rtTokens`
 //        immediately so the canvas snaps to the new position without waiting.
 //     b. It emits `token:move` via the socket (which the server persists and
 //        re-broadcasts to all clients including the mover).
-//     c. It also fires the HTTP `useMoveToken` mutation as a persistence
-//        fallback in case the socket path fails.
-//     d. When the server broadcast arrives back at this client it patches the
+//     c. When the server broadcast arrives back at this client it patches the
 //        same token again — because it's idempotent (same x, y) this is
 //        visually a no-op.
+//     d. Phase-3: the HTTP useMoveToken fallback was removed. The socket layer
+//        (with reconnection) is the sole persistence path for moves.
 //  5. token:create / token:update / token:delete events are handled so the
 //     token list stays coherent without a full page refresh.
-//  6. `useMoveToken` no longer invalidates the React Query cache on success,
-//     preventing the HTTP response from racing against the RT state.
-//     The detail query has a 60-second staleTime so refetches are rare.
-//  7. map:change — when the DM changes the active map via socket, all clients
-//     update their activeMapId state causing the map detail to be re-fetched.
+//  6. map:change — handled entirely inside useSessionSocket: the hook emits
+//     map:leave for the old room, clears rtTokens via clearMapState(), updates
+//     sessionStore.activeMapId, then emits map:join for the new room.
+//     MapPage reads activeMapId from the store — no component remount needed.
+//
+// Phase-2 change: MapPageResolver + MapPageInner merged into a single MapPage
+// component.  The key={activeMapId} remount hack has been removed.  Panel state,
+// initiative list, selected token, and chat history all survive map switches.
 // ---------------------------------------------------------------------------
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
-import { useMapDetail, useMoveToken, useUpdateToken, useMaps, useCreateToken, useDeleteToken, useUpdateMap } from '../hooks/useMaps';
-import { useMapSocket } from '../hooks/useMapSocket';
+import { useMapDetail, useUpdateToken, useMaps, useCreateToken, useDeleteToken, useUpdateMap } from '../hooks/useMaps';
+import { useSessionSocket } from '../hooks/useSessionSocket';
+import { useSessionStore } from '../stores/sessionStore';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
 import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
@@ -55,15 +58,6 @@ import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
   MapToken,
-  MapStatePayload,
-  TokenMovePayload,
-  TokenCreatePayload,
-  TokenUpdatePayload,
-  TokenDeletePayload,
-  ChatMessageBroadcast,
-  DiceRollBroadcast,
-  MapChangePayload,
-  CampaignPlayersUpdatePayload,
   UpdateTokenInput,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
@@ -225,6 +219,24 @@ function MissingParamsScreen() {
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────
+//
+// Phase-2: Merged MapPageResolver + MapPageInner into a single component.
+//
+// Active-map ownership:
+//   • On initial load, `activeMapId` is determined from:
+//     1. URL param (legacy /maps/:mapId route) — takes priority
+//     2. sessionStore.activeMapId (if already set by a prior socket event)
+//     3. HTTP campaign.activeMapId (initial hydration from React Query)
+//   • After the socket connects, useSessionSocket.handleMapChange updates
+//     sessionStore.activeMapId on every map:change event.  MapPage reads it
+//     from the store via useSessionStore — no key= remount required.
+//   • When the DM locally selects a map (emitMapChange), we also update the
+//     store immediately for an optimistic local transition.
+//
+// Map data:
+//   • useMapDetail re-fetches whenever activeMapId changes (React Query key).
+//   • rtTokens is cleared by useSessionSocket before the new map:join, so
+//     stale tokens from the previous map are never displayed.
 
 export function MapPage() {
   const { campaignId, mapId: urlMapId } = useParams<{
@@ -240,7 +252,7 @@ export function MapPage() {
   }
 
   return (
-    <MapPageResolver
+    <MapPageCore
       campaignId={campaignId}
       urlMapId={urlMapId ?? null}
       userId={userId}
@@ -249,9 +261,12 @@ export function MapPage() {
   );
 }
 
-// ── Resolver: determines the active mapId from URL or campaign.activeMapId ──
+// ── Core (params guaranteed non-null) ─────────────────────────────────────
+//
+// Extracted so all hooks receive stable, non-nullable campaignId without
+// relying on non-null assertions. This is a thin wrapper — no key= remount.
 
-interface MapPageResolverProps {
+interface MapPageCoreProps {
   campaignId: string;
   /** Map ID from the URL (legacy route), or null for the session route. */
   urlMapId: string | null;
@@ -259,333 +274,106 @@ interface MapPageResolverProps {
   username: string;
 }
 
-function MapPageResolver({
+function MapPageCore({
   campaignId,
   urlMapId,
   userId,
   username,
-}: MapPageResolverProps) {
-  const queryClient = useQueryClient();
-  const campaignQuery = useCampaign(campaignId);
+}: MapPageCoreProps) {
+  // ── Campaign HTTP data ────────────────────────────────────────────────────
 
-  // Determine active map ID:
-  //  - If urlMapId is provided (legacy /maps/:mapId route), use it directly.
-  //  - Otherwise derive from campaign.activeMapId (session route).
+  const campaignQuery = useCampaign(campaignId);
   const campaignActiveMapId = campaignQuery.data?.campaign?.activeMapId ?? null;
   const isDm = campaignQuery.data?.campaign?.dmUserId === userId;
 
-  // Local override: set when the DM changes the map via socket event.
-  // This is the canonical in-session "current map" state.
-  const [activeMapId, setActiveMapId] = useState<string | null>(
-    urlMapId ?? campaignActiveMapId,
-  );
-
-  // Sync with campaign data:
-  //  - On first load: adopt the campaign's active map.
-  //  - On every change: keep in sync so that HTTP-based campaign refreshes
-  //    (e.g. after map:change triggers queryClient.invalidateQueries) also
-  //    update the view when the socket event was missed or arrived before
-  //    this component mounted.
+  // ── Active-map ID resolution ──────────────────────────────────────────────
   //
-  // We deliberately do NOT guard on `activeMapId === null` here so that
-  // players (and the DM on page refresh) always follow the server's
-  // authoritative activeMapId value — fixing the bug where map switches
-  // propagated via HTTP invalidation were ignored after the first load.
+  // Priority for initial value:
+  //   1. URL param (legacy /maps/:mapId route)
+  //   2. sessionStore.activeMapId (set by a prior socket map:change event if
+  //      this component mounts while a socket session is already live)
+  //   3. HTTP campaign.activeMapId (typical initial load)
+  //
+  // After mount the store is the authoritative source: useSessionSocket writes
+  // to it on every map:change event, and we read it here reactively.
+
+  const storeActiveMapId = useSessionStore((s) => s.activeMapId);
+  const setStoreActiveMapId = useSessionStore((s) => s.setActiveMapId);
+
+  // Seed the store from the HTTP campaign query on initial load.
+  // We only write when the store doesn't have a value yet (or when urlMapId
+  // overrides it from the legacy route) to avoid overwriting a socket-fresh value.
   useEffect(() => {
     if (urlMapId) {
-      // Legacy /maps/:mapId route: always honour the URL-specified map.
-      setActiveMapId(urlMapId);
-    } else if (campaignActiveMapId !== null && campaignActiveMapId !== activeMapId) {
-      // Session route: sync whenever the server's activeMapId differs from
-      // local state (covers initial load AND subsequent changes).
-      setActiveMapId(campaignActiveMapId);
+      // Legacy URL route always wins — keep store in sync with the URL param
+      setStoreActiveMapId(urlMapId);
+    } else if (useSessionStore.getState().activeMapId === null && campaignActiveMapId !== null) {
+      // Only seed from HTTP when the socket hasn't set a value yet.
+      // We read the store state directly (not the selector value) to get the
+      // snapshot at effect-run time — avoids overwriting a socket-fresh value
+      // that may have arrived between render and effect execution.
+      setStoreActiveMapId(campaignActiveMapId);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlMapId, campaignActiveMapId]);
 
-  // Handle map:change socket event — update active map for all clients.
-  const handleMapChange = useCallback((payload: MapChangePayload) => {
-    if (import.meta.env.DEV) {
-      console.debug('[MapPageResolver] map:change', payload, { campaignId });
-    }
-    if (payload.campaignId === campaignId) {
-      setActiveMapId(payload.mapId);
-      // Invalidate campaign query so dmUserId / activeMapId reflect the new state
-      queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
-    }
-  }, [campaignId, queryClient]);
+  // The effective active map ID:
+  //  - If on the legacy route, urlMapId is always authoritative.
+  //  - Otherwise the store value (driven by socket events and local updates).
+  const activeMapId: string | null = urlMapId ?? storeActiveMapId;
 
-  // Handle campaign:players_update — invalidate player list
-  const handlePlayersUpdate = useCallback((_payload: CampaignPlayersUpdatePayload) => {
-    if (import.meta.env.DEV) {
-      console.debug('[MapPageResolver] campaign:players_update', _payload);
-    }
-    queryClient.invalidateQueries({ queryKey: ['campaigns', campaignId] });
-  }, [campaignId, queryClient]);
-
-  // ── Campaign-room socket connection (always active, even before a map is set) ──
+  // ── Realtime socket (single instance for the whole page) ─────────────────
   //
-  // This ensures that `map:change` broadcasts from the DM reach the client even
-  // when no active map is set yet (e.g. player is on NoActiveMapScreen).
-  // The singleton socket means this does NOT create a duplicate WS connection —
-  // it only joins the campaign room and registers the campaign-level handlers.
-  // When MapPageInner is also mounted it registers the same handlers on the
-  // same socket; both are idempotent and safe (they call the same callbacks).
-  useMapSocket({
+  // useSessionSocket handles ALL events by writing to sessionStore directly.
+  // It also handles mapId transitions: when activeMapId changes (from store),
+  // the hook's secondary effect emits map:leave / map:join automatically.
+
+  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange } = useSessionSocket({
     campaignId,
-    mapId: null,
-    onMapChange: handleMapChange,
-    onPlayersUpdate: handlePlayersUpdate,
+    mapId: activeMapId,
   });
 
-  // While campaign is loading show spinner
-  if (campaignQuery.isLoading) return <LoadingScreen />;
+  // ── HTTP map data ─────────────────────────────────────────────────────────
+  //
+  // Re-fetches automatically when activeMapId changes (it's part of the query key).
 
-  // No active map on session route — show friendly message / DM map selector
-  if (!activeMapId) {
-    return (
-      <NoActiveMapScreen
-        campaignId={campaignId}
-        isDm={isDm}
-        onSelectMap={(mapId) => setActiveMapId(mapId)}
-      />
-    );
-  }
-
-  // Key on mapId forces a full unmount+remount of MapPageInner whenever the
-  // active map changes.  This resets ALL local state (rtTokens, chatMessages,
-  // selectedTokenId, initiativeList) cleanly without explicit imperative resets,
-  // and ensures the socket properly leaves the old map room and joins the new one.
-  return (
-    <MapPageInner
-      key={activeMapId}
-      campaignId={campaignId}
-      mapId={activeMapId}
-      userId={userId}
-      username={username}
-      isDmOverride={isDm}
-      onMapChange={handleMapChange}
-      onPlayersUpdate={handlePlayersUpdate}
-      onActiveMapChange={setActiveMapId}
-    />
-  );
-}
-
-// ── Inner component (params guaranteed non-null) ───────────────────────────
-//
-// Split into a separate component so that all hooks receive stable,
-// non-nullable campaignId / mapId without relying on non-null assertions.
-
-interface MapPageInnerProps {
-  campaignId: string;
-  mapId: string;
-  userId: string | undefined;
-  username: string;
-  /** Whether the current user is the DM (pre-resolved in the resolver). */
-  isDmOverride: boolean;
-  /** Called when the server broadcasts a map:change event. */
-  onMapChange: (payload: MapChangePayload) => void;
-  /** Called when the server broadcasts a campaign:players_update event. */
-  onPlayersUpdate: (payload: CampaignPlayersUpdatePayload) => void;
-  /** Called when the DM changes the active map via the top bar selector. */
-  onActiveMapChange: (mapId: string | null) => void;
-}
-
-function MapPageInner({
-  campaignId,
-  mapId,
-  userId,
-  username,
-  isDmOverride,
-  onMapChange,
-  onPlayersUpdate,
-  onActiveMapChange,
-}: MapPageInnerProps) {
-  // ── HTTP data ─────────────────────────────────────────────────────────────
-
-  const { data, isLoading, error } = useMapDetail(campaignId, mapId);
-  const moveTokenMutation = useMoveToken(campaignId, mapId);
-  const createTokenMutation = useCreateToken(campaignId, mapId);
-  const deleteTokenMutation = useDeleteToken(campaignId, mapId);
-  const updateTokenMutation = useUpdateToken(campaignId, mapId);
-  const updateMapMutation = useUpdateMap(campaignId, mapId);
+  const { data, isLoading, error } = useMapDetail(campaignId, activeMapId ?? '');
+  const createTokenMutation = useCreateToken(campaignId, activeMapId ?? '');
+  const deleteTokenMutation = useDeleteToken(campaignId, activeMapId ?? '');
+  const updateTokenMutation = useUpdateToken(campaignId, activeMapId ?? '');
+  const updateMapMutation = useUpdateMap(campaignId, activeMapId ?? '');
 
   // Maps list — needed for the DM map selector in the top bar
   const mapsQuery = useMaps(campaignId);
   const maps = mapsQuery.data ?? [];
 
-  // ── Realtime token state ───────────────────────────────────────────────────
+  // ── Realtime token + chat state — read from sessionStore ──────────────────
   //
   // `rtTokens`:
   //   - null  → socket hasn't sent map:state yet; fall back to HTTP tokens
   //   - array → socket has hydrated; this is the single source of truth
   //
-  // We use a ref alongside state for the reconciliation callbacks so they can
-  // read the latest value without stale closures in the socket event handlers.
+  // We seed rtTokens from HTTP data on first load via a store interaction
+  // so the canvas renders tokens immediately without waiting for the socket.
 
-  const [rtTokens, setRtTokens] = useState<MapToken[] | null>(null);
-  const rtTokensRef = useRef<MapToken[] | null>(null);
+  const rtTokens = useSessionStore((s) => s.rtTokens);
+  const chatMessages = useSessionStore((s) => s.chatMessages);
+  const fogRegions = useSessionStore((s) => s.fogRegions);
+  const walls = useSessionStore((s) => s.walls);
+  const lightSources = useSessionStore((s) => s.lightSources);
+  const terrainZones = useSessionStore((s) => s.terrainZones);
+  const storeAddToken = useSessionStore((s) => s.addToken);
 
-  // Keep ref in sync with state
+  // Seed sessionStore.rtTokens from HTTP data the first time it arrives
+  // (before socket joins).  We check rtTokens === null to avoid overwriting
+  // the authoritative socket state once it has arrived.
   useEffect(() => {
-    rtTokensRef.current = rtTokens;
-  }, [rtTokens]);
-
-  // Seed rtTokens from HTTP data the first time it arrives (before socket joins)
-  // This ensures the canvas renders tokens immediately without waiting for WS.
-  useEffect(() => {
-    if (data?.tokens && rtTokensRef.current === null) {
-      setRtTokens(data.tokens);
+    if (data?.tokens && rtTokens === null) {
+      // Insert each HTTP token into the store (addToken is idempotent)
+      data.tokens.forEach((t) => storeAddToken(t));
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.tokens]);
-
-  // When the active map changes (DM switches maps), reset rt tokens so the
-  // new map's socket state takes over.
-  const prevMapIdRef = useRef(mapId);
-  useEffect(() => {
-    if (prevMapIdRef.current !== mapId) {
-      setRtTokens(null);
-      prevMapIdRef.current = mapId;
-    }
-  }, [mapId]);
-
-  // ── Socket event handlers ─────────────────────────────────────────────────
-
-  /**
-   * map:state — authoritative full-state sent by server on join/reconnect.
-   * Replaces the entire token list.
-   */
-  const handleMapState = useCallback((payload: MapStatePayload) => {
-    setRtTokens(payload.tokens);
-  }, []);
-
-  /**
-   * token:move — incremental position update broadcast to all clients.
-   * Patches only the moved token's (x, y); leaves everything else intact.
-   */
-  const handleRtTokenMove = useCallback((payload: TokenMovePayload) => {
-    setRtTokens((prev) => {
-      if (!prev) return prev;
-      return prev.map((t) =>
-        t.id === payload.tokenId ? { ...t, x: payload.x, y: payload.y } : t,
-      );
-    });
-  }, []);
-
-  /**
-   * token:create — a new token was placed on the map (DM action).
-   */
-  const handleRtTokenCreate = useCallback((payload: TokenCreatePayload) => {
-    setRtTokens((prev) => {
-      if (!prev) return [payload.token];
-      // Avoid duplicates in case of network retry / double-emit
-      const exists = prev.some((t) => t.id === payload.token.id);
-      if (exists) return prev;
-      return [...prev, payload.token];
-    });
-  }, []);
-
-  /**
-   * token:update — token properties changed (visibility, label, conditions, etc.)
-   */
-  const handleRtTokenUpdate = useCallback((payload: TokenUpdatePayload) => {
-    setRtTokens((prev) => {
-      if (!prev) return prev;
-      return prev.map((t) =>
-        t.id === payload.tokenId ? { ...t, ...payload.changes } : t,
-      );
-    });
-  }, []);
-
-  /**
-   * token:delete — token was removed from the map.
-   */
-  const handleRtTokenDelete = useCallback((payload: TokenDeletePayload) => {
-    setRtTokens((prev) => {
-      if (!prev) return prev;
-      return prev.filter((t) => t.id !== payload.tokenId);
-    });
-  }, []);
-
-  // ── Chat / dice realtime state ────────────────────────────────────────────
-  //
-  // All messages are sourced from the server (authoritative); the array is
-  // append-only within a session and is reset on mount.  Local optimistic
-  // messages in ChatWidget are disabled when these handlers are wired.
-
-  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([]);
-
-  /**
-   * chat:message — a text/emote/system message broadcast to the campaign room.
-   * Maps the server `ChatMessage` → local `SessionChatMessage`.
-   */
-  const handleChatMessage = useCallback((payload: ChatMessageBroadcast) => {
-    if (import.meta.env.DEV) {
-      console.debug('[MapPageInner] chat:message', payload.message.content, { mapId });
-    }
-    const { message } = payload;
-    // Map server ChatMessageType to local SessionChatMessage type
-    let localType: SessionChatMessage['type'] = 'ooc';
-    if (message.type === 'system') localType = 'system';
-    else if (message.type === 'emote') localType = 'ic';
-    // 'text' | 'whisper' → 'ooc' (out-of-character) as default
-
-    const sessionMsg: SessionChatMessage = {
-      id: message.id,
-      author: message.username,
-      timestamp: message.createdAt,
-      content: message.content,
-      type: localType,
-    };
-    setChatMessages((prev) => {
-      // Idempotency guard — server may echo to both campaign room and whisper targets
-      if (prev.some((m) => m.id === sessionMsg.id)) return prev;
-      return [...prev, sessionMsg];
-    });
-  }, []);
-
-  /**
-   * dice:roll — the server evaluated an expression and broadcasts the result.
-   * Maps `DiceRollBroadcast` → local `SessionChatMessage` with `rollDetails`.
-   */
-  const handleDiceRoll = useCallback((payload: DiceRollBroadcast) => {
-    const { message, roll } = payload;
-    // Flatten dice groups: combine all individual die results across groups
-    const rolls = roll.dice.flatMap((g) => g.results);
-    const sessionMsg: SessionChatMessage = {
-      id: message.id,
-      author: message.username,
-      timestamp: message.createdAt,
-      content: message.content,
-      type: 'roll',
-      rollDetails: {
-        notation: roll.expression,
-        rolls,
-        total: roll.total,
-        modifier: roll.modifier,
-      },
-    };
-    setChatMessages((prev) => {
-      if (prev.some((m) => m.id === sessionMsg.id)) return prev;
-      return [...prev, sessionMsg];
-    });
-  }, []);
-
-  // ── Wire up the socket ────────────────────────────────────────────────────
-
-  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange } = useMapSocket({
-    campaignId,
-    mapId,
-    onMapState: handleMapState,
-    onTokenMove: handleRtTokenMove,
-    onTokenCreate: handleRtTokenCreate,
-    onTokenUpdate: handleRtTokenUpdate,
-    onTokenDelete: handleRtTokenDelete,
-    onChatMessage: handleChatMessage,
-    onDiceRoll: handleDiceRoll,
-    onMapChange,
-    onPlayersUpdate,
-  });
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
 
@@ -618,16 +406,21 @@ function MapPageInner({
   /**
    * Called by SessionTopBar when the DM selects a different map.
    * Emits map:change which the server persists and broadcasts back to all
-   * campaign room members, causing their activeMapId state to update.
+   * campaign room members, causing their activeMapId in the store to update.
+   * We also update the store locally (optimistic) so the DM sees the switch
+   * immediately without waiting for the server round-trip.
+   *
+   * Note: useSessionSocket's mapId-change effect handles the room transition
+   * (map:leave / clearMapState / map:join) automatically when activeMapId
+   * changes — no explicit room management needed here.
    */
   const handleDmMapChange = useCallback(
     (newMapId: string | null) => {
       emitMapChange(newMapId);
-      // Optimistic local update so the DM sees the map switch immediately
-      // without waiting for the server round-trip.
-      onActiveMapChange(newMapId);
+      // Optimistic local update — store update drives activeMapId reactively
+      setStoreActiveMapId(newMapId);
     },
-    [emitMapChange, onActiveMapChange],
+    [emitMapChange, setStoreActiveMapId],
   );
 
   // ── Derived token list for the canvas ─────────────────────────────────────
@@ -642,20 +435,17 @@ function MapPageInner({
 
   const { session, party, initiative } = useSessionData({
     campaignId,
-    mapId,
+    mapId: activeMapId,
     map: data?.map ?? null,
     tokens,
   });
 
   // ── Player token identification via campaign_players.characterId ──────────
   //
-  // The campaign query is already cached from MapPageResolver, so this re-use
-  // does NOT trigger an additional network request.
-  // We find the current user's player record and match their assigned character
-  // to the correct token — much more precise than "first character token".
+  // The campaign query is already cached, so this re-use does NOT trigger an
+  // additional network request.
 
-  const campaignQuery = useCampaign(campaignId);
-  const myPlayer = !isDmOverride && userId
+  const myPlayer = !isDm && userId
     ? (campaignQuery.data?.players ?? []).find((p) => p.userId === userId)
     : undefined;
   const myCharacterId = myPlayer?.characterId ?? null;
@@ -672,31 +462,33 @@ function MapPageInner({
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
 
+  // Store actions used for optimistic updates
+  const optimisticMoveToken = useSessionStore((s) => s.optimisticMoveToken);
+  const patchToken = useSessionStore((s) => s.patchToken);
+
   /**
    * Called by TokenLayer when the player finishes dragging their token.
    *
    * Flow:
-   *  1. Optimistic update — patch rtTokens immediately so the canvas doesn't
+   *  1. Optimistic update — patch the store immediately so the canvas doesn't
    *     snap back while waiting for the WS round-trip.
    *  2. Socket emit  — server persists + broadcasts to all clients.
-   *  3. HTTP mutation — persistence fallback; does NOT invalidate the query
-   *     cache (see useMoveToken in useMaps.ts).
+   *
+   * Phase-3: the HTTP useMoveToken fallback was removed.  The socket layer
+   * (with built-in reconnection) is the sole persistence path for token moves.
+   * The server broadcasts token:move back to all clients (including the mover),
+   * which re-patches the store — this is a no-op since the coordinates are the
+   * same as the optimistic update.
    */
   const handleCanvasTokenMove = useCallback(
     (tokenId: string, x: number, y: number) => {
-      // 1. Optimistic update
-      setRtTokens((prev) => {
-        if (!prev) return prev;
-        return prev.map((t) => (t.id === tokenId ? { ...t, x, y } : t));
-      });
+      // 1. Optimistic update directly in sessionStore
+      optimisticMoveToken(tokenId, x, y);
 
       // 2. Socket emit (server will re-broadcast to all clients, including us)
       emitTokenMove(tokenId, x, y);
-
-      // 3. HTTP persistence fallback
-      moveTokenMutation.mutate({ tokenId, x, y });
     },
-    [emitTokenMove, moveTokenMutation],
+    [optimisticMoveToken, emitTokenMove],
   );
 
   const handleTokenSelect = useCallback((id: string | null) => {
@@ -707,25 +499,20 @@ function MapPageInner({
    * Called by DmTokenEditPanel when the DM edits token properties.
    *
    * Flow:
-   *  1. Optimistic update — patch rtTokens immediately so the canvas reflects
+   *  1. Optimistic update — patch the store immediately so the canvas reflects
    *     the change without waiting for the HTTP round-trip.
    *  2. HTTP mutation — persists the change to the server.  The server will
-   *     broadcast a token:update event that patches rtTokens again (idempotent).
+   *     broadcast a token:update event that patches the store again (idempotent).
    */
   const handleUpdateToken = useCallback(
     (tokenId: string, input: UpdateTokenInput) => {
-      // 1. Optimistic update
-      setRtTokens((prev) => {
-        if (!prev) return prev;
-        return prev.map((t) =>
-          t.id === tokenId ? { ...t, ...input } : t,
-        );
-      });
+      // 1. Optimistic update directly in sessionStore
+      patchToken(tokenId, input as Partial<MapToken>);
 
       // 2. HTTP persistence
       updateTokenMutation.mutate({ tokenId, input });
     },
-    [updateTokenMutation],
+    [patchToken, updateTokenMutation],
   );
 
   // Derive the selected token object for the edit panel
@@ -844,6 +631,8 @@ function MapPageInner({
   // Open panel set — any combination may be open simultaneously.
   // Default: party is open at session start.
   // Chat is now managed by the always-rendered ChatWidget (bottom-right widget).
+  // These survive map switches because they are local state of MapPageCore,
+  // not of any remounted child.
 
   const [openPanels, setOpenPanels] = useState<Set<OverlayPanelId>>(
     () => new Set<OverlayPanelId>(['party']),
@@ -902,17 +691,17 @@ function MapPageInner({
 
   const [activeCharacterId, setActiveCharacterId] = useState<string | null>(
     // Players start with their own character pre-selected
-    !isDmOverride ? (myCharacterId ?? null) : null,
+    !isDm ? (myCharacterId ?? null) : null,
   );
 
   // When myCharacterId becomes available (e.g. after campaign data loads) and
   // no explicit selection has been made yet, auto-select own character for players.
   useEffect(() => {
-    if (!isDmOverride && myCharacterId && activeCharacterId === null) {
+    if (!isDm && myCharacterId && activeCharacterId === null) {
       setActiveCharacterId(myCharacterId);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDmOverride, myCharacterId]);
+  }, [isDm, myCharacterId]);
 
   // React to canvas token selection changes.
   //
@@ -925,9 +714,9 @@ function MapPageInner({
   useEffect(() => {
     if (selectedTokenId === null) {
       // Deselect: players revert to their own character, DM clears selection
-      if (!isDmOverride && myCharacterId) {
+      if (!isDm && myCharacterId) {
         setActiveCharacterId(myCharacterId);
-      } else if (isDmOverride) {
+      } else if (isDm) {
         // DM: keep current selection on deselect (don't clear sheet)
       }
       return;
@@ -938,7 +727,7 @@ function MapPageInner({
 
     const charId = clickedToken.characterId ?? null;
 
-    if (isDmOverride) {
+    if (isDm) {
       // DM: load character sheet if token has one, open sheet panel
       if (charId) {
         setActiveCharacterId(charId);
@@ -996,6 +785,23 @@ function MapPageInner({
 
   // ── Render states ─────────────────────────────────────────────────────────
 
+  // Campaign is still loading — show spinner
+  if (campaignQuery.isLoading) return <LoadingScreen />;
+
+  // No active map on session route — show friendly message / DM map selector
+  if (!activeMapId) {
+    return (
+      <NoActiveMapScreen
+        campaignId={campaignId}
+        isDm={isDm}
+        onSelectMap={(mapId) => {
+          setStoreActiveMapId(mapId);
+        }}
+      />
+    );
+  }
+
+  // Map data is loading (after activeMapId is set)
   if (isLoading) return <LoadingScreen />;
   if (error || !data) return <ErrorScreen campaignId={campaignId} />;
 
@@ -1030,13 +836,17 @@ function MapPageInner({
         onTokenMove={handleCanvasTokenMove}
         onTokenSelect={handleTokenSelect}
         debug={isDev}
+        fogRegions={fogRegions}
+        walls={walls}
+        lightSources={lightSources}
+        terrainZones={terrainZones}
       />
 
       {/* ── Top bar overlay (z-20) ────────────────────────────────────── */}
       <SessionTopBar
         session={session}
-        maps={isDmOverride ? maps : undefined}
-        onMapChange={isDmOverride ? handleDmMapChange : undefined}
+        maps={isDm ? maps : undefined}
+        onMapChange={isDm ? handleDmMapChange : undefined}
       />
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────
