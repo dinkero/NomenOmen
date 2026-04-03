@@ -1,10 +1,11 @@
 // ---------------------------------------------------------------------------
-// GameplayHud — Compact, always-visible gameplay overlay — Phase A + B + C
+// GameplayHud — Compact, always-visible gameplay overlay — Phase A + B + C + D
 //
 // Anchored bottom-left above the SessionDock.
 // Shows identity strip, HP/THP bar, AC, speed, ability modifier badges,
-// attack quick-list, spell-slot pips, prepared spells list, equipped items,
-// and class resource pips.
+// attack quick-list, spell-slot pips (clickable), prepared spells list
+// (with cast button), equipped items, class resource pips (clickable),
+// and rest actions.
 // Collapsible to a micro-bar (portrait + HP + AC inline).
 //
 // Role behaviour:
@@ -13,6 +14,13 @@
 //   DM      — renders only when `activeCharacterId` is non-null (i.e. DM has
 //              selected a character via token click or party row); closable
 //              (sets `activeCharacterId` to null via `onClose`).
+//
+// Phase D additions (HUD interactions):
+//   • Spell-slot pips: left-click to expend, right-click / Shift+click to restore.
+//   • Resource pips:   left-click to expend, right-click / Shift+click to restore.
+//   • Prepared-spell cast button: click to cast (cantrip = no slot; leveled =
+//     slot-level picker popover).
+//   • Rest buttons (Short / Long) with confirmation.
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -59,6 +67,35 @@ export interface GameplayHudProps {
   onClose?: () => void;
   /** Whether the HUD is loading data. */
   isLoading?: boolean;
+
+  // ── Phase D: interaction callbacks ──────────────────────────────────────
+
+  /**
+   * Called when a spell slot pip is clicked to expend or restore a slot.
+   * `newUsed` is the new used count after the interaction.
+   */
+  onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
+
+  /**
+   * Called when a resource pip is clicked to expend or restore a resource.
+   * `newCurrent` is the new current count after the interaction.
+   */
+  onResourceChange?: (resourceId: string, newCurrent: number) => void;
+
+  /**
+   * Called when the player clicks the cast button on a prepared spell.
+   * `slotLevel` is 0 for cantrips; for leveled spells the caller chose the level.
+   */
+  onCastSpell?: (spellId: string, slotLevel: number) => void;
+
+  /** Called when Short Rest is confirmed. */
+  onShortRest?: () => void;
+
+  /** Called when Long Rest is confirmed. */
+  onLongRest?: () => void;
+
+  /** True while a spell-slot / resource mutation is in flight. */
+  isMutating?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -364,18 +401,146 @@ function AttacksList({ attacks }: { attacks: CharacterAttack[] }) {
   );
 }
 
-/** Spell slot pips grouped by level. */
-function SpellSlotsDisplay({ spellSlots }: { spellSlots: CharacterSpellSlot[] }) {
+// ── Interactive pip helpers ───────────────────────────────────────────────────
+
+/**
+ * A single clickable spell-slot pip.
+ * Left-click on a filled pip expends it; left-click on an empty pip + Shift
+ * (or right-click) restores it.
+ */
+function SpellSlotPip({
+  filled,
+  slotLevel,
+  remaining,
+  total,
+  disabled,
+  onExpend,
+  onRestore,
+}: {
+  filled: boolean;
+  slotLevel: number;
+  remaining: number;
+  total: number;
+  disabled?: boolean;
+  onExpend: () => void;
+  onRestore: () => void;
+}) {
+  const handleClick = (e: React.MouseEvent) => {
+    if (disabled) return;
+    if (filled) {
+      onExpend();
+    } else if (e.shiftKey) {
+      onRestore();
+    }
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (disabled || filled) return;
+    onRestore();
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+      disabled={disabled}
+      title={
+        filled
+          ? `Level ${slotLevel} slot (${remaining}/${total}) — click to expend`
+          : `Level ${slotLevel} slot (${remaining}/${total}) — Shift+click or right-click to restore`
+      }
+      className={`h-3 w-3 rounded-full border transition-all ${
+        filled
+          ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-70 hover:bg-opacity-100 active:scale-90'
+          : 'border-[var(--color-border)] bg-transparent hover:border-[var(--color-primary)] hover:border-opacity-50'
+      } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+    />
+  );
+}
+
+/**
+ * A single clickable resource pip.
+ * Left-click on a filled pip expends it; Shift+click or right-click on an empty pip restores it.
+ */
+function ResourcePip({
+  filled,
+  resourceName,
+  current,
+  max,
+  disabled,
+  onExpend,
+  onRestore,
+}: {
+  filled: boolean;
+  resourceName: string;
+  current: number;
+  max: number;
+  disabled?: boolean;
+  onExpend: () => void;
+  onRestore: () => void;
+}) {
+  const handleClick = (e: React.MouseEvent) => {
+    if (disabled) return;
+    if (filled) {
+      onExpend();
+    } else if (e.shiftKey) {
+      onRestore();
+    }
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (disabled || filled) return;
+    onRestore();
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+      disabled={disabled}
+      title={
+        filled
+          ? `${resourceName} (${current}/${max}) — click to expend`
+          : `${resourceName} (${current}/${max}) — Shift+click or right-click to restore`
+      }
+      className={`h-3 w-3 rounded-sm border transition-all ${
+        filled
+          ? 'border-amber-500 bg-amber-500 bg-opacity-70 hover:bg-opacity-100 active:scale-90'
+          : 'border-[var(--color-border)] bg-transparent hover:border-amber-500 hover:border-opacity-50'
+      } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+    />
+  );
+}
+
+/** Interactive spell slot pips grouped by level. */
+function SpellSlotsDisplay({
+  spellSlots,
+  onSpellSlotChange,
+  disabled,
+}: {
+  spellSlots: CharacterSpellSlot[];
+  onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
+  disabled?: boolean;
+}) {
   // Only show levels with at least 1 total slot
   const activeSlots = spellSlots.filter((s) => s.total > 0);
   if (activeSlots.length === 0) return null;
 
+  const isInteractive = !!onSpellSlotChange;
+
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
-        Spell Slots
+      <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+        <span>Spell Slots</span>
+        {isInteractive && (
+          <span className="text-[8px] opacity-50">click=expend · ⇧click=restore</span>
+        )}
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         {activeSlots.map((slot) => {
           const remaining = slot.total - slot.used;
           return (
@@ -383,17 +548,34 @@ function SpellSlotsDisplay({ spellSlots }: { spellSlots: CharacterSpellSlot[] })
               <span className="text-[9px] text-[var(--color-text-muted)]">
                 {slot.slotLevel}
               </span>
-              {Array.from({ length: slot.total }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`inline-block h-2.5 w-2.5 rounded-full border ${
-                    i < remaining
-                      ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-70'
-                      : 'border-[var(--color-border)] bg-transparent'
-                  }`}
-                  title={`Level ${slot.slotLevel}: ${remaining}/${slot.total}`}
-                />
-              ))}
+              {Array.from({ length: slot.total }).map((_, i) => {
+                const filled = i < remaining;
+                if (isInteractive) {
+                  return (
+                    <SpellSlotPip
+                      key={i}
+                      filled={filled}
+                      slotLevel={slot.slotLevel}
+                      remaining={remaining}
+                      total={slot.total}
+                      disabled={disabled}
+                      onExpend={() => onSpellSlotChange!(slot.slotLevel, slot.used + 1)}
+                      onRestore={() => onSpellSlotChange!(slot.slotLevel, Math.max(0, slot.used - 1))}
+                    />
+                  );
+                }
+                return (
+                  <span
+                    key={i}
+                    className={`inline-block h-2.5 w-2.5 rounded-full border ${
+                      filled
+                        ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-70'
+                        : 'border-[var(--color-border)] bg-transparent'
+                    }`}
+                    title={`Level ${slot.slotLevel}: ${remaining}/${slot.total}`}
+                  />
+                );
+              })}
             </div>
           );
         })}
@@ -406,16 +588,27 @@ function SpellSlotsDisplay({ spellSlots }: { spellSlots: CharacterSpellSlot[] })
 
 /**
  * Compact list of prepared / known spells grouped by level.
- * Shows name, school abbreviation, concentration (C) and ritual (R) tags.
- * Read-only — no casting actions.
+ * When `onCastSpell` is provided, each spell row shows a ▶ Cast button.
+ * Cantrips cast immediately (slotLevel=0). Leveled spells show a slot-level
+ * picker inline (from slotLevel=spellLevel up to the highest slot with
+ * remaining uses).
  */
 function PreparedSpellsList({
   spells,
   srdSpellMap,
+  spellSlots,
+  onCastSpell,
+  disabled,
 }: {
   spells: CharacterSpell[];
   srdSpellMap: Record<string, SrdSpell>;
+  spellSlots?: CharacterSpellSlot[];
+  onCastSpell?: (spellId: string, slotLevel: number) => void;
+  disabled?: boolean;
 }) {
+  // Track which spell's slot picker is open (spellId or null)
+  const [slotPickerSpellId, setSlotPickerSpellId] = useState<string | null>(null);
+
   // Filter to actionable spells only: prepared, known, or always-prepared
   const active = spells.filter(
     (s) => s.prepared || s.known || s.alwaysPrepared,
@@ -435,12 +628,39 @@ function PreparedSpellsList({
     .map(Number)
     .sort((a, b) => a - b);
 
+  // Available slot levels (have remaining uses) — used for slot picker
+  const availableSlotLevels = (spellSlots ?? []).filter(
+    (s) => s.total > 0 && s.used < s.total,
+  );
+
+  const handleCastClick = (spell: CharacterSpell, spellLevel: number) => {
+    if (!onCastSpell) return;
+    if (spellLevel === 0) {
+      // Cantrip — cast immediately, no slot consumed
+      onCastSpell(spell.spellId, 0);
+    } else {
+      // Leveled spell — show slot picker if multiple options, or cast directly
+      const slots = availableSlotLevels.filter((s) => s.slotLevel >= spellLevel);
+      if (slots.length === 0) {
+        // No slots available — cast anyway (server will return an error)
+        onCastSpell(spell.spellId, spellLevel);
+      } else if (slots.length === 1 && slots[0]) {
+        // Only one valid slot level — cast directly without picker
+        onCastSpell(spell.spellId, slots[0].slotLevel);
+        setSlotPickerSpellId(null);
+      } else {
+        // Multiple valid levels — show inline slot picker
+        setSlotPickerSpellId((prev) => (prev === spell.spellId ? null : spell.spellId));
+      }
+    }
+  };
+
   return (
     <div>
       <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
         Spells
       </div>
-      <div className="max-h-[140px] space-y-1 overflow-y-auto">
+      <div className="max-h-[160px] space-y-1 overflow-y-auto">
         {levels.map((lvl) => (
           <div key={lvl}>
             {/* Level header */}
@@ -457,44 +677,89 @@ function PreparedSpellsList({
                 srd?.range,
                 srd?.duration,
               ].filter(Boolean);
+              const isPickerOpen = slotPickerSpellId === spell.spellId;
               return (
-                <div
-                  key={spell.id}
-                  className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
-                  title={tooltipParts.join(' · ') || undefined}
-                >
-                  <span className="truncate font-medium text-[var(--color-text)]">{name}</span>
-                  <div className="ml-1 flex shrink-0 items-center gap-0.5">
-                    {school && (
-                      <span className="text-[8px] text-[var(--color-text-muted)] opacity-70">
-                        {school}
-                      </span>
-                    )}
-                    {srd?.concentration && (
-                      <span
-                        className="inline-block rounded bg-blue-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-blue-300"
-                        title="Concentration"
-                      >
-                        C
-                      </span>
-                    )}
-                    {srd?.ritual && (
-                      <span
-                        className="inline-block rounded bg-purple-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-purple-300"
-                        title="Ritual"
-                      >
-                        R
-                      </span>
-                    )}
-                    {spell.alwaysPrepared && (
-                      <span
-                        className="inline-block rounded bg-amber-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-amber-300"
-                        title="Always prepared"
-                      >
-                        ★
-                      </span>
-                    )}
+                <div key={spell.id}>
+                  <div
+                    className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
+                    title={tooltipParts.join(' · ') || undefined}
+                  >
+                    <span className="truncate font-medium text-[var(--color-text)]">{name}</span>
+                    <div className="ml-1 flex shrink-0 items-center gap-0.5">
+                      {school && (
+                        <span className="text-[8px] text-[var(--color-text-muted)] opacity-70">
+                          {school}
+                        </span>
+                      )}
+                      {srd?.concentration && (
+                        <span
+                          className="inline-block rounded bg-blue-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-blue-300"
+                          title="Concentration"
+                        >
+                          C
+                        </span>
+                      )}
+                      {srd?.ritual && (
+                        <span
+                          className="inline-block rounded bg-purple-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-purple-300"
+                          title="Ritual"
+                        >
+                          R
+                        </span>
+                      )}
+                      {spell.alwaysPrepared && (
+                        <span
+                          className="inline-block rounded bg-amber-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-amber-300"
+                          title="Always prepared"
+                        >
+                          ★
+                        </span>
+                      )}
+                      {onCastSpell && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => handleCastClick(spell, lvl)}
+                          className={`ml-1 rounded border px-1 py-0.5 text-[8px] font-semibold transition-all ${
+                            isPickerOpen
+                              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-20 text-[var(--color-primary)]'
+                              : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
+                          } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                          title={lvl === 0 ? 'Cast cantrip' : 'Cast — choose slot level'}
+                        >
+                          {lvl === 0 ? 'Cast' : isPickerOpen ? '▾' : '▶'}
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Slot level picker — shown inline below the spell row */}
+                  {isPickerOpen && onCastSpell && lvl > 0 && (
+                    <div className="mb-1 ml-3 flex flex-wrap gap-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-1">
+                      <span className="w-full text-[8px] text-[var(--color-text-muted)]">
+                        Cast at level:
+                      </span>
+                      {availableSlotLevels
+                        .filter((s) => s.slotLevel >= lvl)
+                        .map((s) => (
+                          <button
+                            key={s.slotLevel}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              onCastSpell(spell.spellId, s.slotLevel);
+                              setSlotPickerSpellId(null);
+                            }}
+                            className="rounded border border-[var(--color-primary)] border-opacity-50 bg-[var(--color-primary)] bg-opacity-10 px-1.5 py-0.5 text-[9px] font-semibold text-[var(--color-primary)] transition hover:bg-opacity-25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Lv {s.slotLevel}
+                          </button>
+                        ))}
+                      {availableSlotLevels.filter((s) => s.slotLevel >= lvl).length === 0 && (
+                        <span className="text-[8px] text-red-400">No slots available</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -553,31 +818,61 @@ function EquippedItemsList({ items }: { items: CharacterItem[] }) {
   );
 }
 
-/** Class resource pips (Ki, Rage, Bardic Inspiration, etc.). */
-function ResourceTracker({ resources }: { resources: CharacterResource[] }) {
+/** Interactive class resource pips (Ki, Rage, Bardic Inspiration, etc.). */
+function ResourceTracker({
+  resources,
+  onResourceChange,
+  disabled,
+}: {
+  resources: CharacterResource[];
+  onResourceChange?: (resourceId: string, newCurrent: number) => void;
+  disabled?: boolean;
+}) {
   if (resources.length === 0) return null;
+
+  const isInteractive = !!onResourceChange;
 
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
-        Resources
+      <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+        <span>Resources</span>
+        {isInteractive && (
+          <span className="text-[8px] opacity-50">click=expend · ⇧click=restore</span>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {resources.map((res) => (
           <div key={res.id} className="flex items-center gap-1">
             <span className="text-[10px] text-[var(--color-text-muted)]">{res.name}</span>
             <div className="flex gap-0.5">
-              {Array.from({ length: Math.min(res.max, 10) }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`inline-block h-2.5 w-2.5 rounded-sm border ${
-                    i < res.current
-                      ? 'border-amber-500 bg-amber-500 bg-opacity-70'
-                      : 'border-[var(--color-border)] bg-transparent'
-                  }`}
-                  title={`${res.name}: ${res.current}/${res.max}`}
-                />
-              ))}
+              {Array.from({ length: Math.min(res.max, 10) }).map((_, i) => {
+                const filled = i < res.current;
+                if (isInteractive) {
+                  return (
+                    <ResourcePip
+                      key={i}
+                      filled={filled}
+                      resourceName={res.name}
+                      current={res.current}
+                      max={res.max}
+                      disabled={disabled}
+                      onExpend={() => onResourceChange!(res.id, Math.max(0, res.current - 1))}
+                      onRestore={() => onResourceChange!(res.id, Math.min(res.max, res.current + 1))}
+                    />
+                  );
+                }
+                return (
+                  <span
+                    key={i}
+                    className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                      filled
+                        ? 'border-amber-500 bg-amber-500 bg-opacity-70'
+                        : 'border-[var(--color-border)] bg-transparent'
+                    }`}
+                    title={`${res.name}: ${res.current}/${res.max}`}
+                  />
+                );
+              })}
               {res.max > 10 && (
                 <span className="text-[9px] text-[var(--color-text-muted)]">
                   {res.current}/{res.max}
@@ -591,6 +886,89 @@ function ResourceTracker({ resources }: { resources: CharacterResource[] }) {
   );
 }
 
+// ── Rest Actions ──────────────────────────────────────────────────────────────
+
+/**
+ * Short Rest / Long Rest buttons with confirmation.
+ * Shown only when the callbacks are supplied (player's own character).
+ */
+function RestActions({
+  onShortRest,
+  onLongRest,
+  disabled,
+}: {
+  onShortRest?: () => void;
+  onLongRest?: () => void;
+  disabled?: boolean;
+}) {
+  const [confirm, setConfirm] = useState<'short' | 'long' | null>(null);
+
+  if (!onShortRest && !onLongRest) return null;
+
+  const handleConfirm = () => {
+    if (confirm === 'short') onShortRest?.();
+    if (confirm === 'long') onLongRest?.();
+    setConfirm(null);
+  };
+
+  return (
+    <div>
+      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+        Rest
+      </div>
+
+      {confirm ? (
+        // Confirmation mini-dialog
+        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5">
+          <span className="flex-1 text-[9px] text-[var(--color-text-muted)]">
+            {confirm === 'short' ? '🌙 Take a short rest?' : '💤 Take a long rest?'}
+          </span>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={disabled}
+            className="rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white transition hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirm(null)}
+            className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)]"
+          >
+            No
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-1.5">
+          {onShortRest && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setConfirm('short')}
+              className="flex-1 rounded border border-[var(--color-border)] px-2 py-1 text-[9px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-primary)] hover:border-opacity-50 hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Short Rest — recover short-rest resources"
+            >
+              🌙 Short Rest
+            </button>
+          )}
+          {onLongRest && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setConfirm('long')}
+              className="flex-1 rounded border border-[var(--color-border)] px-2 py-1 text-[9px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-primary)] hover:border-opacity-50 hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Long Rest — recover all HP, slots and resources"
+            >
+              💤 Long Rest
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 /**
@@ -598,8 +976,9 @@ function ResourceTracker({ resources }: { resources: CharacterResource[] }) {
  *
  * Collapsed state (micro-bar): portrait initial + name + HP bar + AC.
  * Expanded state: identity strip, vitals bar, ability mod badges,
- *                 attack quick-list, spell slot pips, prepared spells list,
- *                 equipped items strip, resource pips.
+ *                 attack quick-list, interactive spell slot pips,
+ *                 interactive resource pips, prepared spells list with
+ *                 cast buttons, rest actions.
  */
 export function GameplayHud({
   character,
@@ -614,6 +993,12 @@ export function GameplayHud({
   isDm = false,
   onClose,
   isLoading = false,
+  onSpellSlotChange,
+  onResourceChange,
+  onCastSpell,
+  onShortRest,
+  onLongRest,
+  isMutating = false,
 }: GameplayHudProps) {
   const [collapsed, setCollapsed] = useState(true);
 
@@ -637,6 +1022,7 @@ export function GameplayHud({
     attacks.length > 0 || spellSlots.some((s) => s.total > 0) || resources.length > 0;
   const hasPreparedSpells = spells.some((s) => s.prepared || s.known || s.alwaysPrepared);
   const hasEquipped = items.some((i) => i.equipped);
+  const hasRestActions = !!(onShortRest || onLongRest);
 
   return (
     <div className="absolute bottom-14 left-3 z-20 w-[320px] max-w-[calc(100vw-1.5rem)]">
@@ -661,6 +1047,9 @@ export function GameplayHud({
               {isDm ? '👁 Inspecting Character' : '⚔ Character HUD'}
             </span>
             <div className="flex items-center gap-2">
+              {isMutating && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-primary)]" title="Saving…" />
+              )}
               <span className="text-[10px] text-[var(--color-text-muted)]">▼ collapse</span>
               {isDm && onClose && (
                 <button
@@ -704,17 +1093,47 @@ export function GameplayHud({
             {/* Attacks */}
             {attacks.length > 0 && <AttacksList attacks={attacks} />}
 
-            {/* Spell slots */}
-            {spellSlots.length > 0 && <SpellSlotsDisplay spellSlots={spellSlots} />}
+            {/* Spell slots — interactive when callback is supplied */}
+            {spellSlots.length > 0 && (
+              <SpellSlotsDisplay
+                spellSlots={spellSlots}
+                onSpellSlotChange={onSpellSlotChange}
+                disabled={isMutating}
+              />
+            )}
 
-            {/* Resources */}
-            {resources.length > 0 && <ResourceTracker resources={resources} />}
+            {/* Resources — interactive when callback is supplied */}
+            {resources.length > 0 && (
+              <ResourceTracker
+                resources={resources}
+                onResourceChange={onResourceChange}
+                disabled={isMutating}
+              />
+            )}
 
             {/* ── Prepared spells section ─────────────────────────────────── */}
             {hasPreparedSpells && (
               <>
                 <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                <PreparedSpellsList spells={spells} srdSpellMap={srdSpellMap} />
+                <PreparedSpellsList
+                  spells={spells}
+                  srdSpellMap={srdSpellMap}
+                  spellSlots={spellSlots}
+                  onCastSpell={onCastSpell}
+                  disabled={isMutating}
+                />
+              </>
+            )}
+
+            {/* ── Rest actions section ─────────────────────────────────────── */}
+            {hasRestActions && (
+              <>
+                <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                <RestActions
+                  onShortRest={onShortRest}
+                  onLongRest={onLongRest}
+                  disabled={isMutating}
+                />
               </>
             )}
           </div>

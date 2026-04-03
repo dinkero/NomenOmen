@@ -48,12 +48,20 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMapDetail, useUpdateToken, useMaps, useCreateToken, useDeleteToken, useUpdateMap } from '../hooks/useMaps';
 import { useSessionSocket } from '../hooks/useSessionSocket';
 import { useSessionStore } from '../stores/sessionStore';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionData } from '../hooks/useSessionData';
-import { useFullCharacter } from '../hooks/useCharacters';
+import {
+  useFullCharacter,
+  useUpdateSpellSlot,
+  useUpdateResource,
+  useCastSpell,
+  useShortRest,
+  useLongRest,
+} from '../hooks/useCharacters';
 import { useSrdSpells } from '../hooks/useSrd';
 import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
 import { MapCanvas } from '../components/map/MapCanvas';
@@ -62,6 +70,7 @@ import type {
   MapToken,
   UpdateTokenInput,
   SrdSpell,
+  CharacterFullDetailResponse,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -761,6 +770,170 @@ function MapPageCore({
   const characterQuery = useFullCharacter(activeCharacterId ?? '');
   const characterData = characterQuery.data;
 
+  // ── Character mutation hooks (spell slots / resources / rests) ────────────
+  //
+  // These are keyed on `activeCharacterId`. When it changes the hooks
+  // re-initialise — the mutations from the previous character are discarded,
+  // which is the correct behaviour since we don't want cross-character writes.
+  //
+  // Players only get the mutation callbacks for their own character;
+  // the `isOwnCharacter` guard below ensures DM inspection is read-only in
+  // this first slice (DM override can be added in a later phase).
+
+  const queryClient = useQueryClient();
+  const isOwnCharacter = !isDm && activeCharacterId === myCharacterId;
+
+  const updateSpellSlotMutation = useUpdateSpellSlot(activeCharacterId ?? '');
+  const updateResourceMutation = useUpdateResource(activeCharacterId ?? '');
+  const castSpellMutation = useCastSpell(activeCharacterId ?? '');
+  const shortRestMutation = useShortRest(activeCharacterId ?? '');
+  const longRestMutation = useLongRest(activeCharacterId ?? '');
+
+  /** Optimistic helper — immediately patches the cached CharacterFullDetailResponse. */
+  const patchCharacterCache = useCallback(
+    (updater: (old: CharacterFullDetailResponse) => CharacterFullDetailResponse) => {
+      if (!activeCharacterId) return;
+      queryClient.setQueryData<CharacterFullDetailResponse>(
+        ['characters', activeCharacterId, 'full'],
+        (old) => (old ? updater(old) : old),
+      );
+    },
+    [activeCharacterId, queryClient],
+  );
+
+  /**
+   * Expend or restore a spell slot directly.
+   * Left-click pip = expend (+1 used). Shift/right-click = restore (-1 used).
+   */
+  const handleSpellSlotChange = useCallback(
+    (slotLevel: number, newUsed: number) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic update
+      patchCharacterCache((old) => ({
+        ...old,
+        spellSlots: old.spellSlots.map((s) =>
+          s.slotLevel === slotLevel
+            ? { ...s, used: Math.min(s.total, Math.max(0, newUsed)) }
+            : s,
+        ),
+      }));
+
+      // Server mutation — revert on error
+      updateSpellSlotMutation.mutate(
+        { slotLevel, used: newUsed },
+        {
+          onError: () => {
+            queryClient.invalidateQueries({
+              queryKey: ['characters', activeCharacterId, 'full'],
+            });
+          },
+        },
+      );
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateSpellSlotMutation, queryClient],
+  );
+
+  /**
+   * Expend or restore a class resource pip.
+   */
+  const handleResourceChange = useCallback(
+    (resourceId: string, newCurrent: number) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic update
+      patchCharacterCache((old) => ({
+        ...old,
+        resources: old.resources.map((r) =>
+          r.id === resourceId
+            ? { ...r, current: Math.min(r.max, Math.max(0, newCurrent)) }
+            : r,
+        ),
+      }));
+
+      // Server mutation — revert on error
+      updateResourceMutation.mutate(
+        { resourceId, input: { current: newCurrent } },
+        {
+          onError: () => {
+            queryClient.invalidateQueries({
+              queryKey: ['characters', activeCharacterId, 'full'],
+            });
+          },
+        },
+      );
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateResourceMutation, queryClient],
+  );
+
+  /**
+   * Cast a prepared spell, consuming a slot.
+   * On success the server returns the updated slot array which we apply
+   * directly to the cache (no separate invalidation needed since the
+   * mutation's onSuccess already calls invalidateQueries).
+   */
+  const handleCastSpell = useCallback(
+    (spellId: string, slotLevel: number) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic: if leveled, speculatively mark one slot as used
+      if (slotLevel > 0) {
+        patchCharacterCache((old) => ({
+          ...old,
+          spellSlots: old.spellSlots.map((s) =>
+            s.slotLevel === slotLevel && s.used < s.total
+              ? { ...s, used: s.used + 1 }
+              : s,
+          ),
+        }));
+      }
+
+      castSpellMutation.mutate(
+        { spellId, slotLevel },
+        {
+          onError: () => {
+            queryClient.invalidateQueries({
+              queryKey: ['characters', activeCharacterId, 'full'],
+            });
+          },
+        },
+      );
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, castSpellMutation, queryClient],
+  );
+
+  /** Take a short rest (server handles resource recovery). */
+  const handleShortRest = useCallback(() => {
+    if (!activeCharacterId || !isOwnCharacter) return;
+    shortRestMutation.mutate(undefined, {
+      onError: () => {
+        queryClient.invalidateQueries({
+          queryKey: ['characters', activeCharacterId, 'full'],
+        });
+      },
+    });
+  }, [activeCharacterId, isOwnCharacter, shortRestMutation, queryClient]);
+
+  /** Take a long rest (server handles full recovery). */
+  const handleLongRest = useCallback(() => {
+    if (!activeCharacterId || !isOwnCharacter) return;
+    longRestMutation.mutate(undefined, {
+      onError: () => {
+        queryClient.invalidateQueries({
+          queryKey: ['characters', activeCharacterId, 'full'],
+        });
+      },
+    });
+  }, [activeCharacterId, isOwnCharacter, longRestMutation, queryClient]);
+
+  /** True while any character mutation is in flight. */
+  const isCharacterMutating =
+    updateSpellSlotMutation.isPending ||
+    updateResourceMutation.isPending ||
+    castSpellMutation.isPending ||
+    shortRestMutation.isPending ||
+    longRestMutation.isPending;
+
   // Fetch all SRD spells (high limit, cached forever) so the HUD can resolve
   // spell names from the CharacterSpell.spellId foreign keys.
   // This single request is shared across all TanStack Query subscribers.
@@ -1051,6 +1224,12 @@ function MapPageCore({
             ? () => setActiveCharacterId(null)
             : undefined
         }
+        onSpellSlotChange={isOwnCharacter ? handleSpellSlotChange : undefined}
+        onResourceChange={isOwnCharacter ? handleResourceChange : undefined}
+        onCastSpell={isOwnCharacter ? handleCastSpell : undefined}
+        onShortRest={isOwnCharacter ? handleShortRest : undefined}
+        onLongRest={isOwnCharacter ? handleLongRest : undefined}
+        isMutating={isCharacterMutating}
       />
 
       {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
