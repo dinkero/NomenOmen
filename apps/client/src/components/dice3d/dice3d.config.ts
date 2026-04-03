@@ -18,10 +18,11 @@ export const DICE_BOX_SELECTOR = '#dice3d-canvas-container';
 /** dice-box initialization options */
 export const DICE_BOX_CONFIG = {
   assetPath: DICE_BOX_ASSET_PATH,
-  scale: 6,
-  gravity: 2,
-  spinForce: 5,
-  throwForce: 5,
+  // Increased scale for bigger dice that fill more of the overlay
+  scale: 8,
+  gravity: 1.5,
+  spinForce: 4,
+  throwForce: 6,
   theme: 'default',
 } as const;
 
@@ -29,10 +30,10 @@ export const DICE_BOX_CONFIG = {
  * How long (ms) to wait for the server dice:roll response before giving up
  * on the 3D animation and showing only the chat result.
  */
-export const DICE_ROLL_TIMEOUT_MS = 5_000;
+export const DICE_ROLL_TIMEOUT_MS = 8_000;
 
 /**
  * How long (ms) the result banner is displayed after dice settle.
- * After this the overlay auto-dismisses.
+ * After this the overlay auto-dismisses. Set to 5 seconds per user request.
  */
-export const DICE_RESULT_DISMISS_MS = 2_500;
+export const DICE_RESULT_DISMISS_MS = 5_000;

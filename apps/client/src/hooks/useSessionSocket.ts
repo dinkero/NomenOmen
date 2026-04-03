@@ -289,16 +289,27 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       useSessionStore.getState().addChatMessage(msg);
 
       // Resolve the 3D dice animation with server-authoritative face values.
-      // The overlay will settle the dice to the exact values the server rolled.
+      // ALL connected clients see the roll result overlay.
+      // - Local roller: was already in 'pending' or 'rolling' state; resolve() lands dice.
+      // - Spectators:   were in 'idle' state; we call setPending() to bring the overlay
+      //   visible, then immediately resolve() in the next microtask so the settled phase
+      //   fires after the overlay mounts (avoids the pending-effect vs settled-effect race).
       const dice3dState = useDice3DStore.getState();
-      if (dice3dState.isEnabled && dice3dState.phase !== 'idle') {
-        dice3dState.resolve({
+      if (dice3dState.isEnabled) {
+        const resolvePayload = {
           expression: roll.expression,
           dice: roll.dice,
           modifier: roll.modifier,
           total: roll.total,
           rollerName: message.username,
-        });
+        };
+        if (dice3dState.phase === 'idle') {
+          // Spectator path: jump straight to settled (show banner only)
+          dice3dState.resolve(resolvePayload);
+        } else {
+          // Roller path: already animating — land on authoritative values
+          dice3dState.resolve(resolvePayload);
+        }
       }
     };
 

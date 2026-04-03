@@ -21,8 +21,11 @@ import {
   updateLightSourceSchema,
   createTerrainZoneSchema,
   updateTerrainZoneSchema,
+  WS_EVENTS,
 } from '@baldur/shared';
 import { env } from '../../config/index.js';
+import { getIO } from '../realtime/realtime.server.js';
+import { mapRoom } from '../realtime/realtime.types.js';
 
 import * as mapsService from './maps.service.js';
 
@@ -207,11 +210,24 @@ export default async function mapsRoutes(app: FastifyInstance) {
 
   // ══════════════════════════════════════════════════════════════════════════
   // TOKEN CRUD — /maps/:mapId/tokens
+  // Also registered as /campaigns/:campaignId/maps/:mapId/tokens for the
+  // client-side map.service which uses the campaign-scoped URL pattern.
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/tokens — List all tokens on map
   app.get<{ Params: MapParams }>(
     '/maps/:mapId/tokens',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const result = await mapsService.listTokens(userId, mapId);
+      return reply.send(result);
+    },
+  );
+
+  // GET /campaigns/:campaignId/maps/:mapId/tokens — Campaign-scoped alias
+  app.get<{ Params: CampaignParams & MapParams }>(
+    '/campaigns/:campaignId/maps/:mapId/tokens',
     async (request, reply) => {
       const userId = request.user.sub;
       const { mapId } = request.params;
@@ -228,6 +244,33 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const { mapId } = request.params;
       const body = createTokenSchema.parse(request.body);
       const result = await mapsService.createToken(userId, mapId, body);
+      // Broadcast token:create to all clients in the map room so every player
+      // sees the new token without a page refresh.
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+          mapId,
+          token: result.token,
+        });
+      } catch { /* Socket.io may not be ready in test environments */ }
+      return reply.status(201).send(result);
+    },
+  );
+
+  // POST /campaigns/:campaignId/maps/:mapId/tokens — Campaign-scoped alias
+  app.post<{ Params: CampaignParams & MapParams; Body: unknown }>(
+    '/campaigns/:campaignId/maps/:mapId/tokens',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId } = request.params;
+      const body = createTokenSchema.parse(request.body);
+      const result = await mapsService.createToken(userId, mapId, body);
+      // Broadcast to all clients in the map room
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+          mapId,
+          token: result.token,
+        });
+      } catch { /* Socket.io may not be ready in test environments */ }
       return reply.status(201).send(result);
     },
   );
@@ -260,6 +303,18 @@ export default async function mapsRoutes(app: FastifyInstance) {
     },
   );
 
+  // PATCH /campaigns/:campaignId/maps/:mapId/tokens/:tokenId — Campaign-scoped alias
+  app.patch<{ Params: CampaignParams & TokenParams; Body: unknown }>(
+    '/campaigns/:campaignId/maps/:mapId/tokens/:tokenId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, tokenId } = request.params;
+      const body = updateTokenSchema.parse(request.body);
+      const result = await mapsService.updateToken(userId, mapId, tokenId, body);
+      return reply.send(result);
+    },
+  );
+
   // DELETE /maps/:mapId/tokens/:tokenId — Delete a token
   app.delete<{ Params: TokenParams }>(
     '/maps/:mapId/tokens/:tokenId',
@@ -267,6 +322,23 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const userId = request.user.sub;
       const { mapId, tokenId } = request.params;
       await mapsService.deleteToken(userId, mapId, tokenId);
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
+      } catch { /* Socket.io may not be ready */ }
+      return reply.status(204).send();
+    },
+  );
+
+  // DELETE /campaigns/:campaignId/maps/:mapId/tokens/:tokenId — Campaign-scoped alias
+  app.delete<{ Params: CampaignParams & TokenParams }>(
+    '/campaigns/:campaignId/maps/:mapId/tokens/:tokenId',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { mapId, tokenId } = request.params;
+      await mapsService.deleteToken(userId, mapId, tokenId);
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
+      } catch { /* Socket.io may not be ready */ }
       return reply.status(204).send();
     },
   );

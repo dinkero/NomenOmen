@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useCampaign } from './useCampaigns';
 import { useCharacter } from './useCharacters';
 import { useAuthStore } from '../stores/authStore';
+import { useSessionStore } from '../stores/sessionStore';
 import type { CanvasToken } from '../components/map/types';
 import type { PartyMember, InitiativeEntry, SessionInfo } from '../components/session/types';
 import type { Campaign, GameMap } from '../types';
@@ -44,7 +45,14 @@ export function useSessionData({
 
   const campaignQuery = useCampaign(campaignId);
   const campaign: Campaign | null = campaignQuery.data?.campaign ?? null;
-  const campaignPlayers = campaignQuery.data?.players ?? [];
+
+  // Prefer the live socket-maintained player list (sessionStore.players) over the
+  // HTTP snapshot (campaignQuery.data?.players) so that character assignments
+  // and player joins/leaves are reflected in real-time in the party panel.
+  const storePlayers = useSessionStore((s) => s.players);
+  const campaignPlayers = storePlayers.length > 0
+    ? storePlayers
+    : (campaignQuery.data?.players ?? []);
 
   // Determine if the current user is the DM
   const isDm = Boolean(campaign && campaign.dmUserId === userId);

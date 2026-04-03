@@ -207,9 +207,9 @@ function ChatWidgetCollapsed({
 // ── Expanded panel ────────────────────────────────────────────────────────────
 
 const TAB_LABELS: Record<ChatTab, string> = {
-  chat: 'Chat',
+  chat: 'Chat & Rolls',
   combat: 'Combat',
-  rolls: 'Rolls',
+  rolls: 'Rolls Only',
 };
 
 interface ExpandedProps {
@@ -239,9 +239,10 @@ function ChatWidgetExpanded({
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
 
-  // Filter by active tab
+  // Filter by active tab.
+  // Chat tab now includes roll results so players can see dice rolls inline with chat.
   const visibleMessages = allMessages.filter((m) => {
-    if (activeTab === 'chat') return m.type !== 'roll';
+    if (activeTab === 'chat') return m.type !== 'system'; // chat + rolls combined
     if (activeTab === 'combat') return m.type === 'system';
     if (activeTab === 'rolls') return m.type === 'roll';
     return true;
@@ -298,12 +299,18 @@ function ChatWidgetExpanded({
     [currentUser, onRoll, dice3dEnabled, setPendingRoll],
   );
 
-  // Auto-switch to Rolls tab when a new server roll message lands
+  // Auto-open the widget (switch to chat tab) when a new roll arrives
+  // so the player sees their result inline without manually opening the widget.
+  // Rolls now appear directly in the "Chat & Rolls" (chat) tab.
   const prevRollCountRef = useRef(0);
   useEffect(() => {
     const rollCount = allMessages.filter((m) => m.type === 'roll').length;
     if (rollCount > prevRollCountRef.current) {
-      setActiveTab('rolls');
+      // Stay on current tab — rolls are visible in both 'chat' and 'rolls' tabs
+      // so there's no need to force-switch away from chat.
+      if (activeTab === 'combat') {
+        setActiveTab('chat'); // Switch away from combat-only log if needed
+      }
     }
     prevRollCountRef.current = rollCount;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -348,7 +355,7 @@ function ChatWidgetExpanded({
       >
         {visibleMessages.length === 0 ? (
           <p className="py-4 text-center text-[10px] text-[var(--color-text-muted)]">
-            {activeTab === 'chat' && 'No messages yet. Say something!'}
+            {activeTab === 'chat' && 'No messages or rolls yet.'}
             {activeTab === 'combat' && 'No combat log entries yet.'}
             {activeTab === 'rolls' && 'No dice rolls yet.'}
           </p>

@@ -377,7 +377,8 @@ export const srdSpellQuerySchema = z.object({
   ritual: z.coerce.boolean().optional(),
   search: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  // Raised to 1000 so the HUD can fetch the full spell list in one request
+  limit: z.coerce.number().int().min(1).max(1000).default(50),
 });
 
 /** Query params for SRD item search. */
@@ -386,7 +387,7 @@ export const srdItemQuerySchema = z.object({
   rarity: z.string().optional(),
   search: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(1000).default(50),
 });
 
 // ── Inferred types ─────────────────────────────────────────────────────────

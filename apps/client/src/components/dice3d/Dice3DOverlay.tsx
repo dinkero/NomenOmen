@@ -154,9 +154,19 @@ export function Dice3DOverlay() {
   const initPromiseRef = useRef<Promise<void> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
+  // isFading: true during the fade-out animation before full dismiss
+  const [isFading, setIsFading] = useState(false);
 
   const isVisible = phase !== 'idle';
+
+  // When phase returns to idle, reset fade state
+  useEffect(() => {
+    if (phase === 'idle') {
+      setIsFading(false);
+    }
+  }, [phase]);
 
   // ── Cleanup on unmount ──────────────────────────────────────────────────────
 
@@ -164,6 +174,7 @@ export function Dice3DOverlay() {
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
     };
   }, []);
 
@@ -273,23 +284,25 @@ export function Dice3DOverlay() {
 
     const landDice = async () => {
       const ok = await ensureInitialized();
-      if (cancelled || !ok) {
-        // Skip 3D, just auto-dismiss — result is already in chat
-        if (!cancelled) dismiss();
-        return;
-      }
+      if (cancelled) return;
 
-      try {
-        const notation = buildPredeterminedNotation(resolvedRoll);
-        // Clear previous tumble and roll with predetermined face values
-        await diceBoxRef.current?.clear();
-        await diceBoxRef.current?.roll(notation);
-      } catch {
-        // On any error, fall through to auto-dismiss
+      if (ok) {
+        try {
+          const notation = buildPredeterminedNotation(resolvedRoll);
+          // Clear previous tumble and roll with predetermined face values
+          await diceBoxRef.current?.clear();
+          await diceBoxRef.current?.roll(notation);
+        } catch {
+          // On any error, fall through to banner + auto-dismiss
+        }
       }
-
-      // Auto-dismiss after result is visible
+      // Whether or not 3D dice rendered, always show the result banner
+      // for DICE_RESULT_DISMISS_MS so the user can read the result.
+      // Start fade-out 700ms before actual dismiss so the overlay fades away smoothly.
       if (!cancelled) {
+        fadeTimerRef.current = setTimeout(() => {
+          if (!cancelled) setIsFading(true);
+        }, DICE_RESULT_DISMISS_MS - 700);
         dismissTimerRef.current = setTimeout(() => {
           if (!cancelled) dismiss();
         }, DICE_RESULT_DISMISS_MS);
@@ -300,6 +313,10 @@ export function Dice3DOverlay() {
 
     return () => {
       cancelled = true;
+      if (fadeTimerRef.current) {
+        clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
       if (dismissTimerRef.current) {
         clearTimeout(dismissTimerRef.current);
         dismissTimerRef.current = null;
@@ -313,15 +330,18 @@ export function Dice3DOverlay() {
   // The overlay wrapper is only visible during an active roll.
   return (
     <>
-      {/* Canvas host — always in DOM so dice-box can attach at first roll */}
+      {/* Canvas host — always in DOM so dice-box can attach at first roll.
+          Positioned full-screen when active so dice render across the whole viewport. */}
       <div
         id="dice3d-canvas-container"
         aria-hidden="true"
         style={{
           position: 'fixed',
           inset: 0,
-          zIndex: isVisible ? 35 : -1,
+          zIndex: isVisible ? 50 : -1,
           pointerEvents: 'none',
+          opacity: isFading ? 0 : 1,
+          transition: 'opacity 0.7s ease-out',
         }}
       />
 
@@ -330,37 +350,44 @@ export function Dice3DOverlay() {
         <div
           role="dialog"
           aria-label="Dice roll result"
+          onClick={dismiss}
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 36,
-            pointerEvents: 'none',
+            zIndex: 51,
+            pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'flex-end',
-            paddingBottom: '6rem',
+            justifyContent: 'center',
+            background: 'rgba(0,0,0,0.35)',
+            opacity: isFading ? 0 : 1,
+            transition: 'opacity 0.7s ease-out',
           }}
         >
           {/* Error notice (dev-only fallback) */}
           {initError && (
-            <div className="pointer-events-auto mb-2 rounded border border-red-700/50 bg-red-900/30 px-4 py-2 text-xs text-red-300">
+            <div className="pointer-events-auto mb-4 rounded border border-red-700/50 bg-red-900/30 px-4 py-2 text-xs text-red-300">
               {initError}
             </div>
           )}
 
           {/* Result banner — shown after dice settle */}
           {phase === 'settled' && resolvedRoll && (
-            <ResultBanner roll={resolvedRoll} onDismiss={dismiss} />
+            <div onClick={(e) => e.stopPropagation()}>
+              <ResultBanner roll={resolvedRoll} onDismiss={dismiss} />
+            </div>
           )}
 
-          {/* Rolling indicator */}
+          {/* Rolling indicator — center of screen */}
           {(phase === 'pending' || phase === 'rolling') && (
-            <div className="pointer-events-none flex items-center gap-2 rounded-full bg-[rgba(15,12,8,0.80)] px-4 py-2 text-xs font-medium text-amber-400/80">
-              <span className="animate-spin">🎲</span>
+            <div className="pointer-events-none flex items-center gap-3 rounded-full bg-[rgba(15,12,8,0.85)] px-6 py-3 text-sm font-semibold text-amber-400/90 shadow-2xl">
+              <span className="animate-spin text-2xl">🎲</span>
               <span>Rolling…</span>
             </div>
           )}
+
+          <p className="mt-4 text-[10px] text-white/40">Click to dismiss</p>
         </div>
       )}
     </>

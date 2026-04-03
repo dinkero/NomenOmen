@@ -313,6 +313,7 @@ function MapPageCore({
 
   const storeActiveMapId = useSessionStore((s) => s.activeMapId);
   const setStoreActiveMapId = useSessionStore((s) => s.setActiveMapId);
+  const setStorePlayers = useSessionStore((s) => s.setPlayers);
 
   // Seed the store from the HTTP campaign query on initial load.
   // We only write when the store doesn't have a value yet (or when urlMapId
@@ -330,6 +331,16 @@ function MapPageCore({
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlMapId, campaignActiveMapId]);
+
+  // Seed sessionStore.players from the HTTP campaign query (initial hydration).
+  // The socket's campaign:players_update will keep it live afterward.
+  const httpPlayers = campaignQuery.data?.players;
+  useEffect(() => {
+    if (httpPlayers && httpPlayers.length > 0 && useSessionStore.getState().players.length === 0) {
+      setStorePlayers(httpPlayers);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [httpPlayers]);
 
   // The effective active map ID:
   //  - If on the legacy route, urlMapId is always authoritative.
@@ -356,6 +367,9 @@ function MapPageCore({
   const deleteTokenMutation = useDeleteToken(campaignId, activeMapId ?? '');
   const updateTokenMutation = useUpdateToken(campaignId, activeMapId ?? '');
   const updateMapMutation = useUpdateMap(campaignId, activeMapId ?? '');
+  // HTTP fallback for active-map changes — used alongside the socket emit so
+  // changes persist even if the socket hasn't completed the handshake yet.
+  const setActiveMapMutation = useSetActiveMap(campaignId);
 
   // Maps list — needed for the DM map selector in the top bar
   const mapsQuery = useMaps(campaignId);
@@ -430,11 +444,18 @@ function MapPageCore({
    */
   const handleDmMapChange = useCallback(
     (newMapId: string | null) => {
-      emitMapChange(newMapId);
       // Optimistic local update — store update drives activeMapId reactively
       setStoreActiveMapId(newMapId);
+      // Primary path: socket emit (server persists + broadcasts to all clients)
+      emitMapChange(newMapId);
+      // Safety net: also persist via HTTP in case socket isn't connected yet
+      // (race window on page load before handshake completes).
+      // The server will emit map:change socket event regardless of path.
+      if (newMapId) {
+        setActiveMapMutation.mutate(newMapId);
+      }
     },
-    [emitMapChange, setStoreActiveMapId],
+    [emitMapChange, setStoreActiveMapId, setActiveMapMutation],
   );
 
   // ── Derived token list for the canvas ─────────────────────────────────────
@@ -1177,32 +1198,21 @@ function MapPageCore({
         ) : null;
       })()}
 
-      {/* ── Map info bar — bottom-right corner (z-10) ─────────────────── */}
-      <div className="absolute bottom-14 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
-        {session.isDm ? (
-          /* DM: full grid diagnostics */
-          <>
-            <span className="font-medium text-amber-400 opacity-70">DM</span>
-            <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
-            <span>cell {effectiveMap.gridCellPx}px</span>
-            {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
-              <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
-            ) : null}
-            <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
-            {gridPanelOpen && (
-              <span className="text-amber-400">● Grid editing</span>
-            )}
-          </>
-        ) : (
-          /* Player: simple hints only */
-          <>
-            <span className="hidden sm:inline">Scroll=zoom · RMB=pan</span>
-            {playerTokenId && (
-              <span className="text-green-400">● Your token</span>
-            )}
-          </>
-        )}
-      </div>
+      {/* ── Map info bar — bottom-right corner (z-10) — DM diagnostic only ─── */}
+      {session.isDm && (
+        <div className="absolute bottom-14 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
+          <span className="font-medium text-amber-400 opacity-70">DM</span>
+          <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
+          <span>cell {effectiveMap.gridCellPx}px</span>
+          {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
+            <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
+          ) : null}
+          <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
+          {gridPanelOpen && (
+            <span className="text-amber-400">● Grid editing</span>
+          )}
+        </div>
+      )}
 
       {/* ── Gameplay HUD — bottom-left compact overlay (z-20) ─────────── */}
       {/*   Player: always visible when they have an active character.      */}

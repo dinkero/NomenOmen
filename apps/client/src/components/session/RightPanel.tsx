@@ -264,8 +264,9 @@ export function RightPanel({
 }: RightPanelProps) {
   const [activeTab, setActiveTab] = useState<RightPanelTab>('sheet');
 
-  // DM panel label says "Party Sheet"; player panel says "My Character"
-  const panelLabel = isDm ? 'Party Sheet' : 'My Character';
+  // DM panel label says "Party Sheet"; player panel says "Character Sheet"
+  // (the GameplayHud already serves as the "My Character" compact overlay)
+  const panelLabel = isDm ? 'Party Sheet' : 'Character Sheet';
   const panelIcon = isDm ? '📜' : '🧙';
 
   // Position: right side of viewport, just below the top bar

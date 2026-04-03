@@ -98,7 +98,9 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
           </div>
           <div className="flex items-center gap-1">
             <span className="truncate text-[10px] text-[var(--color-text-muted)]">
-              {member.className} {member.level}
+              {member.className !== '—'
+                ? `${member.className} ${member.level}`
+                : 'No character'}
             </span>
           </div>
           {/* HP bar */}

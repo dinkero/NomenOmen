@@ -50,7 +50,8 @@ export function DmTokenPanel({
   onRemoveToken,
   isCreating = false,
 }: DmTokenPanelProps) {
-  const [open, setOpen] = useState(false);
+  // Open by default when the panel is first mounted (dock button activated the panel).
+  const [open, setOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<PanelTab>('players');
 
   // ── NPC spawn form state ─────────────────────────────────────────────────
