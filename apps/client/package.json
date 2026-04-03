@@ -8,9 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "echo \"lint not configured yet\"",
-    "test": "echo \"no tests yet\""
+    "test": "echo \"no tests yet\"",
+    "copy-dice-assets": "node -e \"const{cpSync,existsSync,mkdirSync}=require('fs');const src=require.resolve('@3d-dice/dice-box/dist/assets');const dest='public/assets/dice-box';if(!existsSync(dest))mkdirSync(dest,{recursive:true});cpSync(src+'/../assets',dest,{recursive:true});cpSync(src+'/../world.offscreen.min.js',dest+'/world.offscreen.min.js');cpSync(src+'/../Dice.min.js',dest+'/Dice.min.js');console.log('dice-box assets copied');\" || true",
+    "postinstall": "pnpm run copy-dice-assets"
   },
   "dependencies": {
+    "@3d-dice/dice-box": "^1.1.4",
     "@baldur/shared": "workspace:*",
     "@radix-ui/react-dialog": "^1.1.0",
     "@radix-ui/react-dropdown-menu": "^2.1.0",

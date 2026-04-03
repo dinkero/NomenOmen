@@ -14,6 +14,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { ChatTab, SessionChatMessage as ChatMessage } from './types';
 import { useChatWidgetStore } from '../../stores/chatWidgetStore';
+import { useDice3DStore } from '../../stores/dice3dStore';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -230,6 +231,8 @@ function ChatWidgetExpanded({
   const [draft, setDraft] = useState('');
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const dice3dEnabled = useDice3DStore((s) => s.isEnabled);
+  const setPendingRoll = useDice3DStore((s) => s.setPending);
 
   // Merge external + local messages
   const allMessages = [...messages, ...localMessages].sort(
@@ -281,14 +284,18 @@ function ChatWidgetExpanded({
         rollDetails: { notation, rolls, total, modifier },
       };
       if (onRoll) {
-        // Server-managed mode: delegate; result arrives via the `messages` prop
+        // Server-managed mode: delegate; result arrives via the `messages` prop.
+        // Also signal the 3D dice overlay to start tumbling (if enabled).
+        if (dice3dEnabled) {
+          setPendingRoll(notation);
+        }
         onRoll(msg);
       } else {
         setLocalMessages((prev) => [...prev, msg]);
         setActiveTab('rolls');
       }
     },
-    [currentUser, onRoll],
+    [currentUser, onRoll, dice3dEnabled, setPendingRoll],
   );
 
   // Auto-switch to Rolls tab when a new server roll message lands

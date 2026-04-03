@@ -17,6 +17,8 @@ export type { DmGridPanelProps, GridPreviewState } from './DmGridPanel';
 export { FloatingPanel } from './FloatingPanel';
 export type { FloatingPanelProps } from './FloatingPanel';
 export { SessionDock } from './SessionDock';
+export { GameplayHud } from './GameplayHud';
+export type { GameplayHudProps } from './GameplayHud';
 export type {
   SessionInfo,
   PartyMember,

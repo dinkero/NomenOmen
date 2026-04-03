@@ -52,13 +52,16 @@ import { useMapDetail, useUpdateToken, useMaps, useCreateToken, useDeleteToken, 
 import { useSessionSocket } from '../hooks/useSessionSocket';
 import { useSessionStore } from '../stores/sessionStore';
 import { useAuthStore } from '../stores/authStore';
-import { useSessionData, useSelectedCharacter } from '../hooks/useSessionData';
+import { useSessionData } from '../hooks/useSessionData';
+import { useFullCharacter } from '../hooks/useCharacters';
+import { useSrdSpells } from '../hooks/useSrd';
 import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
 import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
   MapToken,
   UpdateTokenInput,
+  SrdSpell,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -72,7 +75,9 @@ import {
   DmGridPanel,
   SessionDock,
   FloatingPanel,
+  GameplayHud,
 } from '../components/session';
+import { Dice3DOverlay } from '../components/dice3d';
 import type { DmTool, InitiativeEntry, GridPreviewState, OverlayPanelId } from '../components/session';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -753,8 +758,19 @@ function MapPageCore({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTokenId]);
 
-  const characterQuery = useSelectedCharacter(activeCharacterId);
+  const characterQuery = useFullCharacter(activeCharacterId ?? '');
   const characterData = characterQuery.data;
+
+  // Fetch all SRD spells (high limit, cached forever) so the HUD can resolve
+  // spell names from the CharacterSpell.spellId foreign keys.
+  // This single request is shared across all TanStack Query subscribers.
+  const srdSpellsQuery = useSrdSpells({ limit: 500 });
+  const srdSpellMap: Record<string, SrdSpell> = {};
+  if (srdSpellsQuery.data?.spells) {
+    for (const spell of srdSpellsQuery.data.spells) {
+      srdSpellMap[spell.id] = spell;
+    }
+  }
 
   // When a party member row is clicked (party panel), load their character sheet.
   // Must be defined before early returns to maintain hook call order.
@@ -957,6 +973,9 @@ function MapPageCore({
         </FloatingPanel>
       )}
 
+      {/* 3D dice overlay — always rendered; manages its own visibility */}
+      <Dice3DOverlay />
+
       {/* Chat widget — always rendered; manages its own open/close state */}
       <ChatWidget
         messages={chatMessages}
@@ -1011,6 +1030,28 @@ function MapPageCore({
           </>
         )}
       </div>
+
+      {/* ── Gameplay HUD — bottom-left compact overlay (z-20) ─────────── */}
+      {/*   Player: always visible when they have an active character.      */}
+      {/*   DM: visible when activeCharacterId is set (token / party click).*/}
+      <GameplayHud
+        character={characterData?.character}
+        abilityScores={characterData?.abilityScores}
+        classes={characterData?.classes}
+        attacks={characterData?.attacks}
+        spellSlots={characterData?.spellSlots}
+        resources={characterData?.resources}
+        spells={characterData?.spells}
+        items={characterData?.items}
+        srdSpellMap={srdSpellMap}
+        isDm={session.isDm}
+        isLoading={characterQuery.isLoading && !!activeCharacterId}
+        onClose={
+          session.isDm
+            ? () => setActiveCharacterId(null)
+            : undefined
+        }
+      />
 
       {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
       <SessionDock

@@ -23,6 +23,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionStore } from '../stores/sessionStore';
+import { useDice3DStore } from '../stores/dice3dStore';
 import type {
   ServerToClientEvents,
   ClientToServerEvents,
@@ -286,6 +287,19 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
         },
       };
       useSessionStore.getState().addChatMessage(msg);
+
+      // Resolve the 3D dice animation with server-authoritative face values.
+      // The overlay will settle the dice to the exact values the server rolled.
+      const dice3dState = useDice3DStore.getState();
+      if (dice3dState.isEnabled && dice3dState.phase !== 'idle') {
+        dice3dState.resolve({
+          expression: roll.expression,
+          dice: roll.dice,
+          modifier: roll.modifier,
+          total: roll.total,
+          rollerName: message.username,
+        });
+      }
     };
 
     const handleMapChange = (payload: MapChangePayload) => {
