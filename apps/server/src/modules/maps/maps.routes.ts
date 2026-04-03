@@ -299,6 +299,15 @@ export default async function mapsRoutes(app: FastifyInstance) {
         tokenId,
         body,
       );
+      // Broadcast token:update so all clients in the map room reflect the change
+      // in real-time without requiring a page refresh or map rejoin.
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
+          mapId,
+          tokenId,
+          changes: result.token,
+        });
+      } catch { /* Socket.io may not be ready in test environments */ }
       return reply.send(result);
     },
   );
@@ -311,6 +320,14 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const { mapId, tokenId } = request.params;
       const body = updateTokenSchema.parse(request.body);
       const result = await mapsService.updateToken(userId, mapId, tokenId, body);
+      // Broadcast token:update so all clients in the map room reflect the change.
+      try {
+        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
+          mapId,
+          tokenId,
+          changes: result.token,
+        });
+      } catch { /* Socket.io may not be ready in test environments */ }
       return reply.send(result);
     },
   );

@@ -10,6 +10,8 @@ import type {
   DragMoveCb,
   DragEndCb,
   TokenClickCb,
+  GetWorldTransformFn,
+  GetCanvasElFn,
 } from './TokenSprite';
 import { snapToGrid, clampGridPos, gridToPixel, pixelToGrid } from './gridUtils';
 
@@ -26,6 +28,13 @@ export interface TokenLayerOptions {
   isDm?: boolean;
   onTokenMove?: (tokenId: string, x: number, y: number) => void;
   onTokenSelect?: (tokenId: string | null) => void;
+  /**
+   * Returns the current world-container transform (pan + zoom).
+   * Forwarded to each TokenSprite for correct drag coordinate conversion.
+   */
+  getWorldTransform: GetWorldTransformFn;
+  /** Returns the canvas DOM element for bounding-rect lookup. */
+  getCanvasEl: GetCanvasElFn;
 }
 
 /**
@@ -36,6 +45,13 @@ export class TokenLayer extends Container {
   private _sprites = new Map<string, TokenSprite>();
   private _opts: TokenLayerOptions;
   private _selectedId: string | null = null;
+
+  /**
+   * ID of the token currently being dragged by the local user, or null.
+   * Sync calls skip sprite.update() for this token to avoid snapping the
+   * sprite back to its pre-drag grid position mid-drag.
+   */
+  private _draggingId: string | null = null;
 
   constructor(opts: TokenLayerOptions) {
     super();
@@ -81,7 +97,20 @@ export class TokenLayer extends Container {
 
       if (this._sprites.has(token.id)) {
         const sprite = this._sprites.get(token.id)!;
-        sprite.update(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
+
+        // ── Skip position update for the token currently being dragged ──
+        // Without this guard, incoming token:move events from other clients
+        // (or the optimistic-update re-render) call sprite.update() which
+        // resets this.x/this.y to the pre-drag grid position, causing the
+        // token to visually snap back to its origin while still dragging.
+        if (token.id === this._draggingId) {
+          // Still update visual properties (label, hp bar, selection ring,
+          // colour) but deliberately skip repositioning.
+          sprite.updateAppearance(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
+        } else {
+          sprite.update(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
+        }
+
         sprite.setDraggable(canDrag);
       } else {
         const sprite = new TokenSprite({
@@ -94,6 +123,8 @@ export class TokenLayer extends Container {
           onDragMove: this._handleDragMove,
           onDragEnd: this._handleDragEnd,
           onClick: this._handleClick,
+          getWorldTransform: this._opts.getWorldTransform,
+          getCanvasEl: this._opts.getCanvasEl,
         });
         this._sprites.set(token.id, sprite);
         this.addChild(sprite);
@@ -105,7 +136,7 @@ export class TokenLayer extends Container {
   select(id: string | null) {
     this._selectedId = id;
     for (const [spriteId, sprite] of this._sprites) {
-      const token = sprite['_token'] as CanvasToken;
+      const token = sprite._token;
       sprite.update(
         { ...token, selected: spriteId === id },
         this._opts.cellPx,
@@ -117,25 +148,44 @@ export class TokenLayer extends Container {
 
   // ── Drag callbacks ────────────────────────────────────────────────────────
 
-  private _handleDragStart: DragStartCb = (_id, _sx, _sy) => {
-    // Could show a ghost here
+  private _handleDragStart: DragStartCb = (id, _sx, _sy) => {
+    // Record which token is being dragged so sync() can skip repositioning it
+    this._draggingId = id;
   };
 
   private _handleDragMove: DragMoveCb = (id, worldX, worldY) => {
     const sprite = this._sprites.get(id);
     if (!sprite) return;
-    // Live-preview position (not yet snapped)
-    sprite.moveTo(worldX, worldY);
+
+    // Live snap preview: snap to grid while dragging so the user sees which
+    // cell the token will land on. This also ensures "no visible offset"
+    // between the token position and the grid during the drag gesture.
+    const { cellPx, gridWidth, gridHeight } = this._opts;
+    const offsetX = this._opts.gridOffsetX ?? 0;
+    const offsetY = this._opts.gridOffsetY ?? 0;
+    const token = sprite._token;
+    const wCells = token.width ?? 1;
+    const hCells = token.height ?? 1;
+
+    const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
+    const raw = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
+    const clamped = clampGridPos(raw.gx, raw.gy, wCells, hCells, gridWidth, gridHeight);
+    const previewPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
+
+    sprite.moveTo(previewPx.px, previewPx.py);
   };
 
   private _handleDragEnd: DragEndCb = (id, worldX, worldY) => {
+    // Always clear the dragging guard regardless of what follows.
+    this._draggingId = null;
+
     const sprite = this._sprites.get(id);
     if (!sprite) return;
 
     const { cellPx, gridWidth, gridHeight } = this._opts;
     const offsetX = this._opts.gridOffsetX ?? 0;
     const offsetY = this._opts.gridOffsetY ?? 0;
-    const token = sprite['_token'] as CanvasToken;
+    const token = sprite._token;
     const wCells = token.width ?? 1;
     const hCells = token.height ?? 1;
 
@@ -145,7 +195,7 @@ export class TokenLayer extends Container {
     const clamped = clampGridPos(raw.gx, raw.gy, wCells, hCells, gridWidth, gridHeight);
     const finalPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
 
-    // Snap sprite back to grid-aligned position immediately
+    // Snap sprite to final grid-aligned position immediately (no flicker)
     sprite.moveTo(finalPx.px, finalPx.py);
 
     this._opts.onTokenMove?.(id, clamped.gx, clamped.gy);

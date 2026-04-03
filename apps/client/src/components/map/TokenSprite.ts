@@ -16,9 +16,9 @@ import type { CanvasToken, TokenHpBar } from './types';
 
 /** Emitted when the user starts dragging this token. */
 export type DragStartCb = (tokenId: string, startX: number, startY: number) => void;
-/** Emitted on each pointer-move during drag. */
-export type DragMoveCb = (tokenId: string, dx: number, dy: number) => void;
-/** Emitted when the user releases the token. */
+/** Emitted on each pointer-move during drag with the new world-space position. */
+export type DragMoveCb = (tokenId: string, worldX: number, worldY: number) => void;
+/** Emitted when the user releases the token with the final world-space position. */
 export type DragEndCb = (tokenId: string, finalX: number, finalY: number) => void;
 /** Emitted when the token is clicked (no drag). */
 export type TokenClickCb = (tokenId: string) => void;
@@ -29,6 +29,21 @@ const TOKEN_COLORS: Record<string, number> = {
   npc: 0xe07b3a,
   object: 0x888888,
 };
+
+/**
+ * Returns the current world-container transform so TokenSprite can map
+ * raw screen coordinates to world (map) coordinates during drag.
+ *
+ * worldContainer is the PixiJS Container that has pan/zoom applied — i.e.
+ * the parent of all map layers (grid, tokens, background).  TokenLayer is a
+ * direct child of worldContainer, so worldContainer ≡ this.parent.parent
+ * at runtime.  We accept it as a callback to avoid storing a stale reference
+ * across map reinitialisation.
+ */
+export type GetWorldTransformFn = () => { x: number; y: number; scaleX: number };
+
+/** Returns the canvas DOM element so we can call getBoundingClientRect(). */
+export type GetCanvasElFn = () => HTMLCanvasElement | null;
 
 export interface TokenSpriteOptions {
   token: CanvasToken;
@@ -42,10 +57,17 @@ export interface TokenSpriteOptions {
   onDragMove?: DragMoveCb;
   onDragEnd?: DragEndCb;
   onClick?: TokenClickCb;
+  /**
+   * Callback that returns the current world-container transform (pan + zoom).
+   * Required for correct drag coordinate conversion.
+   */
+  getWorldTransform: GetWorldTransformFn;
+  /** Callback that returns the canvas DOM element for bounding-rect lookup. */
+  getCanvasEl: GetCanvasElFn;
 }
 
 export class TokenSprite extends Container {
-  private _token: CanvasToken;
+  _token: CanvasToken;
   private _cellPx: number;
   private _gridOffsetX: number;
   private _gridOffsetY: number;
@@ -60,13 +82,18 @@ export class TokenSprite extends Container {
   private _dragging = false;
   private _dragOffsetX = 0;
   private _dragOffsetY = 0;
-  private _pointerDownX = 0;
-  private _pointerDownY = 0;
+  private _pointerDownWorldX = 0;
+  private _pointerDownWorldY = 0;
+  /** Pointer ID captured at pointerdown — used to filter spurious events. */
+  private _activePointerId: number | null = null;
 
   private _onDragStart?: DragStartCb;
   private _onDragMove?: DragMoveCb;
   private _onDragEnd?: DragEndCb;
   private _onClick?: TokenClickCb;
+
+  private _getWorldTransform: GetWorldTransformFn;
+  private _getCanvasEl: GetCanvasElFn;
 
   constructor(opts: TokenSpriteOptions) {
     super();
@@ -79,6 +106,8 @@ export class TokenSprite extends Container {
     this._onDragMove = opts.onDragMove;
     this._onDragEnd = opts.onDragEnd;
     this._onClick = opts.onClick;
+    this._getWorldTransform = opts.getWorldTransform;
+    this._getCanvasEl = opts.getCanvasEl;
 
     // Background circle / shape
     this._bg = new Graphics();
@@ -124,7 +153,10 @@ export class TokenSprite extends Container {
 
   // ── Public API ────────────────────────────────────────────────────────────
 
-  /** Update token data and re-render. Optionally update grid params at the same time. */
+  /**
+   * Update token data, re-render visuals, AND reposition the sprite.
+   * Call this whenever the token data changes and no drag is in progress.
+   */
   update(token: CanvasToken, cellPx?: number, gridOffsetX?: number, gridOffsetY?: number) {
     this._token = token;
     if (cellPx !== undefined) this._cellPx = cellPx;
@@ -136,7 +168,26 @@ export class TokenSprite extends Container {
     this.zIndex = token.zIndex;
   }
 
-  /** Animate the token to a new grid position (used during drag preview). */
+  /**
+   * Update token data and re-render visuals WITHOUT repositioning the sprite.
+   *
+   * Called by TokenLayer.sync() when the token is currently being dragged.
+   * Updating the position during a drag would snap the sprite back to its
+   * last-persisted grid position, interrupting the drag gesture visually.
+   * Only visual properties (label, hp bar, selection ring) are refreshed.
+   */
+  updateAppearance(token: CanvasToken, cellPx?: number, gridOffsetX?: number, gridOffsetY?: number) {
+    this._token = token;
+    if (cellPx !== undefined) this._cellPx = cellPx;
+    if (gridOffsetX !== undefined) this._gridOffsetX = gridOffsetX;
+    if (gridOffsetY !== undefined) this._gridOffsetY = gridOffsetY;
+    // Re-render graphics (ring, label, hp bar) but do NOT change this.x / this.y
+    this._render();
+    // zIndex can safely be updated
+    this.zIndex = token.zIndex;
+  }
+
+  /** Move the sprite to a raw world-pixel position (used during drag preview). */
   moveTo(worldX: number, worldY: number) {
     this.x = worldX;
     this.y = worldY;
@@ -268,48 +319,72 @@ export class TokenSprite extends Container {
 
   private _teardownDrag() {
     this.off('pointerdown', this._handlePointerDown, this);
-    window.removeEventListener('pointermove', this._handlePointerMove);
-    window.removeEventListener('pointerup', this._handlePointerUp);
+    this._removeWindowListeners();
     this.eventMode = 'auto';
     this.cursor = 'default';
     this._dragging = false;
+    this._activePointerId = null;
+  }
+
+  private _removeWindowListeners() {
+    window.removeEventListener('pointermove', this._handlePointerMove);
+    window.removeEventListener('pointerup', this._handlePointerUp);
+    window.removeEventListener('pointercancel', this._handlePointerCancel);
+  }
+
+  /**
+   * Convert a raw client-space pointer position to world (map) coordinates.
+   *
+   * The world container holds pan (x, y) and zoom (scaleX) applied to the
+   * whole map.  The token layer is a direct child with identity transform.
+   * Conversion:  worldPos = (screenPos - canvasRect.origin - worldOffset) / scale
+   */
+  private _screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
+    const canvasEl = this._getCanvasEl();
+    const rect = canvasEl?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const { x: wX, y: wY, scaleX } = this._getWorldTransform();
+    const scale = scaleX || 1;
+    return {
+      x: (clientX - rect.left - wX) / scale,
+      y: (clientY - rect.top - wY) / scale,
+    };
   }
 
   private _handlePointerDown = (e: FederatedPointerEvent) => {
     e.stopPropagation();
+
+    // Only respond to the primary button (left mouse / single touch)
+    if (e.button !== 0) return;
+
+    // Reject if another pointer is already active (multi-touch guard)
+    if (this._activePointerId !== null) return;
+
     this._dragging = false;
-    if (!this.parent) return;
-    const localPos = this.parent.toLocal(e.global);
-    this._pointerDownX = localPos.x;
-    this._pointerDownY = localPos.y;
-    this._dragOffsetX = localPos.x - this.x;
-    this._dragOffsetY = localPos.y - this.y;
+    this._activePointerId = e.pointerId;
+
+    const world = this._screenToWorld(e.clientX, e.clientY);
+    this._pointerDownWorldX = world.x;
+    this._pointerDownWorldY = world.y;
+    // Offset = pointer-world minus sprite-world so the token doesn't jump
+    this._dragOffsetX = world.x - this.x;
+    this._dragOffsetY = world.y - this.y;
 
     window.addEventListener('pointermove', this._handlePointerMove);
     window.addEventListener('pointerup', this._handlePointerUp);
+    window.addEventListener('pointercancel', this._handlePointerCancel);
   };
 
   private _handlePointerMove = (e: PointerEvent) => {
-    if (!this.parent) return;
-    const canvas = this.parent.parent?.parent?.parent as unknown as { getBoundingClientRect?: () => DOMRect } | undefined;
-    // We work in world coordinates here
-    const stage = this._getStage();
-    if (!stage) return;
+    // Ignore events from a different pointer (e.g. second touch finger)
+    if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
 
-    const rawX = e.clientX;
-    const rawY = e.clientY;
-    const stageEl = stage as unknown as HTMLCanvasElement;
-    const rect = stageEl.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-    // Convert to stage space (account for viewport scale/position via parent transform)
-    const worldParent = this.parent;
-    if (!worldParent) return;
-    const invScale = 1 / (worldParent.scale.x || 1);
-    const worldX = (rawX - (rect as DOMRect).left) * invScale - worldParent.x * invScale;
-    const worldY = (rawY - (rect as DOMRect).top) * invScale - worldParent.y * invScale;
+    const world = this._screenToWorld(e.clientX, e.clientY);
 
     if (!this._dragging) {
-      const dx = worldX - this._pointerDownX;
-      const dy = worldY - this._pointerDownY;
+      const dx = world.x - this._pointerDownWorldX;
+      const dy = world.y - this._pointerDownWorldY;
+      // Use a small world-space threshold to distinguish click from drag.
+      // 4 world pixels ensures we don't start dragging on accidental micro-moves.
       if (Math.hypot(dx, dy) > 4) {
         this._dragging = true;
         this.cursor = 'grabbing';
@@ -318,39 +393,48 @@ export class TokenSprite extends Container {
     }
 
     if (this._dragging) {
-      const newX = worldX - this._dragOffsetX;
-      const newY = worldY - this._dragOffsetY;
+      const newX = world.x - this._dragOffsetX;
+      const newY = world.y - this._dragOffsetY;
       this._onDragMove?.(this._token.id, newX, newY);
     }
   };
 
   private _handlePointerUp = (e: PointerEvent) => {
-    window.removeEventListener('pointermove', this._handlePointerMove);
-    window.removeEventListener('pointerup', this._handlePointerUp);
+    // Ignore events from a different pointer
+    if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
+
+    this._removeWindowListeners();
+    this._activePointerId = null;
 
     if (this._dragging) {
       this._dragging = false;
       this.cursor = 'grab';
-      const stage = this._getStage();
-      const worldParent = this.parent;
-      if (stage && worldParent) {
-        const stageEl = stage as unknown as HTMLCanvasElement;
-        const rect = stageEl.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-        const invScale = 1 / (worldParent.scale.x || 1);
-        const worldX = (e.clientX - (rect as DOMRect).left) * invScale - worldParent.x * invScale;
-        const worldY = (e.clientY - (rect as DOMRect).top) * invScale - worldParent.y * invScale;
-        this._onDragEnd?.(this._token.id, worldX - this._dragOffsetX, worldY - this._dragOffsetY);
-      }
+      const world = this._screenToWorld(e.clientX, e.clientY);
+      this._onDragEnd?.(
+        this._token.id,
+        world.x - this._dragOffsetX,
+        world.y - this._dragOffsetY,
+      );
     } else {
       this._onClick?.(this._token.id);
     }
   };
 
-  private _getStage(): Container | null {
-    let node: Container | null = this.parent;
-    while (node?.parent) {
-      node = node.parent as Container;
+  /**
+   * Handle pointer cancel (e.g. touch interrupted by OS gesture, window blur).
+   * Cancel the drag without emitting a move — the token snaps back to its
+   * last confirmed position on the next sync().
+   */
+  private _handlePointerCancel = (e: PointerEvent) => {
+    if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
+    this._removeWindowListeners();
+    this._activePointerId = null;
+    if (this._dragging) {
+      this._dragging = false;
+      this.cursor = 'grab';
+      // Emit a drag end at the current sprite position — this will snap the
+      // token to whatever grid cell is nearest to where the pointer was last seen.
+      this._onDragEnd?.(this._token.id, this.x, this.y);
     }
-    return node;
-  }
+  };
 }

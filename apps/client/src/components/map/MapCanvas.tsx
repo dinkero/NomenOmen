@@ -46,6 +46,14 @@ export function MapCanvas({
   const tokenLayerRef = useRef<TokenLayer | null>(null);
   const bgSpriteRef = useRef<Sprite | null>(null);
 
+  // Stable callback refs — the TokenLayer closure captures these refs so it
+  // always calls the *latest* callback even if the prop identity changes.
+  // This avoids stale-closure bugs after map re-initialisation or React re-renders.
+  const onTokenMoveRef = useRef(onTokenMove);
+  const onTokenSelectRef = useRef(onTokenSelect);
+  useEffect(() => { onTokenMoveRef.current = onTokenMove; }, [onTokenMove]);
+  useEffect(() => { onTokenSelectRef.current = onTokenSelect; }, [onTokenSelect]);
+
   // Pan state
   const panState = useRef({
     panning: false,
@@ -126,8 +134,19 @@ export function MapCanvas({
           gridOffsetY: map.gridOffsetY ?? 0,
           playerTokenId,
           isDm,
-          onTokenMove,
-          onTokenSelect,
+          // Use stable refs so the TokenLayer always dispatches to the latest
+          // callback without recreating the whole layer on each render.
+          onTokenMove: (tokenId, x, y) => onTokenMoveRef.current?.(tokenId, x, y),
+          onTokenSelect: (id) => onTokenSelectRef.current?.(id),
+          // Supply live world-container transform so drag math stays correct
+          // after any pan/zoom change.
+          getWorldTransform: () => ({
+            x: world.x,
+            y: world.y,
+            scaleX: world.scale.x,
+          }),
+          // Supply the canvas DOM element for bounding-rect lookups.
+          getCanvasEl: () => app.canvas as HTMLCanvasElement,
         });
         tokenLayer.zIndex = 20;
         world.addChild(tokenLayer);

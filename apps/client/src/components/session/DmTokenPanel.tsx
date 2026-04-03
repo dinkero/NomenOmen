@@ -50,8 +50,8 @@ export function DmTokenPanel({
   onRemoveToken,
   isCreating = false,
 }: DmTokenPanelProps) {
-  // Open by default when the panel is first mounted (dock button activated the panel).
-  const [open, setOpen] = useState(true);
+  // The panel is mounted/unmounted externally by the dock 🎭 Tokens button.
+  // No internal open/close state needed — always show content when mounted.
   const [activeTab, setActiveTab] = useState<PanelTab>('players');
 
   // ── NPC spawn form state ─────────────────────────────────────────────────
@@ -132,112 +132,115 @@ export function DmTokenPanel({
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute left-2 top-14 z-20">
-      {/* Toggle button */}
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-md border border-amber-500 border-opacity-40 bg-[var(--color-surface)] px-2 py-1.5 text-xs font-medium shadow-lg transition hover:bg-[var(--color-surface-alt)]"
-        title="Manage tokens on the map (DM only)"
-      >
-        🎭 Tokens {open ? '▲' : '▼'}
-      </button>
+    // The panel expands upward from the bottom dock — anchored to bottom-10
+    // (just above the SessionDock bar). The dock's 🎭 Tokens button mounts /
+    // unmounts this component, so no internal toggle is needed.
+    <div className="absolute bottom-10 left-2 z-20">
+      <div className="mb-1 min-w-[260px] max-w-[300px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+        {/* ── Panel header ──────────────────────────────────────────────── */}
+        <div className="flex items-center border-b border-[var(--color-border)] px-3 py-1.5">
+          <span className="mr-1.5 text-sm">🎭</span>
+          <span className="flex-1 text-[11px] font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Tokens
+          </span>
+          <span className="text-[10px] text-[var(--color-text-muted)]">
+            {tokens.length} on map
+          </span>
+        </div>
 
-      {open && (
-        <div className="mt-1 min-w-[260px] max-w-[300px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
-          {/* ── Tabs ──────────────────────────────────────────────────── */}
-          <div className="flex border-b border-[var(--color-border)]">
-            <button
-              onClick={() => setActiveTab('players')}
-              className={`flex-1 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                activeTab === 'players'
-                  ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-              }`}
-            >
-              Players
-            </button>
-            <button
-              onClick={() => setActiveTab('npcs')}
-              className={`flex-1 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition ${
-                activeTab === 'npcs'
-                  ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-              }`}
-            >
-              NPCs / Mobs
-            </button>
-          </div>
+        {/* ── Tabs ──────────────────────────────────────────────────── */}
+        <div className="flex border-b border-[var(--color-border)]">
+          <button
+            onClick={() => setActiveTab('players')}
+            className={`flex-1 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+              activeTab === 'players'
+                ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+            }`}
+          >
+            Players
+          </button>
+          <button
+            onClick={() => setActiveTab('npcs')}
+            className={`flex-1 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition ${
+              activeTab === 'npcs'
+                ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+            }`}
+          >
+            NPCs / Mobs
+          </button>
+        </div>
 
-          <div className="p-2">
-            {/* ── Players tab ───────────────────────────────────────── */}
-            {activeTab === 'players' && (
-              <PlayerTokenSection
-                players={nonDmPlayers}
-                tokens={tokens}
-                onPlace={handlePlacePlayer}
-                onRemove={onRemoveToken}
+        <div className="p-2">
+          {/* ── Players tab ───────────────────────────────────────── */}
+          {activeTab === 'players' && (
+            <PlayerTokenSection
+              players={nonDmPlayers}
+              tokens={tokens}
+              onPlace={handlePlacePlayer}
+              onRemove={onRemoveToken}
+              isCreating={isCreating}
+            />
+          )}
+
+          {/* ── NPCs / Mobs tab ──────────────────────────────────── */}
+          {activeTab === 'npcs' && (
+            <div className="space-y-3">
+              {/* Spawn form */}
+              <NpcSpawnForm
+                name={npcName}
+                onNameChange={setNpcName}
+                tokenType={npcType}
+                onTokenTypeChange={setNpcType}
+                size={npcSize}
+                onSizeChange={setNpcSize}
+                imageUrl={npcImageUrl}
+                onImageUrlChange={setNpcImageUrl}
+                x={npcX}
+                onXChange={setNpcX}
+                y={npcY}
+                onYChange={setNpcY}
+                onSpawn={handleSpawnNpc}
                 isCreating={isCreating}
               />
-            )}
 
-            {/* ── NPCs / Mobs tab ──────────────────────────────────── */}
-            {activeTab === 'npcs' && (
-              <div className="space-y-3">
-                {/* Spawn form */}
-                <NpcSpawnForm
-                  name={npcName}
-                  onNameChange={setNpcName}
-                  tokenType={npcType}
-                  onTokenTypeChange={setNpcType}
-                  size={npcSize}
-                  onSizeChange={setNpcSize}
-                  imageUrl={npcImageUrl}
-                  onImageUrlChange={setNpcImageUrl}
-                  x={npcX}
-                  onXChange={setNpcX}
-                  y={npcY}
-                  onYChange={setNpcY}
-                  onSpawn={handleSpawnNpc}
-                  isCreating={isCreating}
-                />
-
-                {/* Active NPC tokens on map */}
-                {npcTokensOnMap.length > 0 && (
-                  <div>
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                      On Map ({npcTokensOnMap.length})
-                    </p>
-                    <div className="max-h-[140px] space-y-0.5 overflow-y-auto">
-                      {npcTokensOnMap.map((tok) => (
-                        <div
-                          key={tok.id}
-                          className="flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[var(--color-surface-alt)]"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="block truncate text-xs">
-                              {tok.label}
-                            </span>
-                            <span className="text-[10px] text-[var(--color-text-muted)]">
-                              ({tok.x},{tok.y}) {tok.width}×{tok.height}
-                            </span>
-                          </div>
-                          <button
-                            onClick={() => onRemoveToken(tok.id)}
-                            className="shrink-0 rounded border border-red-700/50 px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-900/20"
-                            title="Remove token"
-                          >
-                            ✕
-                          </button>
+              {/* Active NPC tokens on map */}
+              {npcTokensOnMap.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                    On Map ({npcTokensOnMap.length})
+                  </p>
+                  <div className="max-h-[140px] space-y-0.5 overflow-y-auto">
+                    {npcTokensOnMap.map((tok) => (
+                      <div
+                        key={tok.id}
+                        className="flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-[var(--color-surface-alt)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="block truncate text-xs">
+                            {tok.label}
+                          </span>
+                          <span className="text-[10px] text-[var(--color-text-muted)]">
+                            ({tok.x},{tok.y}) {tok.width}×{tok.height}
+                          </span>
                         </div>
-                      ))}
-                    </div>
+                        <button
+                          onClick={() => onRemoveToken(tok.id)}
+                          className="shrink-0 rounded border border-red-700/50 px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-900/20"
+                          title="Remove token"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
