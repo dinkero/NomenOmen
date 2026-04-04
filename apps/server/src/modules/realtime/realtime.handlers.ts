@@ -1061,9 +1061,13 @@ export function registerSocketHandlers(
 
       const diceRecipients = await io.in(campaignRoom(data.campaignId)).fetchSockets();
       debugRT('BROADCAST dice:roll', { messageId: message.id, campaignId: data.campaignId, total: roll.total, recipientCount: diceRecipients.length, recipientSocketIds: diceRecipients.map(s => s.id) });
+      // Generate an opaque seed for future deterministic throw-trajectory replay.
+      // Clients receive it now but do not yet consume it.
+      const animationSeed = Math.floor(Math.random() * 0xffffffff);
       io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL, {
         message,
         roll,
+        animationSeed,
       });
     });
   });

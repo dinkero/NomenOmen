@@ -14,7 +14,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { ChatTab, SessionChatMessage as ChatMessage } from './types';
 import { useChatWidgetStore } from '../../stores/chatWidgetStore';
-import { useDice3DStore } from '../../stores/dice3dStore';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -62,6 +61,9 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
 
   if (isRoll && msg.rollDetails) {
     const { notation, rolls, total, modifier } = msg.rollDetails;
+    const modStr = modifier > 0 ? `+${modifier}` : modifier < 0 ? `${modifier}` : '';
+    // For single-die rolls show just the total prominently; for multi-die show breakdown.
+    const hasMultipleDice = rolls.length > 1;
     return (
       <div className="rounded-md border border-amber-700/40 bg-amber-900/20 px-3 py-2">
         <div className="flex items-center justify-between">
@@ -72,25 +74,29 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
           </span>
           <span className="text-[10px] text-[var(--color-text-muted)]">{formatTime(msg.timestamp)}</span>
         </div>
-        <div className="mt-0.5 text-xs text-[var(--color-text)]">
-          🎲 <span className="font-mono font-semibold">{notation}</span>
+        <div className="mt-0.5 flex items-baseline gap-2">
+          <span className="text-[10px] text-[var(--color-text-muted)]">🎲 {notation}</span>
+          <span className="font-mono text-base font-bold text-amber-400">
+            {total}{modStr && <span className="text-[10px] text-amber-400/60">{modStr}</span>}
+          </span>
         </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1">
-          {rolls.map((r: number, i: number) => (
-            <span
-              key={i}
-              className="rounded bg-[var(--color-surface-alt)] px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
-            >
-              {r}
-            </span>
-          ))}
-          {modifier !== 0 && (
-            <span className="text-[10px] text-[var(--color-text-muted)]">
-              {modifier > 0 ? `+${modifier}` : modifier}
-            </span>
-          )}
-          <span className="ml-1 text-sm font-bold text-amber-400">= {total}</span>
-        </div>
+        {/* Individual die breakdown — only shown when rolling multiple dice */}
+        {hasMultipleDice && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            {rolls.map((r: number, i: number) => (
+              <span
+                key={i}
+                className="rounded bg-[var(--color-surface-alt)] px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
+              >
+                {r}
+              </span>
+            ))}
+            {modifier !== 0 && (
+              <span className="text-[10px] text-[var(--color-text-muted)]">{modStr}</span>
+            )}
+            <span className="ml-1 text-[10px] text-amber-400/60">= {total - modifier}</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -256,9 +262,6 @@ function ChatWidgetExpanded({
   // `messages` prop; the local copy is de-duped by exact `pendingId` match.
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const dice3dEnabled = useDice3DStore((s) => s.isEnabled);
-  const setPendingRoll = useDice3DStore((s) => s.setPending);
-
   // Track which message IDs have already had their "not sent" timeout applied,
   // so that re-runs of the timeout effect (triggered by localMessages.length
   // changing when a new message is sent) never re-arm a timer for an already-
@@ -398,18 +401,17 @@ function ChatWidgetExpanded({
         rollDetails: { notation, rolls, total, modifier },
       };
       if (onRoll) {
-        // Server-managed mode: delegate; result arrives via the `messages` prop.
-        // Also signal the 3D dice overlay to start tumbling (if enabled).
-        if (dice3dEnabled) {
-          setPendingRoll(notation);
-        }
+        // Server-managed mode: delegate to the server.
+        // Do NOT call setPendingRoll here — the dice:roll broadcast from the
+        // server triggers the 3D animation on ALL clients (including the roller)
+        // so animation timing is identical everywhere.
         onRoll(msg);
       } else {
         setLocalMessages((prev) => [...prev, msg]);
         setActiveTab('rolls');
       }
     },
-    [currentUser, onRoll, dice3dEnabled, setPendingRoll],
+    [currentUser, onRoll],
   );
 
   // Switch away from the combat-log tab when a new roll arrives so the player

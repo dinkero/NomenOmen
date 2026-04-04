@@ -1,17 +1,25 @@
 // ---------------------------------------------------------------------------
 // Dice3DOverlay.tsx — Fullscreen fixed overlay that renders 3D dice
 //
-// Lifecycle:
+// Lifecycle (synchronized across all clients):
 //   1. Overlay mounts once inside MapPage, always in the DOM but invisible
 //      when phase === 'idle'.
-//   2. When phase transitions to 'pending', dice-box is lazy-loaded and
-//      initialized (once). A generic tumble animation starts immediately.
-//   3. When phase transitions to 'settled' (server result arrived), the
-//      dice-box roll with predetermined @values is triggered so the dice
-//      land on the authoritative faces.
-//   4. A result banner appears. After DICE_RESULT_DISMISS_MS the overlay
-//      auto-dismisses (phase → idle). The user can also click the overlay
-//      or press Escape to dismiss early.
+//   2. When phase transitions to 'settled' (server result arrived on every
+//      client), dice-box is lazy-loaded if needed and rolls with the
+//      authoritative @value notation so EVERY client sees the same faces.
+//   3. dice-box fires onRollComplete when the physics simulation finishes.
+//      Only then does the result banner appear and the deferred chat message
+//      get flushed. Auto-dismiss starts from this moment.
+//   4. The user can click the overlay or press Escape to dismiss early.
+//
+// Synchronization guarantee:
+//   - For the ROLLER: setPending is NOT called locally on click. Instead,
+//     both roller and spectators call resolve() when the dice:roll broadcast
+//     arrives. This means both start the 3D animation at the same moment.
+//   - Both paths execute a single dice-box.roll() with @value notation so
+//     every client's dice land on the same faces.
+//   - The result banner is withheld until onRollComplete fires, so no client
+//     sees the total while dice are still mid-air.
 //
 // Performance:
 //   - dice-box is imported dynamically so it does not inflate the initial
@@ -40,10 +48,14 @@ type DiceBoxInstance = any;
 /**
  * Build the dice-box `@value` notation from the authoritative roll result.
  * Example: 2d20 that rolled [17, 4] → "2d20@17,4"
+ *
+ * The @value notation is what tells dice-box which face to land on, ensuring
+ * all clients see the exact same result as the server returned.
  */
-function buildPredeterminedNotation(dice: Dice3DOverlayProps['resolvedRoll']): string {
-  if (!dice) return '';
-  return dice.dice
+function buildPredeterminedNotation(
+  dice: Array<{ count: number; sides: number; results: number[] }>,
+): string {
+  return dice
     .map((group) => `${group.count}d${group.sides}@${group.results.join(',')}`)
     .join(' ');
 }
@@ -70,12 +82,18 @@ function prefersReducedMotion(): boolean {
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 interface ResultBannerProps {
-  roll: NonNullable<Dice3DOverlayProps['resolvedRoll']>;
+  roll: NonNullable<ReturnType<typeof useDice3DStore.getState>['resolvedRoll']>;
   onDismiss: () => void;
 }
 
+/**
+ * Simplified result banner.
+ * Shows: "[RollerName rolled] Rolled N" — avoids the redundant "1d20 13 = 13" format.
+ * Individual die faces are listed only when there are multiple dice.
+ */
 function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
   const allRolls = roll.dice.flatMap((g) => g.results);
+  const hasMultipleDice = allRolls.length > 1;
   const modStr =
     roll.modifier > 0
       ? ` +${roll.modifier}`
@@ -85,39 +103,32 @@ function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
 
   return (
     <div
-      className="pointer-events-auto animate-[fadeInUp_0.3s_ease-out] rounded-xl border border-amber-700/60 bg-[rgba(15,12,8,0.92)] px-6 py-3 shadow-2xl"
+      className="pointer-events-auto rounded-xl border border-amber-700/60 bg-[rgba(15,12,8,0.92)] px-6 py-3 shadow-2xl"
       style={{ animation: 'fadeInUp 0.3s ease-out' }}
     >
-      <div className="flex items-center gap-2">
-        <span className="text-xl">🎲</span>
+      <div className="flex items-center gap-3">
+        <span className="text-2xl">🎲</span>
         <div>
           {roll.rollerName && (
-            <p className="text-[10px] font-medium text-amber-400/80">
-              {roll.rollerName} rolled
+            <p className="text-[10px] font-medium text-amber-400/70 uppercase tracking-wider">
+              {roll.rollerName}
             </p>
           )}
-          <p className="font-mono text-sm font-bold text-amber-300">
-            {roll.expression}
+          {/* Primary result: large, prominent total */}
+          <p className="font-mono text-3xl font-bold text-amber-300 leading-none">
+            {roll.total}{modStr ? <span className="text-lg text-amber-400/70">{modStr}</span> : null}
           </p>
-        </div>
-        <div className="ml-2 flex flex-wrap items-center gap-1">
-          {allRolls.map((r, i) => (
-            <span
-              key={i}
-              className="rounded bg-amber-900/40 px-2 py-0.5 font-mono text-sm font-semibold text-amber-200"
-            >
-              {r}
-            </span>
-          ))}
-          {roll.modifier !== 0 && (
-            <span className="font-mono text-xs text-amber-400/70">{modStr}</span>
+          {/* Secondary line: die breakdown, only shown for multi-dice rolls */}
+          {hasMultipleDice && (
+            <p className="mt-1 text-[10px] text-amber-400/60 font-mono">
+              {allRolls.join(' + ')} = {roll.total - roll.modifier}
+            </p>
           )}
-          <span className="ml-1 text-lg font-bold text-amber-300">= {roll.total}</span>
         </div>
         <button
           onClick={onDismiss}
           aria-label="Dismiss dice result"
-          className="ml-3 rounded-full p-1 text-amber-400/60 hover:bg-amber-900/40 hover:text-amber-300"
+          className="ml-3 rounded-full p-1 text-amber-400/60 hover:bg-amber-900/40 hover:text-amber-300 text-lg leading-none"
           title="Dismiss (Esc)"
         >
           ×
@@ -129,36 +140,28 @@ function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
-interface Dice3DOverlayProps {
-  resolvedRoll?: {
-    expression: string;
-    dice: Array<{ count: number; sides: number; results: number[] }>;
-    modifier: number;
-    total: number;
-    rollerName?: string;
-  } | null;
-}
-
 /**
  * Fullscreen 3D dice overlay.
  * Mount once inside MapPage; always rendered but only visible during a roll.
  */
 export function Dice3DOverlay() {
   const phase = useDice3DStore((s) => s.phase);
-  const pendingNotation = useDice3DStore((s) => s.pendingNotation);
   const resolvedRoll = useDice3DStore((s) => s.resolvedRoll);
+  const animationComplete = useDice3DStore((s) => s.animationComplete);
   const isEnabled = useDice3DStore((s) => s.isEnabled);
-  const { setRolling, dismiss } = useDice3DStore();
+  const { setRolling, setAnimationComplete, dismiss } = useDice3DStore();
 
   const diceBoxRef = useRef<DiceBoxInstance | null>(null);
   const initPromiseRef = useRef<Promise<void> | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Safety timeout for the animation (onRollComplete never fires)
+  const animTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   // isFading: true during the fade-out animation before full dismiss
   const [isFading, setIsFading] = useState(false);
 
+  // isVisible: show the overlay when any roll is in progress
   const isVisible = phase !== 'idle';
 
   // When phase returns to idle, reset fade state
@@ -172,7 +175,7 @@ export function Dice3DOverlay() {
 
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (animTimeoutRef.current) clearTimeout(animTimeoutRef.current);
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
     };
@@ -210,6 +213,11 @@ export function Dice3DOverlay() {
           const { default: DiceBox } = await import('@3d-dice/dice-box');
           const instance = new DiceBox(DICE_BOX_SELECTOR, DICE_BOX_CONFIG);
           await instance.init();
+          // Wire the completion callback once, right after init.
+          // This fires when all dice in a roll have settled in the physics sim.
+          instance.onRollComplete = () => {
+            useDice3DStore.getState().setAnimationComplete();
+          };
           diceBoxRef.current = instance;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -228,88 +236,87 @@ export function Dice3DOverlay() {
     }
   }, []);
 
-  // ── Phase: pending → start generic tumble ───────────────────────────────────
-
-  useEffect(() => {
-    if (phase !== 'pending' || !isEnabled) return;
-
-    let cancelled = false;
-
-    const startTumble = async () => {
-      const ok = await ensureInitialized();
-      if (cancelled || !ok) return;
-
-      // Start generic tumble while we wait for the server result.
-      // We roll the dice without predetermined values — this is purely visual.
-      // When the server result arrives (phase → settled) we clear and re-roll
-      // with the authoritative values.
-      try {
-        setRolling();
-        // Use the pending notation to roll "dummy" dice (values don't matter
-        // here — they will be overridden in the 'settled' phase).
-        await diceBoxRef.current?.roll(pendingNotation ?? '1d20');
-      } catch {
-        // Dice-box roll error — overlay will be dismissed by timeout below
-      }
-
-      // Safety timeout: if server never responds, dismiss the overlay
-      timeoutRef.current = setTimeout(() => {
-        if (!cancelled) dismiss();
-      }, DICE_ROLL_TIMEOUT_MS);
-    };
-
-    startTumble();
-
-    return () => {
-      cancelled = true;
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-    };
-  }, [phase, isEnabled, pendingNotation, ensureInitialized, setRolling, dismiss]);
-
-  // ── Phase: settled → land dice on authoritative values ─────────────────────
+  // ── Phase: settled → roll with authoritative @value notation ───────────────
+  // This executes on EVERY client (roller and spectators) because useSessionSocket
+  // calls resolve() on every connected client when the dice:roll broadcast arrives.
+  // The roller no longer calls setPending() early — both paths are identical.
 
   useEffect(() => {
     if (phase !== 'settled' || !resolvedRoll || !isEnabled) return;
 
-    // Cancel the generic-tumble safety timeout
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
+    let cancelled = false;
+
+    const startAuthoritativeRoll = async () => {
+      const ok = await ensureInitialized();
+      if (cancelled) return;
+
+      if (ok && diceBoxRef.current) {
+        try {
+          // Build @value notation — dice land on the server-authoritative faces.
+          // This is the key to face alignment: every client uses the SAME values
+          // from the server broadcast, so all clients see the same face up.
+          const notation = buildPredeterminedNotation(resolvedRoll.dice);
+          // Clear any previous roll (handles rapid successive rolls)
+          await diceBoxRef.current.clear();
+          setRolling();
+          await diceBoxRef.current.roll(notation);
+          // onRollComplete will fire → setAnimationComplete()
+        } catch {
+          // If dice-box fails, force-complete so the banner still appears
+          if (!cancelled) {
+            useDice3DStore.getState().setAnimationComplete();
+          }
+        }
+
+        // Safety timeout: if onRollComplete never fires, force-complete after
+        // DICE_ROLL_TIMEOUT_MS so the banner and chat message are not lost.
+        animTimeoutRef.current = setTimeout(() => {
+          if (!cancelled) {
+            useDice3DStore.getState().setAnimationComplete();
+          }
+        }, DICE_ROLL_TIMEOUT_MS);
+      } else {
+        // WebGL / reduced-motion path — no 3D animation; complete immediately
+        if (!cancelled) {
+          useDice3DStore.getState().setAnimationComplete();
+        }
+      }
+    };
+
+    startAuthoritativeRoll();
+
+    return () => {
+      cancelled = true;
+      if (animTimeoutRef.current) {
+        clearTimeout(animTimeoutRef.current);
+        animTimeoutRef.current = null;
+      }
+    };
+  }, [phase, resolvedRoll, isEnabled, ensureInitialized, setRolling]);
+
+  // ── animationComplete → start dismiss timer ─────────────────────────────────
+  // The banner appears as soon as animationComplete becomes true.
+  // The auto-dismiss countdown also starts here.
+
+  useEffect(() => {
+    if (!animationComplete || phase !== 'settled') return;
+
+    // Clear the animation safety timeout (onRollComplete fired naturally)
+    if (animTimeoutRef.current) {
+      clearTimeout(animTimeoutRef.current);
+      animTimeoutRef.current = null;
     }
 
     let cancelled = false;
 
-    const landDice = async () => {
-      const ok = await ensureInitialized();
-      if (cancelled) return;
+    // Start fade-out 700ms before actual dismiss
+    fadeTimerRef.current = setTimeout(() => {
+      if (!cancelled) setIsFading(true);
+    }, DICE_RESULT_DISMISS_MS - 700);
 
-      if (ok) {
-        try {
-          const notation = buildPredeterminedNotation(resolvedRoll);
-          // Clear previous tumble and roll with predetermined face values
-          await diceBoxRef.current?.clear();
-          await diceBoxRef.current?.roll(notation);
-        } catch {
-          // On any error, fall through to banner + auto-dismiss
-        }
-      }
-      // Whether or not 3D dice rendered, always show the result banner
-      // for DICE_RESULT_DISMISS_MS so the user can read the result.
-      // Start fade-out 700ms before actual dismiss so the overlay fades away smoothly.
-      if (!cancelled) {
-        fadeTimerRef.current = setTimeout(() => {
-          if (!cancelled) setIsFading(true);
-        }, DICE_RESULT_DISMISS_MS - 700);
-        dismissTimerRef.current = setTimeout(() => {
-          if (!cancelled) dismiss();
-        }, DICE_RESULT_DISMISS_MS);
-      }
-    };
-
-    landDice();
+    dismissTimerRef.current = setTimeout(() => {
+      if (!cancelled) dismiss();
+    }, DICE_RESULT_DISMISS_MS);
 
     return () => {
       cancelled = true;
@@ -322,29 +329,34 @@ export function Dice3DOverlay() {
         dismissTimerRef.current = null;
       }
     };
-  }, [phase, resolvedRoll, isEnabled, ensureInitialized, dismiss]);
+  }, [animationComplete, phase, dismiss]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   // Layout intent:
   //   • The dice-box canvas occupies the full viewport (fixed inset-0) so the
   //     physics simulation has maximum room and dice appear large & centred.
-  //   • A thin, semi-transparent info bar is pinned to the bottom of the
-  //     viewport — it never obscures the dice rolling above it.
+  //     Explicit width/height:100vw/100vh ensure dice-box sizes its WebGL
+  //     canvas to fill the container exactly.
+  //   • A semi-transparent bottom bar holds the result banner after settle.
   //   • The full-screen click-to-dismiss area is transparent so it does not
   //     darken the dice; only the bottom bar has a backdrop.
   return (
     <>
       {/* ── Canvas host ──────────────────────────────────────────────────────
           Always in the DOM so dice-box can attach once and reuse its WebGL
-          context. Covers the full viewport so dice roll across the whole
+          context. Covers the full viewport with explicit width/height so
+          dice-box sizes the canvas correctly; dice roll across the whole
           screen, edge-to-edge and centred by the physics engine. */}
       <div
         id="dice3d-canvas-container"
         aria-hidden="true"
         style={{
           position: 'fixed',
-          inset: 0,
+          top: 0,
+          left: 0,
+          width: '100vw',
+          height: '100vh',
           zIndex: isVisible ? 50 : -1,
           pointerEvents: 'none',
           opacity: isFading ? 0 : 1,
@@ -400,16 +412,16 @@ export function Dice3DOverlay() {
               </div>
             )}
 
-            {/* Rolling indicator */}
-            {(phase === 'pending' || phase === 'rolling') && (
+            {/* Rolling indicator — shown while dice are in motion */}
+            {(phase === 'pending' || phase === 'rolling' || (phase === 'settled' && !animationComplete)) && (
               <div className="pointer-events-none flex items-center gap-3 rounded-full bg-[rgba(15,12,8,0.85)] px-6 py-3 text-sm font-semibold text-amber-400/90 shadow-2xl ring-1 ring-amber-700/30">
                 <span className="animate-spin text-2xl">🎲</span>
                 <span>Rolling…</span>
               </div>
             )}
 
-            {/* Result banner — shown after dice settle */}
-            {phase === 'settled' && resolvedRoll && (
+            {/* Result banner — shown only AFTER onRollComplete fires */}
+            {phase === 'settled' && animationComplete && resolvedRoll && (
               <ResultBanner roll={resolvedRoll} onDismiss={dismiss} />
             )}
 

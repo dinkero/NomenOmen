@@ -285,6 +285,12 @@ export interface ChatMessageBroadcast {
 export interface DiceRollBroadcast {
   message: ChatMessage;
   roll: DiceRollResult;
+  /**
+   * Opaque seed reserved for future deterministic throw-trajectory replay.
+   * Included in the broadcast now so clients can forward-compatibly consume it
+   * without a payload schema change later. Not yet consumed by clients.
+   */
+  animationSeed?: number;
 }
 
 // -- Cursor / presence payloads ---------------------------------------------

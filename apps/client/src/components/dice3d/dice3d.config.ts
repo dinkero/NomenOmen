@@ -18,14 +18,17 @@ export const DICE_BOX_SELECTOR = '#dice3d-canvas-container';
 /** dice-box initialization options */
 export const DICE_BOX_CONFIG = {
   assetPath: DICE_BOX_ASSET_PATH,
-  // Very large dice that dominate the center of the viewport
-  scale: 14,
+  // Large dice dominating the center of the viewport.
+  // dice-box scale is roughly: default ≈ 6; 10 is noticeably large.
+  scale: 10,
+  // Gentle physics so dice stay on screen and settle quickly
   gravity: 1,
-  spinForce: 5,
-  throwForce: 5,
+  spinForce: 4,
+  throwForce: 3,
   theme: 'default',
-  // Keep dice landing within the visible centre area
-  offscreen: true,
+  // offscreen:false keeps the canvas in the main thread and ensures it
+  // sizes correctly to the container element's CSS dimensions.
+  offscreen: false,
 } as const;
 
 /**

@@ -3,19 +3,29 @@
 //
 // State machine:
 //   idle  ──setPending()──▶  pending  ──setRolling()──▶  rolling
-//   rolling ──resolve()──▶  settled  ──dismiss()──▶  idle
+//   rolling ──resolve()──▶  settled  ──setAnimationComplete()──▶  (banner)
 //   Any state ──dismiss()──▶  idle
+//
+// Key change from original: the result banner is now shown only AFTER the
+// physics simulation fires onRollComplete (animationComplete === true).
+// Chat messages are deferred the same way — they are stored as
+// deferredChatMessage and flushed once animationComplete becomes true.
 //
 // Usage:
 //   • ChatWidget calls setPending(notation) when the user clicks Roll.
-//     This signals the overlay to start a generic tumble animation.
+//   • The overlay starts a single @value roll (no double-roll) and calls
+//     setRolling() once dice-box has started the physics simulation.
 //   • useSessionSocket calls resolve(roll) when the dice:roll broadcast
-//     arrives. The overlay snaps/settles dice to the authoritative values.
-//   • The overlay calls dismiss() after the result banner auto-dismisses.
+//     arrives, also storing the chat message via setDeferredChat().
+//   • The overlay wires onRollComplete → setAnimationComplete().
+//   • useSessionSocket subscribes to animationComplete and flushes the
+//     deferred chat message when it becomes true.
+//   • The overlay calls dismiss() after the banner auto-dismisses.
 // ---------------------------------------------------------------------------
 
 import { create } from 'zustand';
 import { DICE_3D_ENABLED_KEY } from '../components/dice3d/dice3d.config';
+import type { SessionChatMessage } from '../components/session/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -49,6 +59,20 @@ interface Dice3DState {
   /** Resolved roll result from the server */
   resolvedRoll: Dice3DRollResult | null;
 
+  /**
+   * True once dice-box's onRollComplete fires after the settled roll.
+   * The result banner and chat message are withheld until this becomes true.
+   */
+  animationComplete: boolean;
+
+  /**
+   * Chat message that should be added to the session store only after the
+   * dice animation completes, so the result doesn't appear in the log
+   * while the dice are still mid-air.
+   * When 3D dice are disabled, this is always null (message added immediately).
+   */
+  deferredChatMessage: SessionChatMessage | null;
+
   // ── Actions ──────────────────────────────────────────────────────────────
 
   /**
@@ -57,22 +81,31 @@ interface Dice3DState {
   setEnabled(enabled: boolean): void;
 
   /**
-   * Called when the user clicks Roll, before the server responds.
-   * Transitions from idle → pending so the overlay can start tumbling.
+   * Called when ANY client (roller or spectator) receives the dice:roll
+   * broadcast (or, for the roller, when they click Roll before the server
+   * responds). Transitions from idle → pending so the overlay can start.
    */
   setPending(notation: string): void;
 
   /**
-   * Called by the Dice3DOverlay once the dice-box instance has started
-   * the physics simulation (so we know it's actually rolling).
+   * Called by the Dice3DOverlay once dice-box has started the physics
+   * simulation (so we know it's actually rolling).
    */
   setRolling(): void;
 
   /**
    * Called by useSessionSocket when the dice:roll broadcast arrives.
    * Provides the authoritative die values for the overlay to settle on.
+   * The chat message is deferred here and flushed after animationComplete.
    */
-  resolve(roll: Dice3DRollResult): void;
+  resolve(roll: Dice3DRollResult, deferredMsg: SessionChatMessage): void;
+
+  /**
+   * Called by the Dice3DOverlay when dice-box's onRollComplete fires —
+   * i.e. the physics simulation has finished and dice are visually at rest.
+   * This gates both the result banner and the deferred chat message.
+   */
+  setAnimationComplete(): void;
 
   /**
    * Dismiss the overlay and return to idle.
@@ -98,6 +131,8 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
   phase: 'idle',
   pendingNotation: null,
   resolvedRoll: null,
+  animationComplete: false,
+  deferredChatMessage: null,
 
   setEnabled(enabled) {
     try {
@@ -109,18 +144,34 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
   },
 
   setPending(notation) {
-    set({ phase: 'pending', pendingNotation: notation, resolvedRoll: null });
+    set({
+      phase: 'pending',
+      pendingNotation: notation,
+      resolvedRoll: null,
+      animationComplete: false,
+      deferredChatMessage: null,
+    });
   },
 
   setRolling() {
     set((s) => (s.phase === 'pending' ? { phase: 'rolling' } : {}));
   },
 
-  resolve(roll) {
-    set({ resolvedRoll: roll, phase: 'settled' });
+  resolve(roll, deferredMsg) {
+    set({ resolvedRoll: roll, phase: 'settled', deferredChatMessage: deferredMsg });
+  },
+
+  setAnimationComplete() {
+    set({ animationComplete: true });
   },
 
   dismiss() {
-    set({ phase: 'idle', pendingNotation: null, resolvedRoll: null });
+    set({
+      phase: 'idle',
+      pendingNotation: null,
+      resolvedRoll: null,
+      animationComplete: false,
+      deferredChatMessage: null,
+    });
   },
 }));
