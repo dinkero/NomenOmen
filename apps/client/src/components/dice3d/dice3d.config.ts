@@ -18,12 +18,14 @@ export const DICE_BOX_SELECTOR = '#dice3d-canvas-container';
 /** dice-box initialization options */
 export const DICE_BOX_CONFIG = {
   assetPath: DICE_BOX_ASSET_PATH,
-  // Increased scale for bigger dice that fill more of the overlay
-  scale: 8,
-  gravity: 1.5,
-  spinForce: 4,
-  throwForce: 6,
+  // Very large dice that dominate the center of the viewport
+  scale: 14,
+  gravity: 1,
+  spinForce: 5,
+  throwForce: 5,
   theme: 'default',
+  // Keep dice landing within the visible centre area
+  offscreen: true,
 } as const;
 
 /**

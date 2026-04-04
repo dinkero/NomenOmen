@@ -60,17 +60,7 @@ export function DmTokenEditPanel({
     }
   }, [token]);
 
-  // ── Derived ──────────────────────────────────────────────────────────────
-
-  if (!token) return null;
-
-  const hasChanges =
-    label !== token.label ||
-    width !== token.width ||
-    height !== token.height ||
-    visible !== token.visible;
-
-  // ── Handlers ─────────────────────────────────────────────────────────────
+  // ── Handlers — must be declared before any early return (Rules of Hooks) ──
 
   const handlePresetChange = useCallback(
     (value: CreatureSizeValue | 'custom') => {
@@ -120,6 +110,17 @@ export function DmTokenEditPanel({
     // Immediately persist
     onUpdateToken(token.id, { visible: newVisible });
   }, [token, visible, onUpdateToken]);
+
+  // ── Derived ──────────────────────────────────────────────────────────────
+  // Early return AFTER all hooks — satisfies React Rules of Hooks.
+
+  if (!token) return null;
+
+  const hasChanges =
+    label !== token.label ||
+    width !== token.width ||
+    height !== token.height ||
+    visible !== token.visible;
 
   // ── Render ───────────────────────────────────────────────────────────────
 

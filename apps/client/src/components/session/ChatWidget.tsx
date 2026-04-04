@@ -35,9 +35,20 @@ function rollDice(sides: number): number {
 
 // ── Message bubble ────────────────────────────────────────────────────────────
 
-function MessageBubble({ msg }: { msg: ChatMessage }) {
+/**
+ * Renders a single chat message with correct sender identity.
+ *
+ * `currentUser` is the local user's username (from authStore via MapPage).
+ * Messages whose `author` matches `currentUser` are highlighted in primary
+ * colour so the player can tell apart their own messages from others'.
+ */
+function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: string }) {
   const isSystem = msg.type === 'system';
   const isRoll = msg.type === 'roll';
+  // Determine whether this message was sent by the current user.
+  // Comparison uses the authoritative `msg.author` (server-supplied username)
+  // against the local user's username from authStore.
+  const isOwn = !!msg.author && msg.author === currentUser;
 
   if (isSystem) {
     return (
@@ -54,7 +65,11 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
     return (
       <div className="rounded-md border border-amber-700/40 bg-amber-900/20 px-3 py-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-semibold text-amber-400">{msg.author}</span>
+          <span
+            className={`text-[10px] font-semibold ${isOwn ? 'text-[var(--color-primary)]' : 'text-amber-400'}`}
+          >
+            {msg.author}
+          </span>
           <span className="text-[10px] text-[var(--color-text-muted)]">{formatTime(msg.timestamp)}</span>
         </div>
         <div className="mt-0.5 text-xs text-[var(--color-text)]">
@@ -82,7 +97,11 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
 
   return (
     <div className="flex gap-2 py-0.5">
-      <span className="shrink-0 text-[10px] font-semibold text-[var(--color-primary)]">
+      <span
+        className={`shrink-0 text-[10px] font-semibold ${
+          isOwn ? 'text-[var(--color-primary)]' : 'text-amber-400'
+        }`}
+      >
         {msg.author}
       </span>
       <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
@@ -229,18 +248,40 @@ function ChatWidgetExpanded({
 }: ExpandedProps) {
   const [activeTab, setActiveTab] = useState<ChatTab>('chat');
   const [draft, setDraft] = useState('');
+  // `localMessages`: optimistic messages created before the server echo arrives.
+  // In server-managed mode (onSendMessage provided) the sender immediately sees their
+  // message while the echo is in-flight.  When the echo arrives it goes into the
+  // `messages` prop; the local copy is de-duped by matching the `pendingId`.
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const dice3dEnabled = useDice3DStore((s) => s.isEnabled);
   const setPendingRoll = useDice3DStore((s) => s.setPending);
 
-  // Merge external + local messages
-  const allMessages = [...messages, ...localMessages].sort(
+  // Merge external + local messages, de-duplicating optimistic entries.
+  // An optimistic local message is "eclipsed" by a server echo when the server
+  // sends back a message with the same author and content within 10 seconds of
+  // the local timestamp — at that point we drop the local copy so it doesn't
+  // appear twice.  IDs can't be used for matching because the server always
+  // generates a fresh UUID.
+  const DEDUP_WINDOW_MS = 10_000;
+  const serverMessageKeys = new Set(
+    messages.map((m) => `${m.author}|${m.content}`),
+  );
+  const pendingLocal = localMessages.filter((m) => {
+    // Keep if not eclipsed by any server message with the same author+content
+    const key = `${m.author}|${m.content}`;
+    if (!serverMessageKeys.has(key)) return true;
+    // Keep if the optimistic message is too old to have been echoed yet
+    // (shouldn't happen in practice, but avoids hiding legitimate duplicate content)
+    const age = Date.now() - new Date(m.timestamp).getTime();
+    return age > DEDUP_WINDOW_MS;
+  });
+  const allMessages = [...messages, ...pendingLocal].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
 
   // Filter by active tab.
-  // Chat tab now includes roll results so players can see dice rolls inline with chat.
+  // Chat tab includes roll results so players can see dice rolls inline with chat.
   const visibleMessages = allMessages.filter((m) => {
     if (activeTab === 'chat') return m.type !== 'system'; // chat + rolls combined
     if (activeTab === 'combat') return m.type === 'system';
@@ -259,17 +300,26 @@ function ChatWidgetExpanded({
     const content = draft.trim();
     if (!content) return;
 
+    // Create an optimistic local message so the sender sees their text immediately.
+    // The `id` uses a "pending-" prefix so it is recognisable as not-yet-echoed.
+    // When the server echo arrives (via the `messages` prop) the de-dup logic above
+    // removes this local copy automatically.
+    const optimisticId = `pending-msg-${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: optimisticId,
+      author: currentUser,
+      timestamp: new Date().toISOString(),
+      content,
+      type: 'ooc',
+    };
+
     if (onSendMessage) {
+      // Server-managed: add optimistic copy; server echo replaces it via de-dup.
+      setLocalMessages((prev) => [...prev, optimisticMsg]);
       onSendMessage(content);
     } else {
-      const msg: ChatMessage = {
-        id: `local-${Date.now()}`,
-        author: currentUser,
-        timestamp: new Date().toISOString(),
-        content,
-        type: 'ooc',
-      };
-      setLocalMessages((prev) => [...prev, msg]);
+      // Offline / demo mode: local only.
+      setLocalMessages((prev) => [...prev, optimisticMsg]);
     }
     setDraft('');
   };
@@ -299,22 +349,21 @@ function ChatWidgetExpanded({
     [currentUser, onRoll, dice3dEnabled, setPendingRoll],
   );
 
-  // Auto-open the widget (switch to chat tab) when a new roll arrives
-  // so the player sees their result inline without manually opening the widget.
-  // Rolls now appear directly in the "Chat & Rolls" (chat) tab.
+  // Switch away from the combat-log tab when a new roll arrives so the player
+  // can see their result in the combined Chat & Rolls tab.
+  const rollCount = allMessages.filter((m) => m.type === 'roll').length;
   const prevRollCountRef = useRef(0);
   useEffect(() => {
-    const rollCount = allMessages.filter((m) => m.type === 'roll').length;
     if (rollCount > prevRollCountRef.current) {
-      // Stay on current tab — rolls are visible in both 'chat' and 'rolls' tabs
-      // so there's no need to force-switch away from chat.
       if (activeTab === 'combat') {
-        setActiveTab('chat'); // Switch away from combat-only log if needed
+        setActiveTab('chat');
       }
     }
     prevRollCountRef.current = rollCount;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allMessages.filter((m) => m.type === 'roll').length]);
+  // activeTab is intentionally excluded: we only react to new rolls arriving,
+  // not to the user manually switching tabs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rollCount]);
 
   return (
     <div className="flex w-80 flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
@@ -362,7 +411,7 @@ function ChatWidgetExpanded({
         ) : (
           <div className="flex flex-col gap-0.5">
             {visibleMessages.map((msg) => (
-              <MessageBubble key={msg.id} msg={msg} />
+              <MessageBubble key={msg.id} msg={msg} currentUser={currentUser} />
             ))}
           </div>
         )}

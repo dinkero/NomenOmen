@@ -326,12 +326,19 @@ export function Dice3DOverlay() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  // Always render the canvas container so dice-box can attach to it once.
-  // The overlay wrapper is only visible during an active roll.
+  // Layout intent:
+  //   • The dice-box canvas occupies the full viewport (fixed inset-0) so the
+  //     physics simulation has maximum room and dice appear large & centred.
+  //   • A thin, semi-transparent info bar is pinned to the bottom of the
+  //     viewport — it never obscures the dice rolling above it.
+  //   • The full-screen click-to-dismiss area is transparent so it does not
+  //     darken the dice; only the bottom bar has a backdrop.
   return (
     <>
-      {/* Canvas host — always in DOM so dice-box can attach at first roll.
-          Positioned full-screen when active so dice render across the whole viewport. */}
+      {/* ── Canvas host ──────────────────────────────────────────────────────
+          Always in the DOM so dice-box can attach once and reuse its WebGL
+          context. Covers the full viewport so dice roll across the whole
+          screen, edge-to-edge and centred by the physics engine. */}
       <div
         id="dice3d-canvas-container"
         aria-hidden="true"
@@ -345,7 +352,10 @@ export function Dice3DOverlay() {
         }}
       />
 
-      {/* Result banner + translucent backdrop — visible only during active roll */}
+      {/* ── Info overlay — visible only during an active roll ───────────────
+          Transparent full-screen layer to capture click-to-dismiss; the
+          visible chrome (rolling indicator / result banner) is anchored to
+          the bottom so it never covers the dice. */}
       {isVisible && (
         <div
           role="dialog"
@@ -358,36 +368,54 @@ export function Dice3DOverlay() {
             pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: 'rgba(0,0,0,0.35)',
+            alignItems: 'stretch',
+            justifyContent: 'flex-end',
+            // No full-screen dark tint — keep the dice fully visible
+            background: 'transparent',
             opacity: isFading ? 0 : 1,
             transition: 'opacity 0.7s ease-out',
           }}
         >
-          {/* Error notice (dev-only fallback) */}
-          {initError && (
-            <div className="pointer-events-auto mb-4 rounded border border-red-700/50 bg-red-900/30 px-4 py-2 text-xs text-red-300">
-              {initError}
-            </div>
-          )}
+          {/* ── Bottom info bar ─────────────────────────────────────────────
+              Dark frosted strip at the very bottom of the screen.
+              Holds the rolling indicator, result banner, and dismiss hint. */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.75rem 1.5rem 1rem',
+              background: 'rgba(10, 8, 5, 0.82)',
+              borderTop: '1px solid rgba(180, 120, 40, 0.25)',
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
+            }}
+          >
+            {/* Error notice */}
+            {initError && (
+              <div className="rounded border border-red-700/50 bg-red-900/30 px-4 py-2 text-xs text-red-300">
+                {initError}
+              </div>
+            )}
 
-          {/* Result banner — shown after dice settle */}
-          {phase === 'settled' && resolvedRoll && (
-            <div onClick={(e) => e.stopPropagation()}>
+            {/* Rolling indicator */}
+            {(phase === 'pending' || phase === 'rolling') && (
+              <div className="pointer-events-none flex items-center gap-3 rounded-full bg-[rgba(15,12,8,0.85)] px-6 py-3 text-sm font-semibold text-amber-400/90 shadow-2xl ring-1 ring-amber-700/30">
+                <span className="animate-spin text-2xl">🎲</span>
+                <span>Rolling…</span>
+              </div>
+            )}
+
+            {/* Result banner — shown after dice settle */}
+            {phase === 'settled' && resolvedRoll && (
               <ResultBanner roll={resolvedRoll} onDismiss={dismiss} />
-            </div>
-          )}
+            )}
 
-          {/* Rolling indicator — center of screen */}
-          {(phase === 'pending' || phase === 'rolling') && (
-            <div className="pointer-events-none flex items-center gap-3 rounded-full bg-[rgba(15,12,8,0.85)] px-6 py-3 text-sm font-semibold text-amber-400/90 shadow-2xl">
-              <span className="animate-spin text-2xl">🎲</span>
-              <span>Rolling…</span>
-            </div>
-          )}
-
-          <p className="mt-4 text-[10px] text-white/40">Click to dismiss</p>
+            {/* Dismiss hint */}
+            <p className="text-[10px] text-amber-200/30">Click anywhere to dismiss</p>
+          </div>
         </div>
       )}
     </>

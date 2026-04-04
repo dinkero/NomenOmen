@@ -253,15 +253,28 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
 
     const handleChatMessage = (payload: ChatMessageBroadcast) => {
       if (import.meta.env.DEV) {
-        console.debug('[useSessionSocket] chat:message', payload.message.content);
+        console.debug('[useSessionSocket] chat:message', {
+          author: payload.message.username,
+          content: payload.message.content,
+          type: payload.message.type,
+        });
       }
       const { message } = payload;
+      // Map server ChatMessageType → local SessionChatMessage type
+      // 'text'  → 'ooc'  (out-of-character chat)
+      // 'emote' → 'ic'   (in-character action/emote)
+      // 'system'→ 'system'
+      // 'whisper' → 'ooc' (treat whispers as OOC for now)
+      // 'dice_roll' should arrive via the dice:roll event, not here — but handle defensively
       let localType: SessionChatMessage['type'] = 'ooc';
       if (message.type === 'system') localType = 'system';
       else if (message.type === 'emote') localType = 'ic';
+      else if (message.type === 'dice_roll') localType = 'roll';
 
       const msg: SessionChatMessage = {
         id: message.id,
+        // `username` from the server is the sender's account username (from JWT).
+        // This is the authoritative sender identity — not a display alias.
         author: message.username,
         timestamp: message.createdAt,
         content: message.content,
