@@ -61,6 +61,10 @@ import {
   useCastSpell,
   useShortRest,
   useLongRest,
+  useAddItem,
+  useUpdateItem,
+  useDeleteItem,
+  useUpdateCurrencies,
 } from '../hooks/useCharacters';
 import { useSrdSpells } from '../hooks/useSrd';
 import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
@@ -71,6 +75,9 @@ import type {
   UpdateTokenInput,
   SrdSpell,
   CharacterFullDetailResponse,
+  AddItemInput,
+  UpdateItemInput,
+  UpdateCurrenciesInput,
 } from '@baldur/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -834,6 +841,10 @@ function MapPageCore({
   const castSpellMutation = useCastSpell(activeCharacterId ?? '');
   const shortRestMutation = useShortRest(activeCharacterId ?? '');
   const longRestMutation = useLongRest(activeCharacterId ?? '');
+  const addItemMutation = useAddItem(activeCharacterId ?? '');
+  const updateItemMutation = useUpdateItem(activeCharacterId ?? '');
+  const deleteItemMutation = useDeleteItem(activeCharacterId ?? '');
+  const updateCurrenciesMutation = useUpdateCurrencies(activeCharacterId ?? '');
 
   /** Optimistic helper — immediately patches the cached CharacterFullDetailResponse. */
   const patchCharacterCache = useCallback(
@@ -972,13 +983,126 @@ function MapPageCore({
     });
   }, [activeCharacterId, isOwnCharacter, longRestMutation, queryClient]);
 
+  /** Update character currencies with optimistic patch. */
+  const handleCurrencyChange = useCallback(
+    (input: UpdateCurrenciesInput) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic update
+      patchCharacterCache((old) => ({
+        ...old,
+        currencies: { ...old.currencies, ...input },
+      }));
+
+      updateCurrenciesMutation.mutate(input, {
+        onError: () => {
+          queryClient.invalidateQueries({
+            queryKey: ['characters', activeCharacterId, 'full'],
+          });
+        },
+      });
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateCurrenciesMutation, queryClient],
+  );
+
+  /** Add a new item to the character's inventory. */
+  const handleAddItem = useCallback(
+    (input: AddItemInput) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic: append a temporary item entry
+      const tempId = `temp-${Date.now()}`;
+      patchCharacterCache((old) => ({
+        ...old,
+        items: [
+          ...old.items,
+          {
+            id: tempId,
+            characterId: activeCharacterId,
+            itemId: input.itemId ?? null,
+            customName: input.customName ?? null,
+            quantity: input.quantity ?? 1,
+            equipped: input.equipped ?? false,
+            attuned: input.attuned ?? false,
+            notes: input.notes ?? null,
+          },
+        ],
+      }));
+
+      addItemMutation.mutate(input, {
+        onError: () => {
+          queryClient.invalidateQueries({
+            queryKey: ['characters', activeCharacterId, 'full'],
+          });
+        },
+        onSuccess: () => {
+          // Server response includes the real item with a server-generated ID.
+          // invalidateQueries (already triggered by the hook's onSuccess) will
+          // replace the temp entry with the authoritative data.
+        },
+      });
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, addItemMutation, queryClient],
+  );
+
+  /** Update an existing item (equip toggle, quantity change, etc.). */
+  const handleUpdateItem = useCallback(
+    (itemId: string, input: UpdateItemInput) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic update
+      patchCharacterCache((old) => ({
+        ...old,
+        items: old.items.map((i) => (i.id === itemId ? { ...i, ...input } : i)),
+      }));
+
+      updateItemMutation.mutate(
+        { itemId, input },
+        {
+          onError: () => {
+            queryClient.invalidateQueries({
+              queryKey: ['characters', activeCharacterId, 'full'],
+            });
+          },
+        },
+      );
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateItemMutation, queryClient],
+  );
+
+  /** Delete an item from the character's inventory. */
+  const handleDeleteItem = useCallback(
+    (itemId: string) => {
+      if (!activeCharacterId || !isOwnCharacter) return;
+
+      // Optimistic: remove from list immediately
+      patchCharacterCache((old) => ({
+        ...old,
+        items: old.items.filter((i) => i.id !== itemId),
+      }));
+
+      deleteItemMutation.mutate(itemId, {
+        onError: () => {
+          queryClient.invalidateQueries({
+            queryKey: ['characters', activeCharacterId, 'full'],
+          });
+        },
+      });
+    },
+    [activeCharacterId, isOwnCharacter, patchCharacterCache, deleteItemMutation, queryClient],
+  );
+
   /** True while any character mutation is in flight. */
   const isCharacterMutating =
     updateSpellSlotMutation.isPending ||
     updateResourceMutation.isPending ||
     castSpellMutation.isPending ||
     shortRestMutation.isPending ||
-    longRestMutation.isPending;
+    longRestMutation.isPending ||
+    addItemMutation.isPending ||
+    updateItemMutation.isPending ||
+    deleteItemMutation.isPending ||
+    updateCurrenciesMutation.isPending;
 
   // Fetch all SRD spells (high limit, cached forever) so the HUD can resolve
   // spell names from the CharacterSpell.spellId foreign keys.
@@ -1077,12 +1201,14 @@ function MapPageCore({
         terrainZones={terrainZones}
       />
 
-      {/* ── Top bar overlay (z-20) ────────────────────────────────────── */}
-      <SessionTopBar
-        session={session}
-        maps={isDm ? maps : undefined}
-        onMapChange={isDm ? handleDmMapChange : undefined}
-      />
+      {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
+      {session.isDm && (
+        <SessionTopBar
+          session={session}
+          maps={maps}
+          onMapChange={handleDmMapChange}
+        />
+      )}
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────
           All DM-only controls float over the canvas without affecting layout.
@@ -1239,7 +1365,7 @@ function MapPageCore({
         </div>
       )}
 
-      {/* ── Gameplay HUD — bottom-left compact overlay (z-20) ─────────── */}
+      {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
       {/*   Player: always visible when they have an active character.      */}
       {/*   DM: visible when activeCharacterId is set (token / party click).*/}
       <GameplayHud
@@ -1251,6 +1377,7 @@ function MapPageCore({
         resources={characterData?.resources}
         spells={characterData?.spells}
         items={characterData?.items}
+        currencies={characterData?.currencies}
         srdSpellMap={srdSpellMap}
         isDm={session.isDm}
         isLoading={characterQuery.isLoading && !!activeCharacterId}
@@ -1264,6 +1391,10 @@ function MapPageCore({
         onCastSpell={isOwnCharacter ? handleCastSpell : undefined}
         onShortRest={isOwnCharacter ? handleShortRest : undefined}
         onLongRest={isOwnCharacter ? handleLongRest : undefined}
+        onCurrencyChange={isOwnCharacter ? handleCurrencyChange : undefined}
+        onAddItem={isOwnCharacter ? handleAddItem : undefined}
+        onUpdateItem={isOwnCharacter ? handleUpdateItem : undefined}
+        onDeleteItem={isOwnCharacter ? handleDeleteItem : undefined}
         isMutating={isCharacterMutating}
       />
 

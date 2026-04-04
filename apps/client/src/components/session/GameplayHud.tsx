@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // GameplayHud — Compact, always-visible gameplay overlay — Phase A + B + C + D
 //
-// Anchored bottom-left above the SessionDock.
+// Anchored top-right of the map viewport.
 // Shows identity strip, HP/THP bar, AC, speed, ability modifier badges,
 // attack quick-list, spell-slot pips (clickable), prepared spells list
 // (with cast button), equipped items, class resource pips (clickable),
@@ -23,7 +23,7 @@
 //   • Rest buttons (Short / Long) with confirmation.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import type {
   Character,
   CharacterAbilityScores,
@@ -33,6 +33,10 @@ import type {
   CharacterResource,
   CharacterSpell,
   CharacterItem,
+  CharacterCurrencies,
+  UpdateCurrenciesInput,
+  AddItemInput,
+  UpdateItemInput,
   SrdSpell,
 } from '../../types';
 import { ABILITY_NAMES, ABILITY_ABBREVIATIONS, abilityModifier } from '@baldur/shared';
@@ -96,6 +100,35 @@ export interface GameplayHudProps {
 
   /** True while a spell-slot / resource mutation is in flight. */
   isMutating?: boolean;
+
+  // ── Phase E: inventory / currency props ─────────────────────────────────
+
+  /** Current character currencies. */
+  currencies?: CharacterCurrencies;
+
+  /**
+   * Called when the player edits currency amounts.
+   * Only passed for the player's own character (undefined → read-only).
+   */
+  onCurrencyChange?: (input: UpdateCurrenciesInput) => void;
+
+  /**
+   * Called when the player adds an item.
+   * Only passed for the player's own character.
+   */
+  onAddItem?: (input: AddItemInput) => void;
+
+  /**
+   * Called when the player updates an existing item (equip, quantity, etc.).
+   * Only passed for the player's own character.
+   */
+  onUpdateItem?: (itemId: string, input: UpdateItemInput) => void;
+
+  /**
+   * Called when the player deletes an item.
+   * Only passed for the player's own character.
+   */
+  onDeleteItem?: (itemId: string) => void;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -969,10 +1002,464 @@ function RestActions({
   );
 }
 
+// ── Currency sub-components ──────────────────────────────────────────────────
+
+/** Currency denomination labels and emoji icons */
+const CURRENCY_DENOM = [
+  { key: 'copper',   label: 'CP', title: 'Copper Pieces',   color: 'text-orange-400' },
+  { key: 'silver',   label: 'SP', title: 'Silver Pieces',   color: 'text-slate-300' },
+  { key: 'electrum', label: 'EP', title: 'Electrum Pieces', color: 'text-cyan-300' },
+  { key: 'gold',     label: 'GP', title: 'Gold Pieces',     color: 'text-yellow-400' },
+  { key: 'platinum', label: 'PP', title: 'Platinum Pieces', color: 'text-violet-300' },
+] as const;
+
+type CurrencyKey = (typeof CURRENCY_DENOM)[number]['key'];
+
+/** Read-only horizontal currency strip. */
+function CurrencyDisplay({ currencies }: { currencies: CharacterCurrencies }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {CURRENCY_DENOM.map(({ key, label, title, color }) => (
+        <div
+          key={key}
+          title={title}
+          className="flex items-center gap-0.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5"
+        >
+          <span className={`text-[10px] font-bold tabular-nums ${color}`}>
+            {currencies[key as CurrencyKey] ?? 0}
+          </span>
+          <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+            {label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Editable currency row — one number input per denomination. */
+function CurrencyEditor({
+  currencies,
+  onSave,
+  disabled,
+}: {
+  currencies: CharacterCurrencies;
+  onSave: (input: UpdateCurrenciesInput) => void;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<Record<CurrencyKey, number>>({
+    copper:   currencies.copper   ?? 0,
+    silver:   currencies.silver   ?? 0,
+    electrum: currencies.electrum ?? 0,
+    gold:     currencies.gold     ?? 0,
+    platinum: currencies.platinum ?? 0,
+  });
+  const [editing, setEditing] = useState(false);
+
+  // Keep draft in sync if the prop changes (e.g. server refetch)
+  const prevRef = useRef(currencies);
+  if (prevRef.current !== currencies) {
+    prevRef.current = currencies;
+    if (!editing) {
+      setDraft({
+        copper:   currencies.copper   ?? 0,
+        silver:   currencies.silver   ?? 0,
+        electrum: currencies.electrum ?? 0,
+        gold:     currencies.gold     ?? 0,
+        platinum: currencies.platinum ?? 0,
+      });
+    }
+  }
+
+  const handleSave = () => {
+    onSave(draft);
+    setEditing(false);
+  };
+
+  const handleCancel = () => {
+    setDraft({
+      copper:   currencies.copper   ?? 0,
+      silver:   currencies.silver   ?? 0,
+      electrum: currencies.electrum ?? 0,
+      gold:     currencies.gold     ?? 0,
+      platinum: currencies.platinum ?? 0,
+    });
+    setEditing(false);
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 flex-wrap gap-2">
+          {CURRENCY_DENOM.map(({ key, label, title, color }) => (
+            <div
+              key={key}
+              title={title}
+              className="flex items-center gap-0.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5"
+            >
+              <span className={`text-[10px] font-bold tabular-nums ${color}`}>
+                {currencies[key as CurrencyKey] ?? 0}
+              </span>
+              <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+                {label}
+              </span>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setEditing(true)}
+          className="shrink-0 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          ✎
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {CURRENCY_DENOM.map(({ key, label, color }) => (
+          <div key={key} className="flex flex-col items-center gap-0.5">
+            <span className={`text-[8px] font-semibold uppercase ${color}`}>{label}</span>
+            <input
+              type="number"
+              min={0}
+              value={draft[key as CurrencyKey]}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, [key]: Math.max(0, parseInt(e.target.value, 10) || 0) }))
+              }
+              className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none"
+            />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={handleSave}
+          className="flex-1 rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={handleCancel}
+          className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── FullItemList sub-component ────────────────────────────────────────────────
+
+/**
+ * Scrollable list of ALL character items (not just equipped).
+ * Shows equipped/attuned badges; supports equip toggle, quantity edit, delete.
+ */
+function FullItemList({
+  items,
+  onUpdateItem,
+  onDeleteItem,
+  disabled,
+}: {
+  items: CharacterItem[];
+  onUpdateItem?: (itemId: string, input: UpdateItemInput) => void;
+  onDeleteItem?: (itemId: string) => void;
+  disabled?: boolean;
+}) {
+  const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
+  const [qtyDraft, setQtyDraft] = useState<number>(1);
+
+  if (items.length === 0) {
+    return (
+      <p className="text-[10px] italic text-[var(--color-text-muted)]">No items in inventory.</p>
+    );
+  }
+
+  return (
+    <div className="max-h-[200px] space-y-0.5 overflow-y-auto">
+      {items.map((item) => {
+        const displayName = item.customName ?? item.itemId ?? 'Unknown item';
+        const isEditingQty = editingQtyId === item.id;
+        const isWritable = !!(onUpdateItem || onDeleteItem);
+
+        return (
+          <div
+            key={item.id}
+            className="rounded px-1.5 py-1 text-[10px] hover:bg-[var(--color-surface-alt)]"
+          >
+            <div className="flex items-center gap-1">
+              {/* Equip toggle */}
+              {onUpdateItem && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  title={item.equipped ? 'Unequip' : 'Equip'}
+                  onClick={() =>
+                    onUpdateItem(item.id, { equipped: !item.equipped })
+                  }
+                  className={`shrink-0 rounded px-1 py-0.5 text-[8px] font-semibold transition ${
+                    item.equipped
+                      ? 'bg-green-900 bg-opacity-60 text-green-300 hover:bg-red-900 hover:bg-opacity-50 hover:text-red-300'
+                      : 'border border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-green-600 hover:text-green-400'
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
+                >
+                  {item.equipped ? 'Eq' : '—'}
+                </button>
+              )}
+
+              {/* Item name */}
+              <span
+                className={`min-w-0 flex-1 truncate font-medium ${
+                  item.equipped ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
+                }`}
+                title={item.notes ?? displayName}
+              >
+                {displayName}
+              </span>
+
+              {/* Attuned badge */}
+              {item.attuned && (
+                <span className="shrink-0 rounded bg-violet-900 bg-opacity-50 px-1 text-[8px] font-semibold text-violet-300">
+                  Att
+                </span>
+              )}
+
+              {/* Quantity — click to edit if writable */}
+              {isEditingQty ? (
+                <input
+                  type="number"
+                  min={1}
+                  autoFocus
+                  value={qtyDraft}
+                  onChange={(e) => setQtyDraft(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  onBlur={() => {
+                    onUpdateItem?.(item.id, { quantity: qtyDraft });
+                    setEditingQtyId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      onUpdateItem?.(item.id, { quantity: qtyDraft });
+                      setEditingQtyId(null);
+                    } else if (e.key === 'Escape') {
+                      setEditingQtyId(null);
+                    }
+                  }}
+                  className="w-10 rounded border border-[var(--color-primary)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  disabled={disabled || !onUpdateItem}
+                  title={isWritable && onUpdateItem ? 'Click to edit quantity' : undefined}
+                  onClick={() => {
+                    if (onUpdateItem) {
+                      setQtyDraft(item.quantity);
+                      setEditingQtyId(item.id);
+                    }
+                  }}
+                  className={`shrink-0 text-[var(--color-text-muted)] ${
+                    onUpdateItem ? 'cursor-pointer hover:text-[var(--color-text)]' : 'cursor-default'
+                  } disabled:opacity-50`}
+                >
+                  ×{item.quantity}
+                </button>
+              )}
+
+              {/* Delete */}
+              {onDeleteItem && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  title="Remove item"
+                  onClick={() => onDeleteItem(item.id)}
+                  className="shrink-0 rounded px-1 py-0.5 text-[8px] text-[var(--color-text-muted)] hover:bg-red-900 hover:bg-opacity-40 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── AddItemForm sub-component ─────────────────────────────────────────────────
+
+/** Collapsible inline form for adding a custom-named item to the inventory. */
+function AddItemForm({
+  onAddItem,
+  disabled,
+}: {
+  onAddItem: (input: AddItemInput) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [qty, setQty] = useState(1);
+
+  const handleSubmit = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onAddItem({ customName: trimmed, quantity: qty, equipped: false });
+    setName('');
+    setQty(1);
+    setOpen(false);
+  };
+
+  return (
+    <div>
+      {open ? (
+        <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-2 space-y-1.5">
+          <p className="text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+            Add Item
+          </p>
+          <input
+            type="text"
+            placeholder="Item name…"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSubmit();
+              if (e.key === 'Escape') setOpen(false);
+            }}
+            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-[10px] text-[var(--color-text)] placeholder-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:outline-none"
+          />
+          <div className="flex items-center gap-1.5">
+            <label className="text-[9px] text-[var(--color-text-muted)]">Qty</label>
+            <input
+              type="number"
+              min={1}
+              value={qty}
+              onChange={(e) => setQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none"
+            />
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={disabled || !name.trim()}
+              onClick={handleSubmit}
+              className="flex-1 rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          className="flex w-full items-center gap-1 rounded border border-dashed border-[var(--color-border)] px-2 py-1 text-[9px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span>＋</span> Add item
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── InventoryPanel sub-component ─────────────────────────────────────────────
+
+/**
+ * The full inventory panel view shown when the user clicks "Inventory" in the
+ * expanded HUD. Contains currency display/editor, full item list, and add-item form.
+ */
+function InventoryPanel({
+  items,
+  currencies,
+  onCurrencyChange,
+  onAddItem,
+  onUpdateItem,
+  onDeleteItem,
+  disabled,
+}: {
+  items: CharacterItem[];
+  currencies?: CharacterCurrencies;
+  onCurrencyChange?: (input: UpdateCurrenciesInput) => void;
+  onAddItem?: (input: AddItemInput) => void;
+  onUpdateItem?: (itemId: string, input: UpdateItemInput) => void;
+  onDeleteItem?: (itemId: string) => void;
+  disabled?: boolean;
+}) {
+  const isOwner = !!(onCurrencyChange || onAddItem);
+
+  return (
+    <div className="space-y-2.5">
+      {/* Currency section */}
+      <div>
+        <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+          Currency
+        </div>
+        {currencies ? (
+          onCurrencyChange ? (
+            <CurrencyEditor
+              currencies={currencies}
+              onSave={onCurrencyChange}
+              disabled={disabled}
+            />
+          ) : (
+            <CurrencyDisplay currencies={currencies} />
+          )
+        ) : (
+          <p className="text-[10px] italic text-[var(--color-text-muted)]">No currency data.</p>
+        )}
+      </div>
+
+      {/* Divider */}
+      <div className="border-t border-[var(--color-border)] border-opacity-50" />
+
+      {/* Items section */}
+      <div>
+        <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+          <span>All Items ({items.length})</span>
+          {isOwner && (
+            <span className="text-[8px] opacity-50">
+              {items.filter((i) => i.equipped).length} equipped
+            </span>
+          )}
+        </div>
+        <FullItemList
+          items={items}
+          onUpdateItem={onUpdateItem}
+          onDeleteItem={onDeleteItem}
+          disabled={disabled}
+        />
+      </div>
+
+      {/* Add item form — players only */}
+      {onAddItem && (
+        <>
+          <div className="border-t border-[var(--color-border)] border-opacity-50" />
+          <AddItemForm onAddItem={onAddItem} disabled={disabled} />
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 /**
- * Compact gameplay HUD overlay anchored to bottom-left above the SessionDock.
+ * Compact gameplay HUD overlay anchored to top-right of the map viewport.
  *
  * Collapsed state (micro-bar): portrait initial + name + HP bar + AC.
  * Expanded state: identity strip, vitals bar, ability mod badges,
@@ -989,6 +1476,7 @@ export function GameplayHud({
   resources = [],
   spells = [],
   items = [],
+  currencies,
   srdSpellMap = {},
   isDm = false,
   onClose,
@@ -999,8 +1487,20 @@ export function GameplayHud({
   onShortRest,
   onLongRest,
   isMutating = false,
+  onCurrencyChange,
+  onAddItem,
+  onUpdateItem,
+  onDeleteItem,
 }: GameplayHudProps) {
   const [collapsed, setCollapsed] = useState(true);
+  /** When true, the HUD body shows the InventoryPanel instead of the standard expanded view. */
+  const [showInventory, setShowInventory] = useState(false);
+
+  // Collapse → also reset to the standard expanded view
+  const handleCollapse = () => {
+    setCollapsed(true);
+    setShowInventory(false);
+  };
 
   // DM: don't render at all when there is no active character
   if (!isDm && !character && !isLoading) return null;
@@ -1009,7 +1509,7 @@ export function GameplayHud({
   // Loading skeleton
   if (isLoading) {
     return (
-      <div className="pointer-events-none absolute bottom-14 left-3 z-20 w-[320px] animate-pulse">
+      <div className="pointer-events-none absolute right-3 top-3 z-20 w-[320px] animate-pulse">
         <div className="h-12 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-80" />
       </div>
     );
@@ -1023,9 +1523,11 @@ export function GameplayHud({
   const hasPreparedSpells = spells.some((s) => s.prepared || s.known || s.alwaysPrepared);
   const hasEquipped = items.some((i) => i.equipped);
   const hasRestActions = !!(onShortRest || onLongRest);
+  // Show the Inventory button if the character has items/currencies or the player can add items
+  const hasInventoryData = items.length > 0 || !!currencies || !!onAddItem;
 
   return (
-    <div className="absolute bottom-14 left-3 z-20 w-[320px] max-w-[calc(100vw-1.5rem)]">
+    <div className="absolute right-3 top-3 z-20 w-[320px] max-w-[calc(100vw-1.5rem)]">
       {collapsed ? (
         // ── Micro-bar ──────────────────────────────────────────────────────
         <MicroBar
@@ -1039,18 +1541,37 @@ export function GameplayHud({
           {/* Header row */}
           <div
             className="flex cursor-pointer items-center justify-between rounded-t-lg border-b border-[var(--color-border)] px-3 py-2 hover:bg-[var(--color-surface-alt)]"
-            onClick={() => setCollapsed(true)}
+            onClick={handleCollapse}
             role="button"
             aria-label="Collapse character HUD"
           >
             <span className="text-[9px] font-semibold uppercase tracking-widest text-[var(--color-primary)]">
-              {isDm ? '👁 Inspecting Character' : '⚔ Character HUD'}
+              {showInventory
+                ? '🎒 Inventory'
+                : isDm
+                  ? '👁 Inspecting Character'
+                  : '⚔ Character HUD'}
             </span>
             <div className="flex items-center gap-2">
               {isMutating && (
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-primary)]" title="Saving…" />
               )}
-              <span className="text-[10px] text-[var(--color-text-muted)]">▼ collapse</span>
+              {showInventory ? (
+                // Back button to return to standard expanded view
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowInventory(false);
+                  }}
+                  className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                  aria-label="Back to character HUD"
+                >
+                  ← Back
+                </button>
+              ) : (
+                <span className="text-[10px] text-[var(--color-text-muted)]">▼ collapse</span>
+              )}
               {isDm && onClose && (
                 <button
                   onClick={(e) => {
@@ -1068,72 +1589,107 @@ export function GameplayHud({
 
           {/* Body */}
           <div className="flex max-h-[70vh] flex-col gap-2.5 overflow-y-auto p-3">
-            {/* Identity */}
-            <IdentityStrip character={character} classes={classes} isDm={isDm} />
-
-            {/* Vitals */}
-            <VitalsBar character={character} />
-
-            {/* Ability mods */}
-            {abilityScores && <AbilityModBadges abilityScores={abilityScores} />}
-
-            {/* ── Equipment section ───────────────────────────────────────── */}
-            {hasEquipped && (
-              <>
-                <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                <EquippedItemsList items={items} />
-              </>
-            )}
-
-            {/* ── Combat section ──────────────────────────────────────────── */}
-            {hasCombatData && (
-              <div className="border-t border-[var(--color-border)] border-opacity-50" />
-            )}
-
-            {/* Attacks */}
-            {attacks.length > 0 && <AttacksList attacks={attacks} />}
-
-            {/* Spell slots — interactive when callback is supplied */}
-            {spellSlots.length > 0 && (
-              <SpellSlotsDisplay
-                spellSlots={spellSlots}
-                onSpellSlotChange={onSpellSlotChange}
+            {showInventory ? (
+              // ── Inventory panel view ─────────────────────────────────────
+              <InventoryPanel
+                items={items}
+                currencies={currencies}
+                onCurrencyChange={onCurrencyChange}
+                onAddItem={onAddItem}
+                onUpdateItem={onUpdateItem}
+                onDeleteItem={onDeleteItem}
                 disabled={isMutating}
               />
-            )}
-
-            {/* Resources — interactive when callback is supplied */}
-            {resources.length > 0 && (
-              <ResourceTracker
-                resources={resources}
-                onResourceChange={onResourceChange}
-                disabled={isMutating}
-              />
-            )}
-
-            {/* ── Prepared spells section ─────────────────────────────────── */}
-            {hasPreparedSpells && (
+            ) : (
+              // ── Standard expanded view ───────────────────────────────────
               <>
-                <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                <PreparedSpellsList
-                  spells={spells}
-                  srdSpellMap={srdSpellMap}
-                  spellSlots={spellSlots}
-                  onCastSpell={onCastSpell}
-                  disabled={isMutating}
-                />
-              </>
-            )}
+                {/* Identity */}
+                <IdentityStrip character={character} classes={classes} isDm={isDm} />
 
-            {/* ── Rest actions section ─────────────────────────────────────── */}
-            {hasRestActions && (
-              <>
-                <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                <RestActions
-                  onShortRest={onShortRest}
-                  onLongRest={onLongRest}
-                  disabled={isMutating}
-                />
+                {/* Vitals */}
+                <VitalsBar character={character} />
+
+                {/* Ability mods */}
+                {abilityScores && <AbilityModBadges abilityScores={abilityScores} />}
+
+                {/* ── Equipment section ──────────────────────────────────── */}
+                {(hasEquipped || hasInventoryData) && (
+                  <>
+                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                    <div className="flex items-center justify-between">
+                      {hasEquipped ? (
+                        <EquippedItemsList items={items} />
+                      ) : (
+                        <span className="text-[10px] italic text-[var(--color-text-muted)]">
+                          No equipped items
+                        </span>
+                      )}
+                      {/* Inventory toggle button */}
+                      {hasInventoryData && (
+                        <button
+                          type="button"
+                          onClick={() => setShowInventory(true)}
+                          className="ml-2 shrink-0 rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition"
+                          title="Open full inventory"
+                        >
+                          🎒 Inventory
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* ── Combat section ─────────────────────────────────────── */}
+                {hasCombatData && (
+                  <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                )}
+
+                {/* Attacks */}
+                {attacks.length > 0 && <AttacksList attacks={attacks} />}
+
+                {/* Spell slots — interactive when callback is supplied */}
+                {spellSlots.length > 0 && (
+                  <SpellSlotsDisplay
+                    spellSlots={spellSlots}
+                    onSpellSlotChange={onSpellSlotChange}
+                    disabled={isMutating}
+                  />
+                )}
+
+                {/* Resources — interactive when callback is supplied */}
+                {resources.length > 0 && (
+                  <ResourceTracker
+                    resources={resources}
+                    onResourceChange={onResourceChange}
+                    disabled={isMutating}
+                  />
+                )}
+
+                {/* ── Prepared spells section ────────────────────────────── */}
+                {hasPreparedSpells && (
+                  <>
+                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                    <PreparedSpellsList
+                      spells={spells}
+                      srdSpellMap={srdSpellMap}
+                      spellSlots={spellSlots}
+                      onCastSpell={onCastSpell}
+                      disabled={isMutating}
+                    />
+                  </>
+                )}
+
+                {/* ── Rest actions section ───────────────────────────────── */}
+                {hasRestActions && (
+                  <>
+                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                    <RestActions
+                      onShortRest={onShortRest}
+                      onLongRest={onLongRest}
+                      disabled={isMutating}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>

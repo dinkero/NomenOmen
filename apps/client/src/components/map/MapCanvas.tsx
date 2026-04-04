@@ -37,7 +37,6 @@ export function MapCanvas({
   onTokenSelect,
   width,
   height,
-  debug = false,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -345,25 +344,6 @@ export function MapCanvas({
       onContextMenu={handleContextMenu}
       aria-label={`VTT map canvas: ${map.name}`}
     >
-      {debug && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 8,
-            left: 8,
-            zIndex: 100,
-            background: 'rgba(0,0,0,0.6)',
-            color: '#0f0',
-            fontFamily: 'monospace',
-            fontSize: 11,
-            padding: '4px 8px',
-            borderRadius: 4,
-            pointerEvents: 'none',
-          }}
-        >
-          {map.name} · {map.gridWidth}×{map.gridHeight} · cell={map.gridCellPx}px · offset=({map.gridOffsetX ?? 0},{map.gridOffsetY ?? 0})
-        </div>
-      )}
     </div>
   );
 }
