@@ -460,6 +460,9 @@ function MapPageCore({
    */
   const handleDmMapChange = useCallback(
     (newMapId: string | null) => {
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handleDmMapChange', { newMapId, prevActiveMapId: activeMapId, campaignId });
+      }
       // Optimistic local update — store update drives activeMapId reactively
       setStoreActiveMapId(newMapId);
       // Primary path: socket emit (server persists + broadcasts to all clients)
@@ -533,6 +536,9 @@ function MapPageCore({
    */
   const handleCanvasTokenMove = useCallback(
     (tokenId: string, x: number, y: number) => {
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handleCanvasTokenMove', { tokenId, x, y, activeMapId });
+      }
       // 1. Optimistic update directly in sessionStore
       optimisticMoveToken(tokenId, x, y);
 
@@ -557,6 +563,9 @@ function MapPageCore({
    */
   const handleUpdateToken = useCallback(
     (tokenId: string, input: UpdateTokenInput) => {
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handleUpdateToken', { tokenId, changedKeys: Object.keys(input), activeMapId });
+      }
       // 1. Optimistic update directly in sessionStore
       patchToken(tokenId, input as Partial<MapToken>);
 

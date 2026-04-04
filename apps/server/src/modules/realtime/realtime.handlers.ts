@@ -167,6 +167,13 @@ function toTerrainDto(row: typeof terrainZones.$inferSelect): TerrainZone {
   };
 }
 
+// ── Debug helper ────────────────────────────────────────────────────────────
+
+function debugRT(stage: string, details: Record<string, unknown>): void {
+  if (process.env.NODE_ENV === 'production') return;
+  console.debug(`[realtime] ${stage}`, details);
+}
+
 // ── Error helper ────────────────────────────────────────────────────────────
 
 function emitError(socket: BaldurSocket, code: string, message: string): void {
@@ -183,10 +190,26 @@ function guard(
 ): void {
   fn().catch((err: unknown) => {
     if (err instanceof SocketAuthError) {
+      // Log auth errors server-side so they appear in terminal output — previously
+      // these were silently forwarded to the client with no server trace, making
+      // socket failures (especially chat) invisible in captured logs.
+      console.error('[realtime] guard SocketAuthError', {
+        code: err.code,
+        message: err.message,
+        userId: socket.data.userId,
+        socketId: socket.id,
+      });
       emitError(socket, err.code, err.message);
     } else {
       const msg =
         err instanceof Error ? err.message : 'An unexpected error occurred';
+      // Log unexpected errors (incl. Zod parse failures) server-side.
+      console.error('[realtime] guard error', {
+        error: msg,
+        stack: err instanceof Error ? err.stack : undefined,
+        userId: socket.data.userId,
+        socketId: socket.id,
+      });
       emitError(socket, 'INTERNAL_ERROR', msg);
       socket.data.userId &&
         socket
@@ -236,6 +259,7 @@ async function broadcastCampaignPlayers(
     characterName: p.characterName ?? null,
   }));
 
+  debugRT('BROADCAST campaign:players_update', { campaignId, playerCount: players.length, room: campaignRoom(campaignId) });
   io.to(campaignRoom(campaignId)).emit(EV.CAMPAIGN_PLAYERS_UPDATE, {
     campaignId,
     players,
@@ -300,6 +324,22 @@ export function registerSocketHandlers(
       // Join the campaign room
       await socket.join(campaignRoom(data.campaignId));
 
+      if (process.env.NODE_ENV !== 'production') {
+        const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+        console.debug('[realtime] campaign:join', {
+          campaignId: data.campaignId,
+          userId,
+          username,
+          socketId: socket.id,
+          roomMemberCount: roomSockets.length,
+          roomMembers: roomSockets.map((memberSocket) => ({
+            socketId: memberSocket.id,
+            userId: memberSocket.data.userId,
+            username: memberSocket.data.username,
+          })),
+        });
+      }
+
       // Track presence
       upsertPresence(userId, username, data.campaignId, null);
 
@@ -338,6 +378,7 @@ export function registerSocketHandlers(
   socket.on(EV.JOIN_MAP, (payload) => {
     guard(socket, async () => {
       const data = joinMapPayloadSchema.parse(payload);
+      debugRT('RECV map:join', { mapId: data.mapId, userId, username, socketId: socket.id });
 
       const { campaignId, isDm } = await assertMapMember(userId, data.mapId);
 
@@ -351,6 +392,7 @@ export function registerSocketHandlers(
 
       // Send full map state to this socket
       const state = await fetchMapState(data.mapId, isDm);
+      debugRT('SEND map:state', { mapId: data.mapId, tokenCount: state.tokens.length, isDm, socketId: socket.id });
       socket.emit(EV.MAP_STATE, state);
 
       // Broadcast updated presence to campaign room
@@ -391,6 +433,7 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_MOVE, (payload) => {
     guard(socket, async () => {
       const data = tokenMovePayloadSchema.parse(payload);
+      debugRT('RECV token:move', { tokenId: data.tokenId, mapId: data.mapId, x: data.x, y: data.y, userId, socketId: socket.id });
 
       const { isDm } = await assertMapMember(userId, data.mapId);
 
@@ -434,6 +477,8 @@ export function registerSocketHandlers(
         .where(eq(mapTokens.id, data.tokenId));
 
       // Broadcast to all in the map room
+      const moveRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
+      debugRT('BROADCAST token:move', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: moveRecipients.length, recipientSocketIds: moveRecipients.map(s => s.id) });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_MOVE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -447,6 +492,7 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_CREATE, (payload) => {
     guard(socket, async () => {
       const data = tokenCreatePayloadSchema.parse(payload);
+      debugRT('RECV token:create', { mapId: data.mapId, label: data.token.label, userId, socketId: socket.id });
 
       await assertMapDm(userId, data.mapId);
 
@@ -473,6 +519,8 @@ export function registerSocketHandlers(
 
       if (!inserted) throw new Error('Failed to create token');
 
+      const createRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
+      debugRT('BROADCAST token:create', { tokenId: inserted.id, mapId: data.mapId, recipientCount: createRecipients.length, recipientSocketIds: createRecipients.map(s => s.id) });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_CREATE, {
         mapId: data.mapId,
         token: toTokenDto(inserted),
@@ -484,6 +532,7 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_UPDATE, (payload) => {
     guard(socket, async () => {
       const data = tokenUpdatePayloadSchema.parse(payload);
+      debugRT('RECV token:update', { tokenId: data.tokenId, mapId: data.mapId, changedKeys: Object.keys(data.changes), userId, socketId: socket.id });
 
       await assertMapDm(userId, data.mapId);
 
@@ -508,6 +557,8 @@ export function registerSocketHandlers(
 
       if (!updated) throw new SocketAuthError('TOKEN_NOT_FOUND', 'Token not found');
 
+      const updateRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
+      debugRT('BROADCAST token:update', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: updateRecipients.length, recipientSocketIds: updateRecipients.map(s => s.id) });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_UPDATE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -520,6 +571,7 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_DELETE, (payload) => {
     guard(socket, async () => {
       const data = tokenDeletePayloadSchema.parse(payload);
+      debugRT('RECV token:delete', { tokenId: data.tokenId, mapId: data.mapId, userId, socketId: socket.id });
 
       await assertMapDm(userId, data.mapId);
 
@@ -528,6 +580,8 @@ export function registerSocketHandlers(
         .delete(mapTokens)
         .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)));
 
+      const deleteRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
+      debugRT('BROADCAST token:delete', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: deleteRecipients.length, recipientSocketIds: deleteRecipients.map(s => s.id) });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_DELETE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -909,6 +963,28 @@ export function registerSocketHandlers(
 
       await assertCampaignMember(userId, data.campaignId);
 
+      const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('[realtime] chat:message received', {
+          campaignId: data.campaignId,
+          mapId: data.mapId,
+          userId,
+          username,
+          socketId: socket.id,
+          pendingId: data.pendingId,
+          type: data.type,
+          content: data.content,
+          whisperTo: data.whisperTo ?? [],
+          roomMemberCount: roomSockets.length,
+          roomMembers: roomSockets.map((memberSocket) => ({
+            socketId: memberSocket.id,
+            userId: memberSocket.data.userId,
+            username: memberSocket.data.username,
+          })),
+        });
+      }
+
       const message: ChatMessage = {
         id: uuidv4(),
         campaignId: data.campaignId,
@@ -930,8 +1006,6 @@ export function registerSocketHandlers(
         socket.emit(EV.CHAT_MESSAGE, { message });
 
         for (const targetUserId of data.whisperTo) {
-          // Find sockets in campaign room with matching userId
-          const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
           for (const s of roomSockets) {
             if (s.data.userId === targetUserId) {
               // Do not forward the sender's pendingId to whisper targets —
@@ -941,10 +1015,23 @@ export function registerSocketHandlers(
           }
         }
       } else {
-        // Broadcast to campaign room (includes the sender).
-        // Other clients receive pendingId: undefined so their stores are unaffected.
-        // The sender's client uses pendingId to drop its optimistic copy.
-        io.to(campaignRoom(data.campaignId)).emit(EV.CHAT_MESSAGE, { message });
+        // Broadcast to each current room member explicitly so debug output can
+        // confirm the intended recipients and avoid relying on implicit room state.
+        for (const memberSocket of roomSockets) {
+          const outgoingMessage = memberSocket.id === socket.id
+            ? message
+            : { ...message, pendingId: undefined };
+          memberSocket.emit(EV.CHAT_MESSAGE, { message: outgoingMessage });
+        }
+
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[realtime] chat:message broadcast complete', {
+            campaignId: data.campaignId,
+            messageId: message.id,
+            senderSocketId: socket.id,
+            recipientSocketIds: roomSockets.map((memberSocket) => memberSocket.id),
+          });
+        }
       }
     });
   });
@@ -953,6 +1040,7 @@ export function registerSocketHandlers(
   socket.on(EV.DICE_ROLL, (payload) => {
     guard(socket, async () => {
       const data = diceRollPayloadSchema.parse(payload);
+      debugRT('RECV dice:roll', { expression: data.expression, campaignId: data.campaignId, userId, socketId: socket.id });
 
       await assertCampaignMember(userId, data.campaignId);
 
@@ -971,6 +1059,8 @@ export function registerSocketHandlers(
         createdAt: new Date().toISOString(),
       };
 
+      const diceRecipients = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+      debugRT('BROADCAST dice:roll', { messageId: message.id, campaignId: data.campaignId, total: roll.total, recipientCount: diceRecipients.length, recipientSocketIds: diceRecipients.map(s => s.id) });
       io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL, {
         message,
         roll,
@@ -998,6 +1088,7 @@ export function registerSocketHandlers(
   socket.on(EV.MAP_CHANGE, (payload) => {
     guard(socket, async () => {
       const data = mapChangePayloadSchema.parse(payload);
+      debugRT('RECV map:change', { campaignId: data.campaignId, newMapId: data.mapId, userId, socketId: socket.id });
 
       // Only the campaign DM may change the active map
       await assertCampaignDm(userId, data.campaignId);
@@ -1029,6 +1120,8 @@ export function registerSocketHandlers(
         .where(eq(campaigns.id, data.campaignId));
 
       // Broadcast to all sockets in the campaign room (including sender)
+      const mapChangeRecipients = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+      debugRT('BROADCAST map:change', { campaignId: data.campaignId, newMapId: data.mapId, recipientCount: mapChangeRecipients.length, recipientSocketIds: mapChangeRecipients.map(s => s.id) });
       io.to(campaignRoom(data.campaignId)).emit(EV.MAP_CHANGE, {
         campaignId: data.campaignId,
         mapId: data.mapId,

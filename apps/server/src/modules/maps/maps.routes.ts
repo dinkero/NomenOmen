@@ -247,7 +247,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
       // Broadcast token:create to all clients in the map room so every player
       // sees the new token without a page refresh.
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP POST token:create → broadcast', { tokenId: result.token.id, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
           mapId,
           token: result.token,
         });
@@ -266,7 +271,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const result = await mapsService.createToken(userId, mapId, body);
       // Broadcast to all clients in the map room
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP POST token:create (campaign-scoped) → broadcast', { tokenId: result.token.id, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
           mapId,
           token: result.token,
         });
@@ -299,10 +309,13 @@ export default async function mapsRoutes(app: FastifyInstance) {
         tokenId,
         body,
       );
-      // Broadcast token:update so all clients in the map room reflect the change
-      // in real-time without requiring a page refresh or map rejoin.
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP PATCH token:update → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
           mapId,
           tokenId,
           changes: result.token,
@@ -320,9 +333,13 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const { mapId, tokenId } = request.params;
       const body = updateTokenSchema.parse(request.body);
       const result = await mapsService.updateToken(userId, mapId, tokenId, body);
-      // Broadcast token:update so all clients in the map room reflect the change.
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP PATCH token:update (campaign-scoped) → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
           mapId,
           tokenId,
           changes: result.token,
@@ -340,7 +357,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const { mapId, tokenId } = request.params;
       await mapsService.deleteToken(userId, mapId, tokenId);
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP DELETE token:delete → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
       } catch { /* Socket.io may not be ready */ }
       return reply.status(204).send();
     },
@@ -354,7 +376,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const { mapId, tokenId } = request.params;
       await mapsService.deleteToken(userId, mapId, tokenId);
       try {
-        getIO().to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
+        const io = getIO();
+        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[maps.routes] HTTP DELETE token:delete (campaign-scoped) → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
+        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
       } catch { /* Socket.io may not be ready */ }
       return reply.status(204).send();
     },

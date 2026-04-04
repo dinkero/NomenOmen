@@ -186,6 +186,10 @@ export default async function campaignsRoutes(app: FastifyInstance) {
       // update their activeMapId state in real-time (same as socket path).
       try {
         const io = getIO();
+        const sockets = await io.in(campaignRoom(id)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[campaigns.routes] HTTP POST active-map → broadcast map:change', { campaignId: id, newMapId: body.mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
         io.to(campaignRoom(id)).emit(WS_EVENTS.MAP_CHANGE, {
           campaignId: id,
           mapId: body.mapId,
@@ -215,6 +219,10 @@ export default async function campaignsRoutes(app: FastifyInstance) {
       try {
         const io = getIO();
         const { players } = await campaignsService.getCampaignPlayers(userId, id);
+        const sockets = await io.in(campaignRoom(id)).fetchSockets();
+        if (process.env.NODE_ENV !== 'production') {
+          console.debug('[campaigns.routes] HTTP PATCH assign-character → broadcast players_update', { campaignId: id, playerCount: players.length, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+        }
         io.to(campaignRoom(id)).emit(WS_EVENTS.CAMPAIGN_PLAYERS_UPDATE, {
           campaignId: id,
           players,

@@ -259,6 +259,12 @@ function ChatWidgetExpanded({
   const dice3dEnabled = useDice3DStore((s) => s.isEnabled);
   const setPendingRoll = useDice3DStore((s) => s.setPending);
 
+  // Track which message IDs have already had their "not sent" timeout applied,
+  // so that re-runs of the timeout effect (triggered by localMessages.length
+  // changing when a new message is sent) never re-arm a timer for an already-
+  // failed message and never append " (not sent)" a second time.
+  const timedOutIdsRef = useRef<Set<string>>(new Set());
+
   // ── Timeout cleanup for failed optimistic messages ─────────────────────────
   // If a server echo doesn't arrive within 15 s the optimistic copy is marked
   // failed (visual pending indicator removed, message stays but goes dim).
@@ -267,10 +273,15 @@ function ChatWidgetExpanded({
     if (localMessages.length === 0) return;
 
     const now = Date.now();
-    const timers = localMessages.map((m) => {
+    // Only arm timers for messages that have NOT already timed out.
+    const pending = localMessages.filter((m) => !timedOutIdsRef.current.has(m.id));
+    if (pending.length === 0) return;
+
+    const timers = pending.map((m) => {
       const age = now - new Date(m.timestamp).getTime();
       const remaining = Math.max(0, OPTIMISTIC_TIMEOUT_MS - age);
       return window.setTimeout(() => {
+        timedOutIdsRef.current.add(m.id);
         setLocalMessages((prev) =>
           prev.map((lm) =>
             lm.id === m.id ? { ...lm, content: `${lm.content} (not sent)` } : lm,
@@ -294,17 +305,24 @@ function ChatWidgetExpanded({
   );
   useEffect(() => {
     if (localMessages.length === 0) return;
-    const hasConfirmed = localMessages.some(
-      (m) => m.pendingId && serverPendingIds.has(m.pendingId),
-    );
-    if (hasConfirmed) {
-      setLocalMessages((prev) =>
-        prev.filter((m) => !m.pendingId || !serverPendingIds.has(m.pendingId)),
-      );
+
+    const confirmedPendingIds = localMessages
+      .flatMap((m) => (m.pendingId && serverPendingIds.has(m.pendingId) ? [m.pendingId] : []));
+
+    if (confirmedPendingIds.length === 0) return;
+
+    if (import.meta.env.DEV) {
+      console.debug('[ChatWidget] pruning confirmed optimistic messages', {
+        confirmedPendingIds,
+        localPendingIds: localMessages.flatMap((m) => (m.pendingId ? [m.pendingId] : [])),
+        serverPendingIds: Array.from(serverPendingIds),
+      });
     }
-  // serverPendingIds is derived from `messages`; include messages.length as proxy
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length]);
+
+    setLocalMessages((prev) =>
+      prev.filter((m) => !m.pendingId || !serverPendingIds.has(m.pendingId)),
+    );
+  }, [localMessages, serverPendingIds]);
 
   // Merge external + local messages, de-duplicating optimistic entries.
   //

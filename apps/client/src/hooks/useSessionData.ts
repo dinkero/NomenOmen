@@ -8,6 +8,7 @@ import { useCampaign } from './useCampaigns';
 import { useCharacter } from './useCharacters';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionStore } from '../stores/sessionStore';
+import type { PresenceEntry } from '@baldur/shared';
 import type { CanvasToken } from '../components/map/types';
 import type { PartyMember, InitiativeEntry, SessionInfo } from '../components/session/types';
 import type { Campaign, GameMap } from '../types';
@@ -50,6 +51,7 @@ export function useSessionData({
   // HTTP snapshot (campaignQuery.data?.players) so that character assignments
   // and player joins/leaves are reflected in real-time in the party panel.
   const storePlayers = useSessionStore((s) => s.players);
+  const presence = useSessionStore((s) => s.presence);
   const campaignPlayers = storePlayers.length > 0
     ? storePlayers
     : (campaignQuery.data?.players ?? []);
@@ -70,19 +72,60 @@ export function useSessionData({
     [campaignId, mapId, campaign, map, isDm, userId],
   );
 
-  // Build party members from the campaign player list (non-DM members).
-  // When a character token exists on the map for that player, augment with
-  // HP and portrait data.  This ensures all lobby members are visible even
-  // before their token is placed.
+  // Build party members from live joined presence first, then enrich from the
+  // campaign player roster for character assignment/name data. This keeps the
+  // party panel aligned with who has actually joined the session, including self.
   const party = useMemo<PartyMember[]>(() => {
     const dmUserId = campaign?.dmUserId;
+    const nonDmPresence = presence.filter((entry) => entry.userId !== dmUserId);
+    const playerByUserId = new Map(campaignPlayers.map((player) => [player.userId, player]));
+
+    const buildPartyMember = (
+      presenceEntry: Pick<PresenceEntry, 'userId' | 'username'>,
+      fallbackPlayer?: (typeof campaignPlayers)[number],
+    ): PartyMember => {
+      const token = fallbackPlayer?.characterId
+        ? tokens.find((t) => t.characterId === fallbackPlayer.characterId)
+        : undefined;
+
+      return {
+        id: presenceEntry.userId,
+        characterId: fallbackPlayer?.characterId ?? null,
+        name: fallbackPlayer?.characterName ?? fallbackPlayer?.username ?? presenceEntry.username ?? 'Player',
+        className: '—',
+        level: 1,
+        hpCurrent: token?.hp?.current ?? 0,
+        hpMax: token?.hp?.max ?? 0,
+        ac: 10,
+        initiativeBonus: 0,
+        portraitUrl: token?.imageUrl ?? null,
+        isOwn: presenceEntry.userId === userId,
+      };
+    };
+
+    if (nonDmPresence.length > 0) {
+      const joinedParty = nonDmPresence.map((entry) => buildPartyMember(entry, playerByUserId.get(entry.userId)));
+
+      if (import.meta.env.DEV) {
+        console.debug('[useSessionData] party derived from presence', {
+          campaignId,
+          joinedUserIds: nonDmPresence.map((entry) => entry.userId),
+          partyUserIds: joinedParty.map((member) => member.id),
+          selfUserId: userId,
+        });
+      }
+
+      return joinedParty;
+    }
+
     const nonDmPlayers = campaignPlayers.filter((p) => p.userId !== dmUserId);
 
     if (nonDmPlayers.length === 0) {
-      // Fall back to token-based list when campaign data isn't loaded yet
+      // Fall back to token-based list when campaign/presence data isn't loaded yet.
       const characterTokens = tokens.filter((t) => t.tokenType === 'character');
       return characterTokens.map((t): PartyMember => ({
-        id: t.id,
+        id: t.characterId ?? t.id,
+        characterId: t.characterId ?? null,
         name: t.label ?? 'Unknown',
         className: '—',
         level: 1,
@@ -91,31 +134,29 @@ export function useSessionData({
         ac: 10,
         initiativeBonus: 0,
         portraitUrl: t.imageUrl ?? null,
-        isOwn: Boolean(t.characterId && userId),
+        isOwn: false,
       }));
     }
 
-    return nonDmPlayers.map((player): PartyMember => {
-      // Find this player's character token on the map (if any)
-      const token = player.characterId
-        ? tokens.find((t) => t.characterId === player.characterId)
-        : undefined;
+    const fallbackParty = nonDmPlayers.map((player): PartyMember =>
+      buildPartyMember(
+        {
+          userId: player.userId,
+          username: player.username ?? 'Player',
+        },
+        player,
+      ));
 
-      return {
-        id: player.userId,
-        characterId: player.characterId ?? null,
-        name: player.characterName ?? player.username ?? 'Player',
-        className: '—',
-        level: 1,
-        hpCurrent: token?.hp?.current ?? 0,
-        hpMax: token?.hp?.max ?? 0,
-        ac: 10,
-        initiativeBonus: 0,
-        portraitUrl: token?.imageUrl ?? null,
-        isOwn: player.userId === userId,
-      };
-    });
-  }, [campaignPlayers, campaign?.dmUserId, tokens, userId]);
+    if (import.meta.env.DEV) {
+      console.debug('[useSessionData] party falling back to assigned players', {
+        campaignId,
+        assignedUserIds: nonDmPlayers.map((player) => player.userId),
+        selfUserId: userId,
+      });
+    }
+
+    return fallbackParty;
+  }, [campaign?.dmUserId, campaignId, campaignPlayers, presence, tokens, userId]);
 
   // Build a mock initiative list from all tokens (sorted by a stable pseudo-roll)
   const initiative = useMemo<InitiativeEntry[]>(() => {

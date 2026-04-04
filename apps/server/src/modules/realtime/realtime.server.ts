@@ -66,6 +66,13 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO
         socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, '');
 
       if (!raw || typeof raw !== 'string') {
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('[realtime] socket auth rejected — no token provided', {
+            socketId: socket.id,
+            hasAuthToken: !!socket.handshake.auth?.token,
+            hasAuthHeader: !!socket.handshake.headers?.authorization,
+          });
+        }
         return next(new Error('Authentication required'));
       }
 
@@ -80,13 +87,26 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO
       socket.data.username = decoded.username;
 
       next();
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('[realtime] socket auth rejected — JWT verification failed', {
+          socketId: socket.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
       next(new Error('Invalid or expired token'));
     }
   });
 
   // ── Per-connection handler ────────────────────────────────────────────────
   io.on('connection', (socket) => {
+    if (process.env.NODE_ENV !== 'production') {
+      console.debug('[realtime] socket connected', {
+        socketId: socket.id,
+        userId: socket.data.userId,
+        username: socket.data.username,
+      });
+    }
     app.log.debug(
       { socketId: socket.id, userId: socket.data.userId },
       'Socket connected',
@@ -95,6 +115,13 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO
     registerSocketHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('[realtime] socket disconnected', {
+          socketId: socket.id,
+          userId: socket.data.userId,
+          reason,
+        });
+      }
       app.log.debug(
         { socketId: socket.id, userId: socket.data.userId, reason },
         'Socket disconnected',

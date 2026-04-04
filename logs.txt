@@ -1,1029 +1,837 @@
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd
-@baldur/client:dev: AggregateError [ECONNREFUSED]: 
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/srd/spells?limit=500
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/auth/me
-@baldur/client:dev: AggregateError [ECONNREFUSED]: 
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/client:dev: 16:02:19 [vite] http proxy error: /api/v1/characters
-@baldur/client:dev: AggregateError [ECONNREFUSED]:
-@baldur/client:dev:     at internalConnectMultiple (node:net:1193:18)
-@baldur/client:dev:     at afterConnectMultiple (node:net:1783:7)
-@baldur/server:dev: [14:02:19 UTC] INFO: Redis connected
-@baldur/server:dev: [14:02:19 UTC] INFO: Server listening at http://127.0.0.1:3001
-@baldur/server:dev: [14:02:19 UTC] INFO: Server listening at http://192.168.32.1:3001
-@baldur/server:dev: [14:02:19 UTC] INFO: Server listening at http://192.168.88.4:3001
-@baldur/server:dev: [14:02:19 UTC] INFO: 🎲 BALDUR server listening on http://0.0.0.0:3001
-@baldur/server:dev: [14:02:19 UTC] INFO: Socket.io Redis adapter connected
-@baldur/server:dev: [14:02:19 UTC] INFO: Socket.io server initialised
-@baldur/server:dev: [14:02:19 UTC] INFO: 🔌 Realtime (Socket.io) server ready
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+a.dorosz@D4T0XYWFH1 BALDUR % pnpm install
+Scope: all 4 workspace projects
+(node:16110) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+   ╭───────────────────────────────────────────────────────────────────╮
+   │                                                                   │
+   │                Update available! 9.15.4 → 10.33.0.                │
+   │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v10.33.0   │
+   │         Run "corepack install -g pnpm@10.33.0" to update.         │
+   │                                                                   │
+   ╰───────────────────────────────────────────────────────────────────╯
+
+apps/client postinstall$ node scripts/copy-dice-assets.cjs
+│ [copy-dice-assets] Copying /Users/a.dorosz/BALDUR/node_modules/.pnpm/@3d-dice+dice-box@1.1.4_babylonjs-gltf…
+│ [copy-dice-assets] Copying Dice.min.js
+│ [copy-dice-assets] Copying world.offscreen.min.js
+│ [copy-dice-assets] Done.
+└─ Done in 181ms
+Done in 1s
+a.dorosz@D4T0XYWFH1 BALDUR % pnpm --filter @baldur/server db:fix 
+
+> @baldur/server@0.0.0 db:fix /Users/a.dorosz/BALDUR/apps/server
+> tsx src/db/migrations/apply-missing.ts
+
+Loaded env from: /Users/a.dorosz/BALDUR/.env
+
+🔧 BALDUR — Apply Missing Migrations
+
+  ✓ Table 'maps' exists
+  ✓ Table 'map_tokens' exists
+  ✓ Table 'classes_ref' exists
+  ✓ Table 'spells' exists
+  ✓ Table 'character_skills' exists
+  ✓ Table 'character_spells' exists
+  ✓ Column 'campaigns.active_map_id' exists
+  ✓ Column 'maps.grid_offset_x' exists
+  ✓ Column 'maps.grid_offset_y' exists
+
+✅ All tables already exist. Nothing to do.
+
+a.dorosz@D4T0XYWFH1 BALDUR % pnpm --filter @baldur/server db:migrate
+
+> @baldur/server@0.0.0 db:migrate /Users/a.dorosz/BALDUR/apps/server
+> drizzle-kit migrate
+
+No config path provided, using default 'drizzle.config.ts'
+Reading config file '/Users/a.dorosz/BALDUR/apps/server/drizzle.config.ts'
+Using 'postgres' driver for database querying
+[⣷] applying migrations...{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P06',
+  message: 'schema "drizzle" already exists, skipping',
+  file: 'schemacmds.c',
+  line: '132',
+  routine: 'CreateSchemaCommand'
+}
+{
+  severity_local: 'NOTICE',
+  severity: 'NOTICE',
+  code: '42P07',
+  message: 'relation "__drizzle_migrations" already exists, skipping',
+  file: 'parse_utilcmd.c',
+  line: '207',
+  routine: 'transformCreateStmt'
+}
+[✓] migrations applied successfully!%                                                                           
+a.dorosz@D4T0XYWFH1 BALDUR % pnpm --filter @baldur/server db:seed   
+
+> @baldur/server@0.0.0 db:seed /Users/a.dorosz/BALDUR/apps/server
+> tsx src/db/seed/seed.ts
+
+  Loading .env from: /Users/a.dorosz/BALDUR/.env
+🌱 Starting SRD seed...
+
+  → Seeding classes...
+     ✓ 12 classes
+  → Seeding class features...
+     ✓ 0 class features inserted (88 already existed)
+  → Seeding races...
+     ✓ 0 races inserted (9 already existed)
+  → Seeding backgrounds...
+     ✓ 0 backgrounds inserted (16 already existed)
+  → Seeding feats...
+     ✓ 0 feats inserted (41 already existed)
+  → Seeding conditions...
+     ✓ 0 conditions inserted (15 already existed)
+  → Seeding spells...
+     ✓ 0 spells inserted (75 already existed)
+  → Seeding items...
+     ✓ 0 items inserted (64 already existed)
+
+✅ SRD seed complete!
+
+Summary:
+  Classes:         12
+  Class features:  88
+  Races:           9
+  Backgrounds:     16
+  Feats:           41
+  Conditions:      15
+  Spells:          75
+  Items:           64
+a.dorosz@D4T0XYWFH1 BALDUR % pnpm dev                               
+
+> baldur@ dev /Users/a.dorosz/BALDUR
+> turbo run dev
+
+• turbo 2.9.2
+
+   • Packages in scope: @baldur/client, @baldur/server, @baldur/shared
+   • Running dev in 3 packages
+   • Remote caching disabled
+
+@baldur/shared:build: cache hit, replaying logs a0fc760d84be30f8
+@baldur/shared:build: 
+@baldur/shared:build: 
+@baldur/shared:build: > @baldur/shared@0.0.0 build /Users/a.dorosz/BALDUR/packages/shared
+@baldur/shared:build: > tsc --project tsconfig.json
+@baldur/shared:build: 
+@baldur/server:dev: cache bypass, force executing 137a4991207dea8b
+@baldur/client:dev: cache bypass, force executing 627c8b51ef391370
+@baldur/server:dev: 
+@baldur/server:dev: > @baldur/server@0.0.0 dev /Users/a.dorosz/BALDUR/apps/server
+@baldur/server:dev: > tsx watch src/server.ts
+@baldur/server:dev: 
+@baldur/client:dev: 
+@baldur/client:dev: > @baldur/client@0.0.0 dev /Users/a.dorosz/BALDUR/apps/client
+@baldur/client:dev: > vite
+@baldur/client:dev: 
+
+@baldur/client:dev:   VITE v6.4.1  ready in 730 ms
+@baldur/client:dev: 
+@baldur/client:dev:   ➜  Local:   http://localhost:3000/
+@baldur/client:dev:   ➜  Network: use --host to expose
+@baldur/client:dev:   ➜  press h + enter to show help
+@baldur/server:dev: [12:52:47 UTC] INFO: Redis connected
+@baldur/server:dev: [12:52:47 UTC] INFO: Server listening at http://127.0.0.1:3001
+@baldur/server:dev: [12:52:47 UTC] INFO: Server listening at http://10.0.0.197:3001
+@baldur/server:dev: [12:52:47 UTC] INFO: Server listening at http://172.18.18.245:3001
+@baldur/server:dev: [12:52:47 UTC] INFO: 🎲 BALDUR server listening on http://0.0.0.0:3001
+@baldur/server:dev: [12:52:47 UTC] INFO: Socket.io Redis adapter connected
+@baldur/server:dev: [12:52:47 UTC] INFO: Socket.io server initialised
+@baldur/server:dev: [12:52:47 UTC] INFO: 🔌 Realtime (Socket.io) server ready
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-1"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59541
+@baldur/server:dev:       "remotePort": 61769
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-2"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59544
+@baldur/server:dev:       "remotePort": 61770
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-3"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
 @baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59545
+@baldur/server:dev:       "remotePort": 61771
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-3"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 18.95949998497963
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 31.308541893959045
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-2"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 20.270999997854233
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 36.894457936286926
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-1"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 26.190400004386902
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 63.443832993507385
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-4"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps/b11d8f04-b95c-4333-b901-430668b0288a",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59551
+@baldur/server:dev:       "remotePort": 61780
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-5"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59552
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-4"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 20.877400010824203
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 18.143209099769592
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-5"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61783
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-5"
 @baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 304
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.1242079734802246
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-6"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61793
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-7"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61796
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-8"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61797
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-8"
+@baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 21.585899978876114
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-6"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59564
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 8.933249950408936
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-6"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
+@baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.6340000033378601
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-7"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59566
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 14.44474995136261
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-7"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
+@baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.26460000872612
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-8"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59567
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-8"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.3111000061035156
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 12.905082941055298
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-9"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps/b11d8f04-b95c-4333-b901-430668b0288a",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59569
+@baldur/server:dev:       "remotePort": 61800
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-a"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters/5813027f-5f2c-43cc-8029-3f54578b3a83/full",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59571
+@baldur/server:dev:       "remotePort": 61801
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-b"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59573
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-a"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.86599999666214
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-9"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 5.570200026035309
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 38.78958308696747
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-a"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 41.45437502861023
+@baldur/server:dev: [12:53:00 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-b"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61821
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:00 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-b"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:       "statusCode": 304
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.884999990463257
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 0.5567079782485962
+@baldur/server:dev: [12:53:03 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-c"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61835
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:03 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-d"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61836
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:03 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-e"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61839
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:03 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-f"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
 @baldur/server:dev:       "url": "/api/v1/characters",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 53587
+@baldur/server:dev:       "remotePort": 61840
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-d"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 54043
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-e"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 54045
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-e"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.386799991130829
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-d"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.039499998092651
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev: [12:53:03 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-c"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 9.290700018405914
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-f"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd-f0838b42-aa23-4f03-955b-7a2c9ef66377.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57224
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-g"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b-8276dbca-ef66-4ec4-a91c-9b1748d33c55.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57225
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 7.2497498989105225
+@baldur/server:dev: [12:53:03 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-f"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.190499991178513
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 3.8958749771118164
+@baldur/server:dev: [12:53:03 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-d"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 11.920541048049927
+@baldur/server:dev: [12:53:03 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-e"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 10.625583052635193
+@baldur/server:dev: [12:53:03 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-g"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61843
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:03 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-g"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:       "statusCode": 304
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.927500009536743
-@baldur/server:dev: [14:02:20 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 0.3400830030441284
+@baldur/server:dev: [12:53:05 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-h"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd-f0838b42-aa23-4f03-955b-7a2c9ef66377.jpg",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57227
+@baldur/server:dev:       "remotePort": 61856
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:20 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-h"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.8200999796390533
-@baldur/server:dev: [14:02:23 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:05 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-i"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/active-map",
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 53694
+@baldur/server:dev:       "remotePort": 61859
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:23 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-i"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 9.082599997520447
-@baldur/server:dev: [14:02:33 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:05 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-j"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61641
+@baldur/server:dev:       "remotePort": 61860
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:33 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:05 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-k"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd",
+@baldur/server:dev:       "url": "/api/v1/characters",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61642
+@baldur/server:dev:       "remotePort": 61861
 @baldur/server:dev:     }
-@baldur/server:dev: [14:02:33 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-j"
+@baldur/server:dev: [12:53:05 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-h"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 8.189599990844727
-@baldur/server:dev: [14:02:33 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 3.586915969848633
+@baldur/server:dev: [12:53:05 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-k"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 17.65880000591278
-@baldur/server:dev: [14:02:35 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 3.466333031654358
+@baldur/server:dev: [12:53:05 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-j"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 8.773957967758179
+@baldur/server:dev: [12:53:05 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-i"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 9.344375014305115
+@baldur/server:dev: [12:53:08 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-l"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd-f0838b42-aa23-4f03-955b-7a2c9ef66377.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60949
-@baldur/server:dev:     }
-@baldur/server:dev: [14:02:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-l"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.65829998254776
-@baldur/server:dev: [14:03:09 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-m"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/cast-spell/f8f6cab2-620a-4906-a81c-49e9d48c79b8",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 59181
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:09 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-m"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 26.773400008678436
-@baldur/server:dev: [14:03:09 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-n"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 55325
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:09 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-n"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 24.494599997997284
-@baldur/server:dev: [14:03:13 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-o"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "PATCH",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/spell-slots",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61538
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:13 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-o"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.675799995660782
-@baldur/server:dev: [14:03:13 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-p"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 65430
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:13 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-p"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 7.379000008106232
-@baldur/server:dev: [14:03:13 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-q"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "PATCH",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/spell-slots",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60667
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:14 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-q"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.687899976968765
-@baldur/server:dev: [14:03:14 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-r"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 58793
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:14 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-r"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.6606999933719635
-@baldur/server:dev: [14:03:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-s"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd/tokens",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61004
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-s"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 201
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 12.474500000476837
-@baldur/server:dev: [14:03:58 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-t"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd/tokens",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 65024
-@baldur/server:dev:     }
-@baldur/server:dev: [14:03:58 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-t"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 201
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 30.421499997377396
-@baldur/server:dev: [14:04:00 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-u"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd/tokens",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63389
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:00 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-u"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 201
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.123099982738495
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-v"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
 @baldur/server:dev:       "url": "/api/v1/auth/me",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61702
+@baldur/server:dev:       "remotePort": 61883
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-v"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.5595999956130981
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-w"
+@baldur/server:dev: [12:53:08 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-m"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61703
+@baldur/server:dev:       "remotePort": 61884
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-w"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.36500000953674316
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-x"
+@baldur/server:dev: [12:53:08 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-n"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61705
+@baldur/server:dev:       "remotePort": 61885
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-x"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.3549000024795532
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-y"
+@baldur/server:dev: [12:53:08 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-o"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
 @baldur/server:dev:       "url": "/api/v1/characters",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61706
+@baldur/server:dev:       "remotePort": 61886
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-y"
+@baldur/server:dev: [12:53:08 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-l"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 401
+@baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.32989999651908875
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 3.2434170246124268
+@baldur/server:dev: [12:53:08 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-o"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.9977500438690186
+@baldur/server:dev: [12:53:08 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-n"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 7.874082922935486
+@baldur/server:dev: [12:53:08 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-m"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 8.851500034332275
+@baldur/server:dev: [12:53:08 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-p"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61888
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:08 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-p"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 304
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 0.4032919406890869
+@baldur/server:dev: [12:53:09 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-q"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61905
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:09 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-r"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61906
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:09 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-s"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61907
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:09 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-t"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61908
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:09 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-q"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.9688329696655273
+@baldur/server:dev: [12:53:09 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-t"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.2199169397354126
+@baldur/server:dev: [12:53:09 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-s"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 6.411875009536743
+@baldur/server:dev: [12:53:09 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-r"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 7.507041096687317
+@baldur/server:dev: [12:53:11 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-u"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61913
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:11 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-v"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps/b11d8f04-b95c-4333-b901-430668b0288a",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61915
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:11 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-u"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 7.188374996185303
+@baldur/server:dev: [12:53:11 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-v"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 16.476249933242798
+@baldur/server:dev: [12:53:11 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-w"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61918
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:11 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-w"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 304
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 0.6951669454574585
+@baldur/server:dev: [12:53:14 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-x"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/characters/5813027f-5f2c-43cc-8029-3f54578b3a83/full",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61926
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:14 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-y"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61927
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:14 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-z"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps/b11d8f04-b95c-4333-b901-430668b0288a",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51948
+@baldur/server:dev:       "remotePort": 61930
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-10"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51950
+@baldur/server:dev: [12:53:14 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-y"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-11"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51952
+@baldur/server:dev:     responseTime: 13.819584012031555
+@baldur/server:dev: [12:53:14 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-x"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-12"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/refresh",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 61034
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 28.998040914535522
+@baldur/server:dev: [12:53:14 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-z"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.688400000333786
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 33.53895902633667
+@baldur/server:dev: [12:53:14 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-10"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61935
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:14 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-10"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 304
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 0.5180830955505371
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-11"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61950
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-11"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 401
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 2.045957922935486
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
+@baldur/server:dev:     reqId: "req-12"
+@baldur/server:dev:     req: {
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
+@baldur/server:dev:       "host": "localhost:3001",
+@baldur/server:dev:       "remoteAddress": "127.0.0.1",
+@baldur/server:dev:       "remotePort": 61952
+@baldur/server:dev:     }
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-12"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 401
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.9765999913215637
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 0.41633307933807373
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-13"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63941
+@baldur/server:dev:       "remotePort": 61953
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-13"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.563199996948242
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-11"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 12.875400006771088
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-10"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 19.478700011968613
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-14"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
+@baldur/server:dev:       "method": "POST",
+@baldur/server:dev:       "url": "/api/v1/auth/refresh",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 54361
+@baldur/server:dev:       "remotePort": 61955
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-15"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
+@baldur/server:dev:       "method": "POST",
+@baldur/server:dev:       "url": "/api/v1/auth/refresh",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57003
+@baldur/server:dev:       "remotePort": 61957
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-13"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 15.475791931152344
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-14"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.982800006866455
-@baldur/server:dev: [14:04:24 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 13.469457983970642
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-15"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 5.4137000143527985
-@baldur/server:dev: [14:04:28 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 10.463582992553711
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-16"
 @baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/auth/login",
+@baldur/server:dev:       "method": "GET",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60825
+@baldur/server:dev:       "remotePort": 61961
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:29 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-16"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 178.3610000014305
-@baldur/server:dev: [14:04:29 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-17"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60402
+@baldur/server:dev:       "remotePort": 61962
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:29 UTC] INFO: request completed
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-17"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 1.986600011587143
-@baldur/server:dev: [14:04:29 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 7.925999999046326
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
+@baldur/server:dev:     reqId: "req-16"
+@baldur/server:dev:     res: {
+@baldur/server:dev:       "statusCode": 200
+@baldur/server:dev:     }
+@baldur/server:dev:     responseTime: 10.617332935333252
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-18"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns",
+@baldur/server:dev:       "url": "/api/v1/campaigns/d555fef1-7a61-47ff-90df-f7467cd1ca2b/maps/b11d8f04-b95c-4333-b901-430668b0288a",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63589
+@baldur/server:dev:       "remotePort": 61968
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:29 UTC] INFO: incoming request
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-19"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
+@baldur/server:dev:       "url": "/api/v1/characters/5813027f-5f2c-43cc-8029-3f54578b3a83/full",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63590
+@baldur/server:dev:       "remotePort": 61969
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:29 UTC] INFO: request completed
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-19"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 2.2251000106334686
-@baldur/server:dev: [14:04:29 UTC] INFO: request completed
+@baldur/server:dev:     responseTime: 9.943082928657532
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-18"
 @baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 200
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 3.287099987268448
-@baldur/server:dev: [14:04:33 UTC] INFO: incoming request
+@baldur/server:dev:     responseTime: 23.207458019256592
+@baldur/server:dev: [12:53:16 UTC] INFO: incoming request
 @baldur/server:dev:     reqId: "req-1a"
 @baldur/server:dev:     req: {
 @baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
+@baldur/server:dev:       "url": "/uploads/maps/b11d8f04-b95c-4333-b901-430668b0288a-135ffcc7-22e8-486e-af63-5dfa1decada9.jpg",
 @baldur/server:dev:       "host": "localhost:3001",
 @baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 49743
+@baldur/server:dev:       "remotePort": 61972
 @baldur/server:dev:     }
-@baldur/server:dev: [14:04:33 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1b"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 49745
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:33 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1c"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 49747
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:33 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1b"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 7.341500014066696
-@baldur/server:dev: [14:04:33 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1c"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 28.57150000333786
-@baldur/server:dev: [14:04:33 UTC] INFO: request completed
+@baldur/server:dev: [12:53:16 UTC] INFO: request completed
 @baldur/server:dev:     reqId: "req-1a"
 @baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 30.725499987602234
-@baldur/server:dev: [14:04:33 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1d"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b-8276dbca-ef66-4ec4-a91c-9b1748d33c55.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57990
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:33 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1d"
-@baldur/server:dev:     res: {
 @baldur/server:dev:       "statusCode": 304
 @baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.6590999960899353
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1e"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/auth/me",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60514
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1f"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60515
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1g"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60517
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1h"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 60518
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1e"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.402099996805191
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1h"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.8021000027656555
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1g"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 10.375799983739853
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1f"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 11.933100014925003
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1i"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd-f0838b42-aa23-4f03-955b-7a2c9ef66377.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 64113
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1i"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.5290999710559845
-@baldur/server:dev: [14:04:35 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1j"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b-8276dbca-ef66-4ec4-a91c-9b1748d33c55.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 64115
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:35 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1j"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.40389999747276306
-@baldur/server:dev: [14:04:36 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1k"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/active-map",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 62291
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:36 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1k"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.868000000715256
-@baldur/server:dev: [14:04:39 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1l"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "POST",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/active-map",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 63577
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:39 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1l"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.451700001955032
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1m"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 52849
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1n"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 52850
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1o"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 52851
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1o"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 5.740700006484985
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1m"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 7.789700001478195
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1n"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 7.393900007009506
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1p"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51274
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1q"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/characters/951bf188-9b21-45d3-9bbe-cb007ce97ec4/full",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51275
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1q"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 6.645799994468689
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1p"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 15.789200007915497
-@baldur/server:dev: [14:04:40 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1r"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/9a3bb71a-ef49-409c-87d9-e4eb52e640fd-f0838b42-aa23-4f03-955b-7a2c9ef66377.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 51277
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:40 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1r"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.4325999915599823
-@baldur/server:dev: [14:04:43 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1s"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/srd/spells?limit=500",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57633
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:43 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1t"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/api/v1/campaigns/c5486cf2-dcde-4c0d-a23d-faea908f61bd/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 57634
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:43 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1s"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 4.561599999666214
-@baldur/server:dev: [14:04:43 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1t"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 200
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 13.765100002288818
-@baldur/server:dev: [14:04:43 UTC] INFO: incoming request
-@baldur/server:dev:     reqId: "req-1u"
-@baldur/server:dev:     req: {
-@baldur/server:dev:       "method": "GET",
-@baldur/server:dev:       "url": "/uploads/maps/0794f82e-abb8-40a2-aca0-cb41a4a8282b-8276dbca-ef66-4ec4-a91c-9b1748d33c55.jpg",
-@baldur/server:dev:       "host": "localhost:3001",
-@baldur/server:dev:       "remoteAddress": "127.0.0.1",
-@baldur/server:dev:       "remotePort": 53710
-@baldur/server:dev:     }
-@baldur/server:dev: [14:04:43 UTC] INFO: request completed
-@baldur/server:dev:     reqId: "req-1u"
-@baldur/server:dev:     res: {
-@baldur/server:dev:       "statusCode": 304
-@baldur/server:dev:     }
-@baldur/server:dev:     responseTime: 0.8131000101566315
+@baldur/server:dev:     responseTime: 0.47558295726776123
