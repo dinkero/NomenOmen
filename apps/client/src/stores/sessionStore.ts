@@ -40,6 +40,15 @@ export interface SessionStoreState {
   campaignId: string | null;
   /** The map currently displayed in the session (null = no active map). */
   activeMapId: string | null;
+  /**
+   * True once the server has confirmed campaign room membership (i.e. the first
+   * `presence:update` for this campaign has arrived after `campaign:join`).
+   * Gating `emitChatMessage` on this flag prevents messages from being silently
+   * dropped by `assertCampaignMember` when the socket is connected but the
+   * room-join handshake hasn't completed yet.
+   * Reset to `false` on `reset()` so each new session starts clean.
+   */
+  campaignJoined: boolean;
   /** Campaign player list (from HTTP hydration then kept live by socket events). */
   players: CampaignPlayer[];
   /** Live presence data for all connected users in the campaign. */
@@ -78,6 +87,13 @@ export interface SessionStoreState {
 
   /** Update the active map ID (from map:change event or local DM action). */
   setActiveMapId: (id: string | null) => void;
+
+  /**
+   * Mark that the server has confirmed campaign room membership.
+   * Call once after the first `presence:update` for this campaign arrives.
+   * This gates `emitChatMessage` to prevent silent drops before the join handshake completes.
+   */
+  setCampaignJoined: (joined: boolean) => void;
 
   /** Overwrite the player list (from HTTP campaign query or players_update event). */
   setPlayers: (players: CampaignPlayer[]) => void;
@@ -180,6 +196,7 @@ const initialState: Omit<
   | 'setConnected'
   | 'setCampaignId'
   | 'setActiveMapId'
+  | 'setCampaignJoined'
   | 'setPlayers'
   | 'setPresence'
   | 'hydrateMapState'
@@ -209,6 +226,7 @@ const initialState: Omit<
   socketId: null,
   campaignId: null,
   activeMapId: null,
+  campaignJoined: false,
   players: [],
   presence: [],
   rtTokens: null,
@@ -231,6 +249,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
   setCampaignId: (id) => set({ campaignId: id }),
 
   setActiveMapId: (id) => set({ activeMapId: id }),
+
+  setCampaignJoined: (joined) => set({ campaignJoined: joined }),
 
   setPlayers: (players) => set({ players }),
 

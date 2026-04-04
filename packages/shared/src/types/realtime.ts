@@ -25,6 +25,13 @@ export interface ChatMessage {
   /** Attached dice roll result, if any. */
   diceRoll: DiceRollResult | null;
   createdAt: string; // ISO-8601
+  /**
+   * Client-generated correlation ID for optimistic-message reconciliation.
+   * The sender includes this in the `chat:message` payload; the server echoes
+   * it back in the broadcast so the sender can drop its optimistic local copy.
+   * Absent on messages sent by other clients (they never see the pending ID).
+   */
+  pendingId?: string;
 }
 
 // ── Dice ───────────────────────────────────────────────────────────────────
@@ -257,6 +264,12 @@ export interface ChatMessagePayload {
   type: ChatMessageType;
   content: string;
   whisperTo?: string[];
+  /**
+   * Client-generated correlation ID for optimistic-message reconciliation.
+   * The server echoes this back in the broadcast payload so the sender can
+   * identify and remove its corresponding optimistic local copy.
+   */
+  pendingId?: string;
 }
 
 export interface DiceRollPayload {

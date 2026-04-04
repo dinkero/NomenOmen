@@ -23,6 +23,11 @@ interface ChatWidgetState {
   markAsRead: () => void;
   /** Increment the unread count by one */
   incrementUnread: () => void;
+  /**
+   * Full reset — call on session page unmount to prevent stale unread counts
+   * from carrying over into a subsequent campaign session.
+   */
+  reset: () => void;
 }
 
 export const useChatWidgetStore = create<ChatWidgetState>((set) => ({
@@ -45,4 +50,6 @@ export const useChatWidgetStore = create<ChatWidgetState>((set) => ({
   markAsRead: () => set({ unreadCount: 0 }),
 
   incrementUnread: () => set((s) => ({ unreadCount: s.unreadCount + 1 })),
+
+  reset: () => set({ isOpen: false, unreadCount: 0 }),
 }));

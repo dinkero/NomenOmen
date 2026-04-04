@@ -84,12 +84,21 @@ export interface UseSessionSocketOptions {
 // from sessionStore instead of creating competing socket listeners.
 
 let _socket: AppSocket | null = null;
+let _socketToken: string | null = null;
 
 export function getOrCreateSocket(token: string): AppSocket {
-  if (_socket?.connected) return _socket;
+  // If the socket exists AND was created with the same token, reuse it
+  // regardless of connected state (it may be mid-handshake or reconnecting).
+  // This prevents a StrictMode double-invoke cleanup from destroying a socket
+  // that hasn't finished its initial handshake yet.
+  if (_socket && _socketToken === token) return _socket;
+
+  // Token changed (e.g. re-login) or no socket yet — discard any stale socket
+  // and create a fresh one with the new auth credentials.
   if (_socket) {
     _socket.disconnect();
     _socket = null;
+    _socketToken = null;
   }
 
   const WS_URL = import.meta.env.VITE_WS_URL ?? window.location.origin;
@@ -104,6 +113,7 @@ export function getOrCreateSocket(token: string): AppSocket {
     reconnectionDelayMax: 10_000,
   }) as AppSocket;
 
+  _socketToken = token;
   return _socket;
 }
 
@@ -135,11 +145,31 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
 
   // ── Socket lifecycle ───────────────────────────────────────────────────────
 
+  // Track whether this effect is still the "live" mount (vs a StrictMode
+  // cleanup that fires immediately before the re-mount).  When the cleanup
+  // runs while `isLive` is still true inside the closure (which it always is),
+  // we check a separate ref that is set to false only when we know the cleanup
+  // is a true unmount (i.e., not immediately followed by a re-mount).
+  //
+  // Practical effect: we use a short-lived flag to avoid emitting campaign:leave
+  // during the StrictMode double-invoke, which would remove the socket from the
+  // campaign room on the server right before the re-mount tries to rejoin.
+  const isMountedRef = useRef(false);
+  // Tracks whether the socket has ever successfully connected during this mount.
+  // Used to distinguish the initial connect from subsequent reconnects so we
+  // can inject a "Reconnected" system message without showing it on first load.
+  const hasConnectedRef = useRef(false);
+
   useEffect(() => {
     if (!accessToken) return;
 
     const socket = getOrCreateSocket(accessToken);
     socketRef.current = socket;
+
+    // Mark this as the live mount.  The cleanup will clear this flag but we
+    // use a timeout to distinguish StrictMode cleanup (immediate) from a real
+    // unmount (no re-mount follows within one microtask).
+    isMountedRef.current = true;
 
     // ── Room-join helper — fired on every connect / reconnect ──────────────
     function joinRooms() {
@@ -160,9 +190,27 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
 
     // ── Event handlers (write to sessionStore) ─────────────────────────────
 
-    const handleConnect = () => joinRooms();
+    const handleConnect = () => {
+      if (hasConnectedRef.current) {
+        // This is a reconnect (not the initial connect). Inject a system message
+        // so players know the connection was restored and are aware that messages
+        // sent by others during the disconnect are not available.
+        useSessionStore.getState().addChatMessage({
+          id: `system-reconnect-${Date.now()}`,
+          author: '',
+          timestamp: new Date().toISOString(),
+          content: 'Reconnected to session.',
+          type: 'system',
+        });
+      }
+      hasConnectedRef.current = true;
+      joinRooms();
+    };
 
     const handleDisconnect = () => {
+      // Clear the join flag on disconnect: the next reconnect will need to
+      // re-complete the campaign:join handshake before chat is allowed again.
+      useSessionStore.getState().setCampaignJoined(false);
       useSessionStore.getState().setConnected(false);
       if (import.meta.env.DEV) {
         console.debug('[useSessionSocket] disconnected');
@@ -252,13 +300,6 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     };
 
     const handleChatMessage = (payload: ChatMessageBroadcast) => {
-      if (import.meta.env.DEV) {
-        console.debug('[useSessionSocket] chat:message', {
-          author: payload.message.username,
-          content: payload.message.content,
-          type: payload.message.type,
-        });
-      }
       const { message } = payload;
       // Map server ChatMessageType → local SessionChatMessage type
       // 'text'  → 'ooc'  (out-of-character chat)
@@ -279,7 +320,22 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
         timestamp: message.createdAt,
         content: message.content,
         type: localType,
+        // Pass the pendingId from the server broadcast so the ChatWidget can
+        // identify and remove the matching optimistic local copy on receipt.
+        pendingId: message.pendingId,
       };
+
+      if (import.meta.env.DEV) {
+        console.debug('[useSessionSocket] chat:message received → store', {
+          id: msg.id,
+          author: msg.author,
+          content: msg.content,
+          localType,
+          pendingId: msg.pendingId,
+          totalInStore: useSessionStore.getState().chatMessages.length + 1,
+        });
+      }
+
       useSessionStore.getState().addChatMessage(msg);
     };
 
@@ -367,6 +423,10 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     const handlePresenceUpdate = (payload: PresenceUpdatePayload) => {
       if (payload.campaignId === campaignIdRef.current) {
         useSessionStore.getState().setPresence(payload.users);
+        // The server emits presence:update as part of the campaign:join flow,
+        // so receiving it for our campaign confirms we are in the room and
+        // that assertCampaignMember checks will now pass.
+        useSessionStore.getState().setCampaignJoined(true);
       }
     };
 
@@ -405,10 +465,20 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
     if (socket.connected) {
+      // Mark as connected so subsequent reconnects via handleConnect can detect
+      // the "already seen" state and inject a "Reconnected" system message.
+      hasConnectedRef.current = true;
       joinRooms();
     }
 
     return () => {
+      // Mark this mount as no longer live.  The deferred leave logic below
+      // checks `isMountedRef.current` after a microtask to distinguish a
+      // React StrictMode double-invoke cleanup (immediately followed by
+      // re-mount which sets the ref back to true) from a true unmount where
+      // no re-mount follows.
+      isMountedRef.current = false;
+
       if (import.meta.env.DEV) {
         console.debug('[useSessionSocket] cleanup', {
           campaignId: campaignIdRef.current,
@@ -443,15 +513,35 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       socket.off('presence:update', handlePresenceUpdate);
       socket.off('error', handleError);
 
-      // Only emit leave events if still connected — avoids errors on page unload
-      if (socket.connected) {
-        if (mapIdRef.current) {
-          socket.emit('map:leave', { mapId: mapIdRef.current });
+      // Defer the leave-room emits by one microtask.  In React StrictMode the
+      // re-mount (which sets isMountedRef.current = true) happens synchronously
+      // in the same task, so by the time the microtask executes the flag is true
+      // and we can skip the spurious leave.  On a true unmount no re-mount
+      // follows, so the flag stays false and we correctly leave the rooms.
+      const cleanupCampaignId = campaignIdRef.current;
+      const cleanupMapId = mapIdRef.current;
+      Promise.resolve().then(() => {
+        if (isMountedRef.current) {
+          // StrictMode re-mount happened — skip leave to avoid the race where
+          // campaign:leave arrives at the server after the re-mount's campaign:join.
+          if (import.meta.env.DEV) {
+            console.debug('[useSessionSocket] cleanup deferred — re-mounted, skipping campaign:leave');
+          }
+          return;
         }
-        socket.emit('campaign:leave', { campaignId: campaignIdRef.current });
-      }
 
-      useSessionStore.getState().setConnected(false);
+        // True unmount — emit leave events and clear connected state.
+        if (import.meta.env.DEV) {
+          console.debug('[useSessionSocket] cleanup deferred — true unmount, emitting leaves');
+        }
+        if (socket.connected) {
+          if (cleanupMapId) {
+            socket.emit('map:leave', { mapId: cleanupMapId });
+          }
+          socket.emit('campaign:leave', { campaignId: cleanupCampaignId });
+        }
+        useSessionStore.getState().setConnected(false);
+      });
     };
     // Intentionally omitting campaignId / mapId: changes handled via refs
     // and the secondary effect below. accessToken legitimately requires a new socket.
@@ -509,14 +599,50 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
 
   /** Send a chat message — server echoes back via chat:message. */
   const emitChatMessage = useCallback(
-    (content: string, type: 'text' | 'emote' = 'text') => {
+    (content: string, type: 'text' | 'emote' = 'text', pendingId?: string) => {
       const socket = socketRef.current;
-      if (!socket?.connected) return;
+      const { campaignJoined } = useSessionStore.getState();
+
+      if (!socket?.connected) {
+        if (import.meta.env.DEV) {
+          console.warn('[useSessionSocket] emitChatMessage: socket not connected — message dropped', {
+            connected: socket?.connected,
+            hasSocket: !!socket,
+          });
+        }
+        return;
+      }
+
+      // Guard: if the campaign:join handshake hasn't completed yet, emitting
+      // chat:message would cause assertCampaignMember to reject it silently.
+      // campaignJoined is set to true by handlePresenceUpdate once the server
+      // confirms we are in the room.
+      if (!campaignJoined) {
+        if (import.meta.env.DEV) {
+          console.warn('[useSessionSocket] emitChatMessage: campaign join not confirmed yet — message dropped', {
+            campaignId: campaignIdRef.current,
+          });
+        }
+        return;
+      }
+
+      if (import.meta.env.DEV) {
+        console.debug('[useSessionSocket] emitChatMessage →', {
+          campaignId: campaignIdRef.current,
+          mapId: mapIdRef.current,
+          type,
+          content,
+          pendingId,
+        });
+      }
       socket.emit('chat:message', {
         campaignId: campaignIdRef.current,
         mapId: mapIdRef.current,
         type,
         content,
+        // Include the client-generated pendingId so the server can echo it back
+        // and allow the sender to drop its optimistic local copy on receipt.
+        ...(pendingId ? { pendingId } : {}),
       });
     },
     [],

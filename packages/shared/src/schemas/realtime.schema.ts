@@ -50,6 +50,8 @@ export const chatMessageEntitySchema = z.object({
   whisperTo: z.array(z.string().uuid()),
   diceRoll: diceRollResultSchema.nullable(),
   createdAt: z.string(),
+  /** Client-supplied correlation ID echoed back for optimistic dedup. */
+  pendingId: z.string().optional(),
 });
 
 // ── Presence schema ────────────────────────────────────────────────────────
@@ -95,6 +97,8 @@ export const chatMessagePayloadSchema = z.object({
     .min(1, 'Message content is required')
     .max(2000, 'Message is too long'),
   whisperTo: z.array(z.string().uuid()).max(10).optional(),
+  /** Client-generated correlation ID for optimistic dedup. Max 64 chars to limit abuse. */
+  pendingId: z.string().max(64).optional(),
 });
 
 export const diceRollPayloadSchema = z.object({

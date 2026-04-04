@@ -920,6 +920,9 @@ export function registerSocketHandlers(
         whisperTo: data.whisperTo ?? [],
         diceRoll: null,
         createdAt: new Date().toISOString(),
+        // Echo the client-supplied pendingId back so the sender can identify
+        // and remove its optimistic local copy without relying on heuristics.
+        pendingId: data.pendingId,
       };
 
       if (data.whisperTo && data.whisperTo.length > 0) {
@@ -931,12 +934,16 @@ export function registerSocketHandlers(
           const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
           for (const s of roomSockets) {
             if (s.data.userId === targetUserId) {
-              s.emit(EV.CHAT_MESSAGE, { message });
+              // Do not forward the sender's pendingId to whisper targets —
+              // they have no local optimistic copy to reconcile.
+              s.emit(EV.CHAT_MESSAGE, { message: { ...message, pendingId: undefined } });
             }
           }
         }
       } else {
-        // Broadcast to campaign room
+        // Broadcast to campaign room (includes the sender).
+        // Other clients receive pendingId: undefined so their stores are unaffected.
+        // The sender's client uses pendingId to drop its optimistic copy.
         io.to(campaignRoom(data.campaignId)).emit(EV.CHAT_MESSAGE, { message });
       }
     });

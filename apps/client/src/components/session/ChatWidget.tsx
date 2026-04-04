@@ -234,7 +234,9 @@ const TAB_LABELS: Record<ChatTab, string> = {
 interface ExpandedProps {
   messages: ChatMessage[];
   currentUser: string;
-  onSendMessage?: (content: string) => void;
+  /** Called when the user sends a text message.  Receives content and the
+   *  client-generated pendingId used for optimistic-message reconciliation. */
+  onSendMessage?: (content: string, pendingId: string) => void;
   onRoll?: (msg: ChatMessage) => void;
   onClose: () => void;
 }
@@ -251,31 +253,72 @@ function ChatWidgetExpanded({
   // `localMessages`: optimistic messages created before the server echo arrives.
   // In server-managed mode (onSendMessage provided) the sender immediately sees their
   // message while the echo is in-flight.  When the echo arrives it goes into the
-  // `messages` prop; the local copy is de-duped by matching the `pendingId`.
+  // `messages` prop; the local copy is de-duped by exact `pendingId` match.
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const dice3dEnabled = useDice3DStore((s) => s.isEnabled);
   const setPendingRoll = useDice3DStore((s) => s.setPending);
 
-  // Merge external + local messages, de-duplicating optimistic entries.
-  // An optimistic local message is "eclipsed" by a server echo when the server
-  // sends back a message with the same author and content within 10 seconds of
-  // the local timestamp — at that point we drop the local copy so it doesn't
-  // appear twice.  IDs can't be used for matching because the server always
-  // generates a fresh UUID.
-  const DEDUP_WINDOW_MS = 10_000;
-  const serverMessageKeys = new Set(
-    messages.map((m) => `${m.author}|${m.content}`),
+  // ── Timeout cleanup for failed optimistic messages ─────────────────────────
+  // If a server echo doesn't arrive within 15 s the optimistic copy is marked
+  // failed (visual pending indicator removed, message stays but goes dim).
+  const OPTIMISTIC_TIMEOUT_MS = 15_000;
+  useEffect(() => {
+    if (localMessages.length === 0) return;
+
+    const now = Date.now();
+    const timers = localMessages.map((m) => {
+      const age = now - new Date(m.timestamp).getTime();
+      const remaining = Math.max(0, OPTIMISTIC_TIMEOUT_MS - age);
+      return window.setTimeout(() => {
+        setLocalMessages((prev) =>
+          prev.map((lm) =>
+            lm.id === m.id ? { ...lm, content: `${lm.content} (not sent)` } : lm,
+          ),
+        );
+      }, remaining);
+    });
+
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  // We intentionally only re-run when localMessages identity changes — not on
+  // every render — so the timeouts are stable until the array changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localMessages.length]);
+
+  // ── Prune confirmed optimistic messages from local state ───────────────────
+  // Once a server echo arrives with a matching `pendingId`, the optimistic
+  // local copy is no longer needed.  We purge it from `localMessages` state so
+  // the array doesn't grow unboundedly over the course of a session.
+  const serverPendingIds = new Set(
+    messages.flatMap((m) => (m.pendingId ? [m.pendingId] : [])),
   );
-  const pendingLocal = localMessages.filter((m) => {
-    // Keep if not eclipsed by any server message with the same author+content
-    const key = `${m.author}|${m.content}`;
-    if (!serverMessageKeys.has(key)) return true;
-    // Keep if the optimistic message is too old to have been echoed yet
-    // (shouldn't happen in practice, but avoids hiding legitimate duplicate content)
-    const age = Date.now() - new Date(m.timestamp).getTime();
-    return age > DEDUP_WINDOW_MS;
-  });
+  useEffect(() => {
+    if (localMessages.length === 0) return;
+    const hasConfirmed = localMessages.some(
+      (m) => m.pendingId && serverPendingIds.has(m.pendingId),
+    );
+    if (hasConfirmed) {
+      setLocalMessages((prev) =>
+        prev.filter((m) => !m.pendingId || !serverPendingIds.has(m.pendingId)),
+      );
+    }
+  // serverPendingIds is derived from `messages`; include messages.length as proxy
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length]);
+
+  // Merge external + local messages, de-duplicating optimistic entries.
+  //
+  // Primary dedup mechanism: `pendingId` exact match.
+  // When a server message has the same `pendingId` as a local optimistic copy
+  // the local copy is eclipsed.  This is deterministic — no time-window
+  // heuristics, no author+content key matching — so identical consecutive
+  // messages are handled correctly.
+  //
+  // Fallback: local messages whose `pendingId` is not present in any server
+  // message are kept (they are still in-flight or the timeout hasn't expired).
+  const pendingLocal = localMessages.filter(
+    (m) => !m.pendingId || !serverPendingIds.has(m.pendingId),
+  );
   const allMessages = [...messages, ...pendingLocal].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
@@ -300,23 +343,25 @@ function ChatWidgetExpanded({
     const content = draft.trim();
     if (!content) return;
 
-    // Create an optimistic local message so the sender sees their text immediately.
-    // The `id` uses a "pending-" prefix so it is recognisable as not-yet-echoed.
-    // When the server echo arrives (via the `messages` prop) the de-dup logic above
-    // removes this local copy automatically.
-    const optimisticId = `pending-msg-${Date.now()}`;
+    // Generate a stable correlation ID for this message.  This `pendingId` is
+    // stored on the optimistic local copy AND sent to the server so it can be
+    // echoed back.  When the echo arrives the dedup logic above finds the
+    // matching local copy by pendingId and eclipses it — no heuristics needed.
+    const pendingId = crypto.randomUUID();
+    const optimisticId = `pending-${pendingId}`;
     const optimisticMsg: ChatMessage = {
       id: optimisticId,
       author: currentUser,
       timestamp: new Date().toISOString(),
       content,
       type: 'ooc',
+      pendingId,
     };
 
     if (onSendMessage) {
-      // Server-managed: add optimistic copy; server echo replaces it via de-dup.
+      // Server-managed: add optimistic copy; server echo replaces it via pendingId dedup.
       setLocalMessages((prev) => [...prev, optimisticMsg]);
-      onSendMessage(content);
+      onSendMessage(content, pendingId);
     } else {
       // Offline / demo mode: local only.
       setLocalMessages((prev) => [...prev, optimisticMsg]);
@@ -450,8 +495,12 @@ export interface ChatWidgetProps {
   messages?: ChatMessage[];
   /** Current user's display name. */
   currentUser?: string;
-  /** Called when the user sends a text message. */
-  onSendMessage?: (content: string) => void;
+  /**
+   * Called when the user sends a text message.
+   * Receives the message content and the client-generated `pendingId` for
+   * optimistic-message reconciliation.
+   */
+  onSendMessage?: (content: string, pendingId: string) => void;
   /** Called when the user rolls dice (delegate to server). */
   onRoll?: (msg: ChatMessage) => void;
 }

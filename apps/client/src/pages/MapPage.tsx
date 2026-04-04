@@ -88,6 +88,7 @@ import {
 } from '../components/session';
 import { Dice3DOverlay } from '../components/dice3d';
 import type { DmTool, InitiativeEntry, GridPreviewState, OverlayPanelId } from '../components/session';
+import { useChatWidgetStore } from '../stores/chatWidgetStore';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -314,6 +315,18 @@ function MapPageCore({
   const storeActiveMapId = useSessionStore((s) => s.activeMapId);
   const setStoreActiveMapId = useSessionStore((s) => s.setActiveMapId);
   const setStorePlayers = useSessionStore((s) => s.setPlayers);
+  const resetSessionStore = useSessionStore((s) => s.reset);
+
+  // Reset the session store and chat widget store when the page unmounts so
+  // stale chat messages, tokens, presence, and unread counts from this session
+  // don't bleed into the next session.
+  useEffect(() => {
+    return () => {
+      resetSessionStore();
+      useChatWidgetStore.getState().reset();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Seed the store from the HTTP campaign query on initial load.
   // We only write when the store doesn't have a value yet (or when urlMapId
@@ -408,10 +421,13 @@ function MapPageCore({
   /**
    * Called by ChatWidget when the user sends a text message.
    * Emits the message to the server; authoritative echo lands via handleChatMessage.
+   * The `pendingId` is forwarded to `emitChatMessage` so the server can echo it
+   * back in the broadcast, enabling the sender to identify and drop its
+   * optimistic local copy without heuristics.
    */
   const handleSendChatMessage = useCallback(
-    (content: string) => {
-      emitChatMessage(content, 'text');
+    (content: string, pendingId: string) => {
+      emitChatMessage(content, 'text', pendingId);
     },
     [emitChatMessage],
   );

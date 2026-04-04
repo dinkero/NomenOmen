@@ -68,6 +68,14 @@ export interface SessionChatMessage {
     total: number;
     modifier: number;
   };
+  /**
+   * Client-generated ID used to match an optimistic local message against its
+   * server echo.  Present on optimistic messages and on the corresponding
+   * server broadcast when the server echoes the message back.
+   * When a server message with a matching `pendingId` arrives, the local
+   * optimistic copy is removed without any time-window heuristic.
+   */
+  pendingId?: string;
 }
 
 // ── DM Toolbar ───────────────────────────────────────────────────────────────
