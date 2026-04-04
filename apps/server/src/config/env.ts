@@ -27,8 +27,8 @@ const envSchema = z.object({
   /** JWT signing secret */
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
 
-  /** Access-token lifetime (e.g. "15m") */
-  JWT_ACCESS_EXPIRY: z.string().default('15m'),
+  /** Access-token lifetime (e.g. "6h") */
+  JWT_ACCESS_EXPIRY: z.string().default('6h'),
 
   /** Refresh-token lifetime (e.g. "7d") */
   JWT_REFRESH_EXPIRY: z.string().default('7d'),
