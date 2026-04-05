@@ -211,8 +211,30 @@ export function Dice3DOverlay() {
       initPromiseRef.current = (async () => {
         try {
           const { default: DiceBox } = await import('@3d-dice/dice-box');
-          const instance = new DiceBox(DICE_BOX_SELECTOR, DICE_BOX_CONFIG);
+          // Use the v1.1.0 single-config-object API so the container selector
+          // is passed as `config.container` rather than as the first positional
+          // argument.  The two-argument path is the "old API" compatibility
+          // branch which triggers a console.warn and (due to a buggy typeof
+          // check in the library) always fires — but more importantly it
+          // mutates the config object passed in, which can cause side-effects.
+          const instance = new DiceBox({ ...DICE_BOX_CONFIG, container: DICE_BOX_SELECTOR });
           await instance.init();
+
+          // ── Kick the canvas to full size immediately after init ──────────
+          // world.onscreen.js sets canvas.width = e.width and
+          // canvas.height = e.height during initScene(), but neither value is
+          // passed to the World constructor (the dice-box main file only
+          // passes { canvas, options, onInitComplete }).  This leaves the
+          // canvas buffer at 0×0.  The library's resizeWorld() only registers
+          // a debounced window.resize listener — it never fires immediately.
+          //
+          // Fix: dispatch a synthetic resize event right after init so that
+          // resizeWorld()'s handler fires on the next animation frame.  At
+          // that point the .dice-box-canvas CSS rule (width/height: 100%) has
+          // already taken effect, so clientWidth/clientHeight reflect the
+          // full viewport dimensions and BabylonJS sizes its buffer correctly.
+          window.dispatchEvent(new Event('resize'));
+
           // Wire the completion callback once, right after init.
           // This fires when all dice in a roll have settled in the physics sim.
           instance.onRollComplete = () => {

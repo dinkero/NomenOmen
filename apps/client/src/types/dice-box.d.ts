@@ -4,9 +4,16 @@
 
 declare module '@3d-dice/dice-box' {
   export interface DiceBoxConfig {
+    /**
+     * CSS selector string of the container element to attach the canvas to.
+     * Used by the v1.1.0+ single-object constructor API:
+     *   new DiceBox({ container: '#my-div', assetPath: '...' })
+     * Previously this was the first positional argument.
+     */
+    container?: string;
     /** Path to the static assets directory (served from public/) */
     assetPath: string;
-    /** ID (or selector) of the container element */
+    /** Canvas element id (auto-generated if not provided) */
     id?: string;
     /** Scale of the dice (default 6) */
     scale?: number;
@@ -35,6 +42,13 @@ declare module '@3d-dice/dice-box' {
   }
 
   export default class DiceBox {
+    /**
+     * v1.1.0+ API: pass a single config object that includes `container`.
+     * Legacy two-argument form: new DiceBox(selector, config) — still works
+     * but triggers a console.warn and mutates the config object.
+     */
+    constructor(config: DiceBoxConfig);
+    /** @deprecated Use single-object constructor. Pass selector as config.container. */
     constructor(selector: string, config?: DiceBoxConfig);
 
     /**

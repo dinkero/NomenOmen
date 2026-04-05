@@ -5,6 +5,22 @@
    Tailwind CSS 4 uses @import instead of @tailwind directives.
    -------------------------------------------------------------------------- */
 
+/* ── 3D Dice canvas sizing ───────────────────────────────────────────────────
+   @3d-dice/dice-box appends a <canvas class="dice-box-canvas"> inside the
+   container div.  Without explicit CSS the canvas defaults to 300×150 px and
+   its canvas.width / canvas.height attributes are set to 0 by the library's
+   world.onscreen.js during init (because no width/height are passed to it).
+   This rule makes the canvas fill its fixed-position parent so that
+   clientWidth × clientHeight match the viewport, allowing the library's
+   resize() to size the WebGL buffer correctly on the next window resize or
+   after the manual synthetic resize dispatch in Dice3DOverlay.
+   ────────────────────────────────────────────────────────────────────────── */
+.dice-box-canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 /* Custom base layer overrides */
 @layer base {
   :root {
