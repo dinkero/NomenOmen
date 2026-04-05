@@ -269,9 +269,10 @@ export function Dice3DOverlay() {
 
           // Wire the completion callback once, right after init.
           // This fires when all dice in a roll have settled in the physics sim.
-          // resolveFromPhysics() sets animationComplete = true to gate the
-          // result banner and chat message flush.  The physics face-up values
-          // are intentionally ignored; the server-authoritative result is used.
+          // resolveFromPhysics() captures the physics face-up values, overwrites
+          // resolvedRoll with them, then sets animationComplete = true.
+          // The overwritten resolvedRoll is forwarded to the server via
+          // dice:result so chat/banner/animation all show the same numbers.
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           instance.onRollComplete = (results: any[]) => {
             useDice3DStore.getState().resolveFromPhysics((results ?? []) as PhysicsRollGroup[]);
@@ -294,16 +295,16 @@ export function Dice3DOverlay() {
     }
   }, []);
 
-  // ── Phase: settled → play cosmetic dice animation ─────────────────────────
+  // ── Phase: settled → play 3D dice animation ───────────────────────────────
   // This executes ONLY on the roller's client because useSessionSocket only
   // calls setPending() + resolve() when the local user matches the broadcaster.
   // Spectators skip this overlay entirely; they receive the chat result
   // immediately in handleDiceRollChat without going through the dice3dStore.
   //
-  // dice-box physics is non-deterministic and purely cosmetic.  When
-  // onRollComplete fires, resolveFromPhysics() sets animationComplete=true
-  // to gate the result banner and chat flush.  The server-authoritative
-  // values in resolvedRoll are used unchanged for the result banner.
+  // When onRollComplete fires, resolveFromPhysics() captures the physics
+  // face-up values, overwrites resolvedRoll, then sets animationComplete=true
+  // to reveal the banner.  The overwritten resolvedRoll is forwarded to the
+  // server via dice:result so that chat/banner/animation show the same numbers.
 
   useEffect(() => {
     if (phase !== 'settled' || !isEnabled) return;

@@ -1140,10 +1140,27 @@ export function registerSocketHandlers(
       clearTimeout(pending.timer);
       pendingRolls.delete(data.messageId);
 
-      debugRT('BROADCAST dice:roll_chat', { messageId: data.messageId, campaignId: data.campaignId, total: pending.roll.total });
+      // If the roller supplied physics-derived roll values (from the 3D
+      // animation face-up results), use them to override the pre-rolled
+      // server result.  This ensures animation faces = banner = chat for
+      // every player.  Fall back to the original server roll when absent
+      // (3D disabled, WebGL unavailable, or older client).
+      const finalRoll = data.roll ?? pending.roll;
+
+      // Rebuild the message when physics values override the server roll so
+      // the content string and embedded diceRoll both reflect the final total.
+      const finalMessage = data.roll
+        ? {
+            ...pending.message,
+            content: `${pending.message.username} rolled ${finalRoll.expression}: ${finalRoll.total}`,
+            diceRoll: finalRoll,
+          }
+        : pending.message;
+
+      debugRT('BROADCAST dice:roll_chat', { messageId: data.messageId, campaignId: data.campaignId, total: finalRoll.total, physicsOverride: !!data.roll });
       io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL_CHAT, {
-        message: pending.message,
-        roll: pending.roll,
+        message: finalMessage,
+        roll: finalRoll,
       });
     });
   });

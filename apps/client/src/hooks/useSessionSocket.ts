@@ -624,15 +624,30 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       if (state.animationComplete && !prevState.animationComplete && state.pendingMessageId) {
         const socket = socketRef.current;
         if (socket?.connected) {
+          // Build the physics-derived roll payload if resolvedRoll was updated
+          // by resolveFromPhysics().  Including it lets the server override the
+          // pre-rolled result with the face-up values the roller actually saw,
+          // so animation, banner, and chat all show identical numbers.
+          const physicsRoll = state.resolvedRoll
+            ? {
+                expression: state.resolvedRoll.expression,
+                dice: state.resolvedRoll.dice,
+                modifier: state.resolvedRoll.modifier,
+                total: state.resolvedRoll.total,
+              }
+            : undefined;
+
           if (import.meta.env.DEV) {
             console.debug('[useSessionSocket] animation complete — emitting dice:result', {
               messageId: state.pendingMessageId,
               campaignId: campaignIdRef.current,
+              physicsTotal: physicsRoll?.total,
             });
           }
           socket.emit('dice:result', {
             messageId: state.pendingMessageId,
             campaignId: campaignIdRef.current,
+            ...(physicsRoll ? { roll: physicsRoll } : {}),
           });
         } else if (import.meta.env.DEV) {
           console.warn('[useSessionSocket] animation complete but socket not connected — dice:result not sent', {

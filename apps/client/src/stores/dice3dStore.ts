@@ -23,10 +23,12 @@
 // guarantees a clean false → true transition when resolveFromPhysics()
 // fires, even if a second roll arrives while the first banner is visible.
 //
-// The 3D dice animation is purely cosmetic.  The physics face-up values are
-// intentionally ignored; the server-authoritative roll result is used for
-// both the result banner and the chat message so every player sees the same
-// values.
+// The 3D dice animation face-up values are captured when onRollComplete fires.
+// resolveFromPhysics() overrides resolvedRoll with the physics-derived values
+// so that the result banner shows what the roller actually saw.
+// The physics roll is also forwarded to the server in dice:result so that the
+// dice:roll_chat broadcast uses those same values — ensuring animation faces,
+// the banner, and the chat message all show identical numbers for everyone.
 //
 // Spectators skip this store entirely: useSessionSocket's handleDiceRollChat
 // adds the chat message to sessionStore immediately when dice:roll_chat
@@ -35,10 +37,11 @@
 // Usage:
 //   • useSessionSocket calls setPending(notation) + resolve(roll, messageId)
 //     ONLY when the local user receives dice:roll_ack (they are the roller).
-//   • The overlay plays a cosmetic dice animation. When dice-box's
-//     onRollComplete fires, resolveFromPhysics() sets animationComplete=true
-//     (without overriding any values) to gate the banner.
-//   • useSessionSocket subscribes to animationComplete and emits dice:result.
+//   • The overlay plays the dice animation. When dice-box's onRollComplete
+//     fires, resolveFromPhysics() overwrites resolvedRoll with the physics
+//     face-up values and sets animationComplete=true to gate the banner.
+//   • useSessionSocket subscribes to animationComplete and emits dice:result
+//     (including the physics roll) so the server broadcasts those values.
 //   • The overlay calls dismiss() after the banner auto-dismisses.
 // ---------------------------------------------------------------------------
 
@@ -93,7 +96,12 @@ interface Dice3DState {
   phase: AnimationPhase;
   /** Notation string from the pending roll request */
   pendingNotation: string | null;
-  /** Resolved roll result from the server (server-authoritative) */
+  /**
+   * Resolved roll result.  Initially set from the server ack; overwritten
+   * with physics-derived values once onRollComplete fires so that the result
+   * banner and the dice:result payload sent to the server both reflect the
+   * face-up values the roller actually saw in the 3D animation.
+   */
   resolvedRoll: Dice3DRollResult | null;
 
   /**
@@ -144,11 +152,14 @@ interface Dice3DState {
 
   /**
    * Called by the Dice3DOverlay when dice-box's onRollComplete fires.
-   * Gates the result banner by setting animationComplete = true.
-   * The server-authoritative resolvedRoll is kept unchanged.
+   * Converts the physics face-up values into a Dice3DRollResult and
+   * overwrites resolvedRoll so the banner and dice:result payload both
+   * reflect what the roller actually saw in the animation.
+   * Also sets animationComplete = true to gate the banner and trigger the
+   * useSessionSocket subscription that emits dice:result to the server.
    *
-   * The 3D dice animation is purely cosmetic — the face-up values from the
-   * local physics simulation are intentionally ignored.
+   * Falls back to the existing resolvedRoll when physicsGroups is empty
+   * (e.g. dice-box errored) so the banner is never blank.
    */
   resolveFromPhysics(physicsGroups: PhysicsRollGroup[]): void;
 
@@ -225,15 +236,48 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
     });
   },
 
-  resolveFromPhysics(_physicsGroups) {
-    // The 3D dice animation is purely cosmetic.  We intentionally ignore the
-    // physics face-up values and keep the server-authoritative resolvedRoll
-    // unchanged so that the result banner shows the correct server values.
+  resolveFromPhysics(physicsGroups) {
+    // Convert the physics face-up values into a Dice3DRollResult so the
+    // result banner and the dice:result payload both reflect exactly what the
+    // roller saw in the 3D animation.  This overrides the server-rolled values
+    // stored by resolve(), ensuring animation faces = banner = chat.
     //
-    // Setting animationComplete triggers the useSessionSocket subscription
-    // which emits dice:result to the server, causing it to broadcast
-    // dice:roll_chat to the campaign room.
-    set({ animationComplete: true });
+    // If physicsGroups is empty or malformed (e.g. dice-box errored) we fall
+    // back to the existing resolvedRoll so the banner is never blank.
+    set((state) => {
+      let nextResolvedRoll = state.resolvedRoll;
+
+      if (physicsGroups.length > 0) {
+        // Build dice groups from physics data.  Each PhysicsRollGroup has
+        // `rolls` (array of { value, sides }) and a flat `modifier`.
+        const dice = physicsGroups.map((g) => ({
+          count: g.rolls.length,
+          sides: typeof g.sides === 'string' ? parseInt(g.sides, 10) : (g.sides as number),
+          results: g.rolls.map((r) => r.value),
+        }));
+
+        // Accumulate modifiers across all groups (typically only one group).
+        const modifier = physicsGroups.reduce((acc, g) => acc + (g.modifier ?? 0), 0);
+
+        // Sum all individual die results plus the modifier for the grand total.
+        const diceSum = dice.reduce(
+          (acc, g) => acc + g.results.reduce((a, b) => a + b, 0),
+          0,
+        );
+        const total = diceSum + modifier;
+
+        nextResolvedRoll = {
+          // Preserve metadata from the server ack (expression, rollerName).
+          expression: state.resolvedRoll?.expression ?? '',
+          rollerName: state.resolvedRoll?.rollerName,
+          dice,
+          modifier,
+          total,
+        };
+      }
+
+      return { resolvedRoll: nextResolvedRoll, animationComplete: true };
+    });
   },
 
   setAnimationComplete() {

@@ -113,10 +113,17 @@ export const diceRollPayloadSchema = z.object({
 /**
  * dice:result — Roller → server after animation completes.
  * messageId correlates to the pending roll stored on the server.
+ *
+ * `roll` is the physics-derived result from the roller's 3D animation.
+ * When present the server uses these values (instead of its own pre-rolled
+ * result) so that the dice:roll_chat broadcast shows the same numbers the
+ * roller actually saw in the animation.  Optional for backwards-compat.
  */
 export const diceResultPayloadSchema = z.object({
   messageId: z.string().uuid(),
   campaignId: z.string().uuid(),
+  /** Optional physics-derived roll; overrides server result when present. */
+  roll: diceRollResultSchema.optional(),
 });
 
 export const cursorMovePayloadSchema = z.object({

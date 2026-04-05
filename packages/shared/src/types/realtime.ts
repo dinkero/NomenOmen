@@ -319,12 +319,28 @@ export interface DiceRollAckPayload {
 /**
  * dice:result — Roller → server after animation completes.
  * Server correlates messageId to the pending roll and broadcasts chat.
+ *
+ * When 3D dice are enabled the roller's local physics simulation may land on
+ * different face-up values than the server rolled.  The roller sends its
+ * physics-derived roll so the server can override the pending result before
+ * broadcasting dice:roll_chat — ensuring animation faces = banner = chat for
+ * every player.
+ *
+ * `roll` is optional for backwards-compatibility: if absent the server falls
+ * back to its own pre-rolled result (same behaviour as before this change).
  */
 export interface DiceResultPayload {
   /** The messageId from the dice:roll_ack — server correlates to pending roll */
   messageId: string;
   /** Campaign context */
   campaignId: string;
+  /**
+   * Physics-derived roll result captured by the roller after dice-box's
+   * onRollComplete fires.  When present the server substitutes this for the
+   * previously stored server-side roll so all clients see the same values
+   * that were visible in the 3D animation.
+   */
+  roll?: DiceRollResult;
 }
 
 /**
