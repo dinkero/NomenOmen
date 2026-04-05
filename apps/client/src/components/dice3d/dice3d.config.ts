@@ -20,7 +20,8 @@ export const DICE_BOX_CONFIG = {
   assetPath: DICE_BOX_ASSET_PATH,
   // Large dice dominating the center of the viewport.
   // dice-box scale is roughly: default ≈ 6; 10 is noticeably large.
-  scale: 10,
+  // Reduced by 30% from 10 → 7 per UX request.
+  scale: 7,
   // Gentle physics so dice stay on screen and settle quickly
   gravity: 1,
   spinForce: 4,
@@ -39,6 +40,6 @@ export const DICE_ROLL_TIMEOUT_MS = 8_000;
 
 /**
  * How long (ms) the result banner is displayed after dice settle.
- * After this the overlay auto-dismisses. Set to 5 seconds per user request.
+ * After this the overlay auto-dismisses. Reduced to 2 seconds per UX request.
  */
-export const DICE_RESULT_DISMISS_MS = 5_000;
+export const DICE_RESULT_DISMISS_MS = 2_000;
