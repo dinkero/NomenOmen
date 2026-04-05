@@ -70,6 +70,23 @@ interface PartyMemberRowProps {
 }
 
 function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
+  // Resolve the display names — prefer the explicit fields, fall back to legacy `name`
+  const playerName = member.playerName ?? member.name;
+  const characterName = member.characterName ?? null;
+
+  // Avatar: portrait image if available, DM shield emoji for the DM, else first letter of player name
+  const avatar = member.portraitUrl ? (
+    <img
+      src={member.portraitUrl}
+      alt={characterName ?? playerName}
+      className="h-full w-full object-cover"
+    />
+  ) : member.isDm ? (
+    <span className="text-base leading-none">🛡️</span>
+  ) : (
+    playerName.charAt(0).toUpperCase()
+  );
+
   return (
     <button
       onClick={() => onSelect(member.id)}
@@ -82,55 +99,38 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
       <div className="flex items-center gap-2">
         {/* Portrait / initial — own character gets a ring highlight */}
         <div
-          className={`flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface-alt)] text-xs font-bold text-[var(--color-primary)] ${
+          className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface-alt)] text-xs font-bold text-[var(--color-primary)] ${
             member.isOwn ? 'ring-2 ring-[var(--color-primary)]' : ''
           }`}
         >
-          {member.portraitUrl ? (
-            <img
-              src={member.portraitUrl}
-              alt={member.name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            member.name.charAt(0).toUpperCase()
-          )}
+          {avatar}
         </div>
 
-        {/* Name + class */}
+        {/* Player name + character name */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1">
+          {/* Row 1: player name + badges */}
+          <div className="flex items-center gap-1">
             <span
               className={`truncate text-xs font-semibold ${
-                member.isOwn ? 'text-[var(--color-primary)]' : 'text-[var(--color-text)]'
+                member.isOwn ? 'text-white' : 'text-[var(--color-text)]'
               }`}
             >
-              {member.name}
+              {playerName}
             </span>
-            <div className="flex shrink-0 items-center gap-1">
-              {member.isOwn && (
-                <span className="rounded bg-[var(--color-primary)] bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-[var(--color-primary)]">
-                  You
-                </span>
-              )}
-              <span className="text-[10px] text-[var(--color-text-muted)]">
-                AC {member.ac}
+            {member.isDm && (
+              <span className="shrink-0 rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-amber-400">
+                DM
               </span>
-            </div>
+            )}
           </div>
-          <div className="flex items-center gap-1">
-            <span className="truncate text-[10px] text-[var(--color-text-muted)]">
-              {member.className !== '—'
-                ? `${member.className} ${member.level}`
+
+          {/* Row 2: character name (italic, muted) */}
+          <div className="truncate text-[10px] italic text-[var(--color-text-muted)]">
+            {member.isDm
+              ? 'Dungeon Master'
+              : characterName
+                ? characterName
                 : 'No character'}
-            </span>
-          </div>
-          {/* HP bar */}
-          <div className="mt-1 flex items-center gap-1.5">
-            <HpBar current={member.hpCurrent} max={member.hpMax} />
-            <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
-              {member.hpCurrent}/{member.hpMax}
-            </span>
           </div>
         </div>
       </div>

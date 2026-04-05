@@ -31,9 +31,11 @@ interface SessionData {
  * Builds the session info, party list, and a mock initiative tracker from
  * campaign/map/token data that is already available client-side.
  *
- * Party is sourced from the campaign player list (all non-DM members), merged
- * with token data for HP/position when a token exists.  This ensures players
- * appear in the Party panel even before a token is placed on the map.
+ * Party is sourced from the live presence list so it reflects who is actually
+ * in the session right now — including the DM.  When a user leaves/closes the
+ * session their presence entry disappears and they are removed from the list
+ * automatically.  Each entry is enriched with character assignment and HP from
+ * the campaign player roster and token data.
  * The initiative tracker is still seeded from tokens (combat-relevant entries).
  */
 export function useSessionData({
@@ -72,26 +74,36 @@ export function useSessionData({
     [campaignId, mapId, campaign, map, isDm, userId],
   );
 
-  // Build party members from live joined presence first, then enrich from the
-  // campaign player roster for character assignment/name data. This keeps the
-  // party panel aligned with who has actually joined the session, including self.
+  // Build party members from live map-scoped presence (users who have joined
+  // the active map room, plus the current viewer themselves as a safety net for
+  // the brief window between campaign:join and map:join completing).
+  // Users who have only opened the campaign lobby (currentMapId === null) are
+  // excluded so opening the campaign page alone does NOT add someone to the
+  // party panel.  Each entry is enriched with character assignment and HP from
+  // the campaign player roster and token data.  DM is always sorted first.
   const party = useMemo<PartyMember[]>(() => {
     const dmUserId = campaign?.dmUserId;
-    const nonDmPresence = presence.filter((entry) => entry.userId !== dmUserId);
     const playerByUserId = new Map(campaignPlayers.map((player) => [player.userId, player]));
 
     const buildPartyMember = (
       presenceEntry: Pick<PresenceEntry, 'userId' | 'username'>,
       fallbackPlayer?: (typeof campaignPlayers)[number],
     ): PartyMember => {
+      const entryIsDm = presenceEntry.userId === dmUserId;
       const token = fallbackPlayer?.characterId
         ? tokens.find((t) => t.characterId === fallbackPlayer.characterId)
         : undefined;
 
+      const resolvedCharacterName = fallbackPlayer?.characterName ?? null;
+      const resolvedPlayerName = fallbackPlayer?.username ?? presenceEntry.username ?? 'Player';
+
       return {
         id: presenceEntry.userId,
         characterId: fallbackPlayer?.characterId ?? null,
-        name: fallbackPlayer?.characterName ?? fallbackPlayer?.username ?? presenceEntry.username ?? 'Player',
+        playerName: resolvedPlayerName,
+        characterName: resolvedCharacterName,
+        // legacy field kept for any consumers that read `member.name`
+        name: resolvedCharacterName ?? resolvedPlayerName,
         className: '—',
         level: 1,
         hpCurrent: token?.hp?.current ?? 0,
@@ -100,32 +112,65 @@ export function useSessionData({
         initiativeBonus: 0,
         portraitUrl: token?.imageUrl ?? null,
         isOwn: presenceEntry.userId === userId,
+        isDm: entryIsDm,
       };
     };
 
-    if (nonDmPresence.length > 0) {
-      const joinedParty = nonDmPresence.map((entry) => buildPartyMember(entry, playerByUserId.get(entry.userId)));
+    if (presence.length > 0) {
+      // When there is an active map, only include users who have joined that
+      // specific map room (currentMapId === mapId).  Users who have only
+      // opened the campaign lobby (currentMapId === null) must NOT appear in
+      // the party panel — they haven't joined the session/map yet.
+      // Exception: always include the current user themselves since they're
+      // actively on the MapPage — their own map:join may still be in-flight
+      // (campaign:join fires first, map:join follows in the next tick).
+      // When mapId is null (lobby-only view), fall through to the fallback
+      // so the lobby itself is not broken.
+      const sessionPresence = mapId
+        ? presence.filter(
+            (entry) => entry.currentMapId === mapId || entry.userId === userId,
+          )
+        : presence;
 
-      if (import.meta.env.DEV) {
-        console.debug('[useSessionData] party derived from presence', {
-          campaignId,
-          joinedUserIds: nonDmPresence.map((entry) => entry.userId),
-          partyUserIds: joinedParty.map((member) => member.id),
-          selfUserId: userId,
-        });
+      if (sessionPresence.length > 0) {
+        const joinedParty = sessionPresence
+          .map((entry) => buildPartyMember(entry, playerByUserId.get(entry.userId)))
+          // DM always appears first in the list
+          .sort((a, b) => {
+            if (a.isDm && !b.isDm) return -1;
+            if (!a.isDm && b.isDm) return 1;
+            return 0;
+          });
+
+        if (import.meta.env.DEV) {
+          console.debug('[useSessionData] party derived from map presence', {
+            campaignId,
+            mapId,
+            allPresenceUserIds: presence.map((entry) => entry.userId),
+            sessionPresenceUserIds: sessionPresence.map((entry) => entry.userId),
+            partyUserIds: joinedParty.map((member) => member.id),
+            selfUserId: userId,
+          });
+        }
+
+        return joinedParty;
       }
 
-      return joinedParty;
+      // All present users are in the campaign lobby but none have joined the
+      // active map yet — show an empty party rather than the unfiltered lobby list.
+      if (mapId) {
+        return [];
+      }
     }
 
-    const nonDmPlayers = campaignPlayers.filter((p) => p.userId !== dmUserId);
-
-    if (nonDmPlayers.length === 0) {
-      // Fall back to token-based list when campaign/presence data isn't loaded yet.
-      const characterTokens = tokens.filter((t) => t.tokenType === 'character');
+    // Fall back to token-based list when campaign/presence data isn't loaded yet.
+    const characterTokens = tokens.filter((t) => t.tokenType === 'character');
+    if (characterTokens.length > 0) {
       return characterTokens.map((t): PartyMember => ({
         id: t.characterId ?? t.id,
         characterId: t.characterId ?? null,
+        playerName: t.label ?? 'Unknown',
+        characterName: t.label ?? null,
         name: t.label ?? 'Unknown',
         className: '—',
         level: 1,
@@ -135,10 +180,12 @@ export function useSessionData({
         initiativeBonus: 0,
         portraitUrl: t.imageUrl ?? null,
         isOwn: false,
+        isDm: false,
       }));
     }
 
-    const fallbackParty = nonDmPlayers.map((player): PartyMember =>
+    // Final fallback: campaign player list (excludes DM since DM has no player row)
+    const fallbackParty = campaignPlayers.map((player): PartyMember =>
       buildPartyMember(
         {
           userId: player.userId,
@@ -150,13 +197,13 @@ export function useSessionData({
     if (import.meta.env.DEV) {
       console.debug('[useSessionData] party falling back to assigned players', {
         campaignId,
-        assignedUserIds: nonDmPlayers.map((player) => player.userId),
+        assignedUserIds: campaignPlayers.map((player) => player.userId),
         selfUserId: userId,
       });
     }
 
     return fallbackParty;
-  }, [campaign?.dmUserId, campaignId, campaignPlayers, presence, tokens, userId]);
+  }, [campaign?.dmUserId, campaignId, campaignPlayers, mapId, presence, tokens, userId]);
 
   // Build a mock initiative list from all tokens (sorted by a stable pseudo-roll)
   const initiative = useMemo<InitiativeEntry[]>(() => {

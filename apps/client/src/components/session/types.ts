@@ -37,6 +37,11 @@ export interface PartyMember {
   id: string;
   /** The character assigned to this player in the campaign (may be null). */
   characterId?: string | null;
+  /** The player's username (account display name). */
+  playerName: string;
+  /** The character's name (or null when no character is assigned). */
+  characterName: string | null;
+  /** @deprecated use playerName / characterName instead */
   name: string;
   className: string;
   level: number;
@@ -47,6 +52,8 @@ export interface PartyMember {
   portraitUrl?: string | null;
   /** Whether this member belongs to the current user. */
   isOwn: boolean;
+  /** Whether this entry represents the campaign's DM. */
+  isDm?: boolean;
 }
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
