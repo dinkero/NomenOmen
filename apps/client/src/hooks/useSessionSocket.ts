@@ -54,7 +54,8 @@ import type {
   LightSource,
   TerrainZone,
   ChatMessageBroadcast,
-  DiceRollBroadcast,
+  DiceRollAckPayload,
+  DiceRollChatBroadcast,
   MapChangePayload,
   CampaignPlayersUpdatePayload,
   PresenceUpdatePayload,
@@ -363,11 +364,54 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       useSessionStore.getState().addChatMessage(msg);
     };
 
-    const handleDiceRoll = (payload: DiceRollBroadcast) => {
-      debugSessionSocket('RECV dice:roll', { messageId: payload.message.id, roller: payload.message.username, expression: payload.roll.expression, total: payload.roll.total, socketId: socket.id });
+    // ── dice:roll_ack — only the roller's socket receives this ───────────────
+    // Sent privately by the server after it rolls dice; other clients do NOT
+    // receive this event.  The roller plays its 3D animation, then reports back
+    // via dice:result, which triggers the server to broadcast dice:roll_chat to
+    // everyone in the campaign room.
+    const handleDiceRollAck = (payload: DiceRollAckPayload) => {
+      debugSessionSocket('RECV dice:roll_ack', { messageId: payload.messageId, expression: payload.roll.expression, total: payload.roll.total, socketId: socket.id });
+      const { roll, messageId, rollerUsername, campaignId: ackCampaignId } = payload;
+      const dice3dState = useDice3DStore.getState();
+
+      if (dice3dState.isEnabled) {
+        // ── Roller path (3D enabled): show animation, then confirm to server ─
+        const resolvePayload = {
+          expression: roll.expression,
+          dice: roll.dice,
+          modifier: roll.modifier,
+          total: roll.total,
+          rollerName: rollerUsername,
+        };
+
+        // Guard handles edge case of a rapid second roll arriving mid-animation.
+        if (dice3dState.phase === 'idle') {
+          // Transition to pending so the overlay becomes visible.
+          dice3dState.setPending(roll.expression);
+        }
+        // Transition to settled — Dice3DOverlay's settled effect will detect
+        // this phase change and start the dice-box animation.
+        // pendingMessageId is stored so useSessionSocket can emit dice:result
+        // when animationComplete becomes true.
+        dice3dState.resolve(resolvePayload, messageId);
+      } else {
+        // ── Roller path (3D disabled): confirm immediately, server broadcasts ─
+        if (socket.connected) {
+          socket.emit('dice:result', {
+            messageId,
+            campaignId: ackCampaignId,
+          });
+        }
+      }
+    };
+
+    // ── dice:roll_chat — broadcast to ALL clients after roller confirms ────────
+    // Sent by the server after the roller emits dice:result (or auto-timeout).
+    // Both the roller and spectators receive this and add it to the chat log.
+    const handleDiceRollChat = (payload: DiceRollChatBroadcast) => {
+      debugSessionSocket('RECV dice:roll_chat', { messageId: payload.message.id, roller: payload.message.username, total: payload.roll.total, socketId: socket.id });
       const { message, roll } = payload;
 
-      // Build the chat message that will eventually appear in the log.
       const rolls = roll.dice.flatMap((g) => g.results);
       const msg: SessionChatMessage = {
         id: message.id,
@@ -383,46 +427,7 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
         },
       };
 
-      // ── Synchronized 3D dice playback ────────────────────────────────────────
-      // Every client (roller AND spectators) goes through the SAME flow here:
-      //   idle → pending (setPending) → settled (resolve) → animation → complete
-      //
-      // The roller no longer calls setPending early (on button click). Instead,
-      // both the roller and spectators start the 3D animation here, triggered by
-      // the server's dice:roll broadcast — guaranteeing identical timing.
-      //
-      // • The chat message is deferred inside the store and only flushed to
-      //   the session log once onRollComplete fires (animationComplete=true),
-      //   so the result never appears in the log while dice are still mid-air.
-      // • If 3D dice are disabled or WebGL is unavailable, the message is
-      //   added immediately.
-      const dice3dState = useDice3DStore.getState();
-
-      if (dice3dState.isEnabled) {
-        const resolvePayload = {
-          expression: roll.expression,
-          dice: roll.dice,
-          modifier: roll.modifier,
-          total: roll.total,
-          rollerName: message.username,
-        };
-
-        // Both roller and spectators arrive here with phase === 'idle' because
-        // the roller no longer calls setPending on button click.
-        // Guard handles edge case of a rapid re-broadcast mid-animation.
-        if (dice3dState.phase === 'idle') {
-          // Transition to pending so the overlay becomes visible, then
-          // immediately resolve with the authoritative @value notation.
-          // The overlay's 'settled' effect starts the dice-box animation.
-          dice3dState.setPending(roll.expression);
-        }
-        // Transition to settled — overlay picks up resolvedRoll and rolls dice
-        // with the predetermined face values from the server.
-        dice3dState.resolve(resolvePayload, msg);
-      } else {
-        // 3D dice disabled — add message immediately.
-        useSessionStore.getState().addChatMessage(msg);
-      }
+      useSessionStore.getState().addChatMessage(msg);
     };
 
     const handleMapChange = (payload: MapChangePayload) => {
@@ -511,7 +516,8 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     socket.on('terrain:update', handleTerrainUpdate);
     socket.on('terrain:delete', handleTerrainDelete);
     socket.on('chat:message', handleChatMessage);
-    socket.on('dice:roll', handleDiceRoll);
+    socket.on('dice:roll_ack', handleDiceRollAck);
+    socket.on('dice:roll_chat', handleDiceRollChat);
     socket.on('map:change', handleMapChange);
     socket.on('campaign:players_update', handlePlayersUpdate);
     socket.on('presence:update', handlePresenceUpdate);
@@ -562,7 +568,8 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       socket.off('terrain:update', handleTerrainUpdate);
       socket.off('terrain:delete', handleTerrainDelete);
       socket.off('chat:message', handleChatMessage);
-      socket.off('dice:roll', handleDiceRoll);
+      socket.off('dice:roll_ack', handleDiceRollAck);
+      socket.off('dice:roll_chat', handleDiceRollChat);
       socket.off('map:change', handleMapChange);
       socket.off('campaign:players_update', handlePlayersUpdate);
       socket.off('presence:update', handlePresenceUpdate);
@@ -603,21 +610,33 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
-  // ── Deferred chat message flush ───────────────────────────────────────────
-  // When 3D dice are enabled, the dice:roll handler stores the chat message in
-  // deferredChatMessage instead of adding it to the session store immediately.
-  // This effect subscribes to the dice store and flushes the message the moment
-  // animationComplete becomes true (i.e., onRollComplete has fired), so the
-  // result appears in the chat log only after the dice visually settle.
+  // ── dice:result emit after animation completes ────────────────────────────
+  // When 3D dice are enabled, the roller plays a local animation before the
+  // chat result is broadcast.  This effect watches for animationComplete
+  // becoming true (onRollComplete fired) and emits dice:result to the server
+  // with the pendingMessageId from the dice:roll_ack payload.
+  // The server then broadcasts dice:roll_chat to the entire campaign room, so
+  // all clients (roller + spectators) receive the same chat message at the
+  // same time — after the roller has seen their dice settle.
   useEffect(() => {
     const unsub = useDice3DStore.subscribe((state, prevState) => {
-      // Only flush on the transition false → true; ignore subsequent renders
-      // where animationComplete remains true.
-      if (state.animationComplete && !prevState.animationComplete && state.deferredChatMessage) {
-        useSessionStore.getState().addChatMessage(state.deferredChatMessage);
-        if (import.meta.env.DEV) {
-          console.debug('[useSessionSocket] deferred chat message flushed after animationComplete', {
-            messageId: state.deferredChatMessage.id,
+      // Only emit on the transition false → true (i.e., when animation just completed).
+      if (state.animationComplete && !prevState.animationComplete && state.pendingMessageId) {
+        const socket = socketRef.current;
+        if (socket?.connected) {
+          if (import.meta.env.DEV) {
+            console.debug('[useSessionSocket] animation complete — emitting dice:result', {
+              messageId: state.pendingMessageId,
+              campaignId: campaignIdRef.current,
+            });
+          }
+          socket.emit('dice:result', {
+            messageId: state.pendingMessageId,
+            campaignId: campaignIdRef.current,
+          });
+        } else if (import.meta.env.DEV) {
+          console.warn('[useSessionSocket] animation complete but socket not connected — dice:result not sent', {
+            messageId: state.pendingMessageId,
           });
         }
       }
@@ -736,7 +755,7 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     [],
   );
 
-  /** Roll dice — server evaluates and echoes back via dice:roll. */
+  /** Roll dice — server sends private dice:roll_ack to roller; broadcasts dice:roll_chat to room after confirmation. */
   const emitDiceRoll = useCallback(
     (expression: string) => {
       const socket = socketRef.current;

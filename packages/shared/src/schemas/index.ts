@@ -222,6 +222,7 @@ export {
   tokenMovePayloadSchema,
   chatMessagePayloadSchema,
   diceRollPayloadSchema,
+  diceResultPayloadSchema,
   cursorMovePayloadSchema,
   // Server → Client broadcast schemas
   mapStatePayloadSchema,
@@ -251,6 +252,7 @@ export {
 export type {
   ChatMessagePayloadSchema,
   DiceRollPayloadSchema,
+  DiceResultPayloadSchema,
   DiceRollInputSchema,
   JoinCampaignPayloadSchema,
   JoinMapPayloadSchema,

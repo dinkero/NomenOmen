@@ -110,6 +110,15 @@ export const diceRollPayloadSchema = z.object({
     .max(100, 'Dice expression is too long'),
 });
 
+/**
+ * dice:result — Roller → server after animation completes.
+ * messageId correlates to the pending roll stored on the server.
+ */
+export const diceResultPayloadSchema = z.object({
+  messageId: z.string().uuid(),
+  campaignId: z.string().uuid(),
+});
+
 export const cursorMovePayloadSchema = z.object({
   mapId: z.string().uuid(),
   position: pointSchema,
@@ -257,6 +266,7 @@ export const campaignPlayersUpdatePayloadSchema = z.object({
 
 export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;
 export type DiceRollPayloadSchema = z.infer<typeof diceRollPayloadSchema>;
+export type DiceResultPayloadSchema = z.infer<typeof diceResultPayloadSchema>;
 export type DiceRollInputSchema = z.infer<typeof diceRollInputSchema>;
 export type JoinCampaignPayloadSchema = z.infer<typeof joinCampaignPayloadSchema>;
 export type JoinMapPayloadSchema = z.infer<typeof joinMapPayloadSchema>;

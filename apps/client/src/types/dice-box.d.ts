@@ -31,14 +31,33 @@ declare module '@3d-dice/dice-box' {
     offscreen?: boolean;
   }
 
+  /** Shape of a single die result within a roll group */
+  export interface DieResult {
+    /** The face-up value this die landed on */
+    value: number;
+    sides: number | string;
+    dieType: string;
+  }
+
+  /**
+   * Shape of a roll group returned by getRollResults() / onRollComplete.
+   * One group per distinct die notation term (e.g. "2d6" = one group with qty=2).
+   */
   export interface RollResult {
     /** Die notation (e.g. "2d20") */
     notation: string;
-    /** Individual die values */
+    /** die type string, e.g. "d20" */
+    dieType?: string;
+    /** Number of dice in this group */
+    qty: number;
+    /** Number of faces on each die */
+    sides: number | string;
+    /** Flat modifier for this group */
+    modifier: number;
+    /** Total value of this group (sum of die values + modifier) */
     value: number;
-    sides: number;
-    /** All results in the roll group */
-    results?: RollResult[];
+    /** Individual die results */
+    rolls: DieResult[];
   }
 
   export default class DiceBox {
@@ -58,9 +77,10 @@ declare module '@3d-dice/dice-box' {
     init(): Promise<DiceBox>;
 
     /**
-     * Roll dice using standard NdM notation.
-     * To predetermine results use the `@value` syntax:
-     *   "2d20@17,4"  → dice land on 17 and 4
+     * Roll dice using standard NdM notation, e.g. "2d20" or "2d6+4".
+     * Note: @3d-dice/dice-box does NOT support @value face-forcing syntax.
+     * The physics simulation is non-deterministic; face-up values are returned
+     * via onRollComplete and can be captured to display the visible result.
      */
     roll(notation: string | string[]): Promise<RollResult[]>;
 

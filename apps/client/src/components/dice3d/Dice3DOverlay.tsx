@@ -1,25 +1,32 @@
 // ---------------------------------------------------------------------------
 // Dice3DOverlay.tsx — Fullscreen fixed overlay that renders 3D dice
 //
-// Lifecycle (synchronized across all clients):
+// Lifecycle (roller only — spectators skip this entirely):
 //   1. Overlay mounts once inside MapPage, always in the DOM but invisible
 //      when phase === 'idle'.
-//   2. When phase transitions to 'settled' (server result arrived on every
-//      client), dice-box is lazy-loaded if needed and rolls with the
-//      authoritative @value notation so EVERY client sees the same faces.
+//   2. When phase transitions to 'settled' (server result arrived on the
+//      roller's client), dice-box is lazy-loaded if needed and plays a
+//      cosmetic roll animation with the plain die-count notation (e.g. "2d20").
 //   3. dice-box fires onRollComplete when the physics simulation finishes.
-//      Only then does the result banner appear and the deferred chat message
-//      get flushed. Auto-dismiss starts from this moment.
+//      Only then does the result banner appear. Auto-dismiss starts from
+//      this moment. The roller's socket emits dice:result to the server,
+//      which broadcasts dice:roll_chat to the campaign room.
 //   4. The user can click the overlay or press Escape to dismiss early.
 //
-// Synchronization guarantee:
-//   - For the ROLLER: setPending is NOT called locally on click. Instead,
-//     both roller and spectators call resolve() when the dice:roll broadcast
-//     arrives. This means both start the 3D animation at the same moment.
-//   - Both paths execute a single dice-box.roll() with @value notation so
-//     every client's dice land on the same faces.
-//   - The result banner is withheld until onRollComplete fires, so no client
-//     sees the total while dice are still mid-air.
+// Visibility model (server-authoritative result, cosmetic animation):
+//   - The 3D animation is shown ONLY on the rolling client. Spectators never
+//     see the overlay; they receive the chat result immediately when the
+//     dice:roll_chat broadcast arrives (useSessionSocket's handleDiceRollChat).
+//   - @3d-dice/dice-box runs a non-deterministic physics simulation locally.
+//     The face-up values from the physics engine are intentionally ignored.
+//   - When onRollComplete fires, resolveFromPhysics() simply sets
+//     animationComplete = true to gate the result banner and chat flush.
+//     The server-authoritative resolvedRoll is used for the banner.
+//     After onRollComplete, the roller emits dice:result so the server
+//     can broadcast dice:roll_chat to all players in the campaign room.
+//   - Spectators always see the server-authoritative result (no 3D animation).
+//   - The result banner is withheld until onRollComplete fires, so the
+//     roller never sees the total while dice are still mid-air.
 //
 // Performance:
 //   - dice-box is imported dynamically so it does not inflate the initial
@@ -30,6 +37,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useDice3DStore } from '../../stores/dice3dStore';
+import type { PhysicsRollGroup } from '../../stores/dice3dStore';
 import {
   DICE_BOX_CONFIG,
   DICE_BOX_SELECTOR,
@@ -46,17 +54,19 @@ type DiceBoxInstance = any;
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Build the dice-box `@value` notation from the authoritative roll result.
- * Example: 2d20 that rolled [17, 4] → "2d20@17,4"
+ * Build a plain dice-box notation from the authoritative roll result.
+ * Example: a group with count=2, sides=20 → "2d20"
  *
- * The @value notation is what tells dice-box which face to land on, ensuring
- * all clients see the exact same result as the server returned.
+ * @3d-dice/dice-box does NOT support @value or any face-forcing syntax.
+ * We send plain notation (e.g. "2d20") and let the physics engine run freely.
+ * The animation is purely cosmetic — the server-authoritative result is used
+ * for both the banner and chat message regardless of what the dice show.
  */
-function buildPredeterminedNotation(
+function buildPlainNotation(
   dice: Array<{ count: number; sides: number; results: number[] }>,
 ): string {
   return dice
-    .map((group) => `${group.count}d${group.sides}@${group.results.join(',')}`)
+    .map((group) => `${group.count}d${group.sides}`)
     .join(' ');
 }
 
@@ -157,17 +167,39 @@ export function Dice3DOverlay() {
   const animTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Guard ref: prevents the settled effect from starting a new dice-box
+  // animation when one is already in progress.  Without this, spurious
+  // re-renders could call roll() multiple times.
+  const rollingInProgressRef = useRef(false);
   const [initError, setInitError] = useState<string | null>(null);
   // isFading: true during the fade-out animation before full dismiss
   const [isFading, setIsFading] = useState(false);
 
+  // Ref that mirrors resolvedRoll so the settled effect can read it
+  // without adding resolvedRoll to the dependency array (which would
+  // re-trigger the effect on every store render and cause double/triple
+  // animation starts).
+  const resolvedRollRef = useRef(resolvedRoll);
+  useEffect(() => {
+    resolvedRollRef.current = resolvedRoll;
+  }, [resolvedRoll]);
+
   // isVisible: show the overlay when any roll is in progress
   const isVisible = phase !== 'idle';
 
-  // When phase returns to idle, reset fade state
+  // When phase returns to idle, reset fade state.
+  // NOTE: rollingInProgressRef is intentionally NOT reset here.
+  // It is only cleared in the dismiss() path (via the settled effect's
+  // cleanup function) so that a phase reset caused by rapid re-resolve
+  // (a second roll arriving while the first banner is still visible)
+  // does not prematurely unblock the guard and cause duplicate animations.
   useEffect(() => {
     if (phase === 'idle') {
       setIsFading(false);
+      // Safe to reset here because dismiss() only fires after the animation
+      // completes (or is forcibly skipped). At this point no concurrent
+      // animation is running, so clearing the guard is always correct.
+      rollingInProgressRef.current = false;
     }
   }, [phase]);
 
@@ -237,8 +269,12 @@ export function Dice3DOverlay() {
 
           // Wire the completion callback once, right after init.
           // This fires when all dice in a roll have settled in the physics sim.
-          instance.onRollComplete = () => {
-            useDice3DStore.getState().setAnimationComplete();
+          // resolveFromPhysics() sets animationComplete = true to gate the
+          // result banner and chat message flush.  The physics face-up values
+          // are intentionally ignored; the server-authoritative result is used.
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          instance.onRollComplete = (results: any[]) => {
+            useDice3DStore.getState().resolveFromPhysics((results ?? []) as PhysicsRollGroup[]);
           };
           diceBoxRef.current = instance;
         } catch (err) {
@@ -258,13 +294,46 @@ export function Dice3DOverlay() {
     }
   }, []);
 
-  // ── Phase: settled → roll with authoritative @value notation ───────────────
-  // This executes on EVERY client (roller and spectators) because useSessionSocket
-  // calls resolve() on every connected client when the dice:roll broadcast arrives.
-  // The roller no longer calls setPending() early — both paths are identical.
+  // ── Phase: settled → play cosmetic dice animation ─────────────────────────
+  // This executes ONLY on the roller's client because useSessionSocket only
+  // calls setPending() + resolve() when the local user matches the broadcaster.
+  // Spectators skip this overlay entirely; they receive the chat result
+  // immediately in handleDiceRollChat without going through the dice3dStore.
+  //
+  // dice-box physics is non-deterministic and purely cosmetic.  When
+  // onRollComplete fires, resolveFromPhysics() sets animationComplete=true
+  // to gate the result banner and chat flush.  The server-authoritative
+  // values in resolvedRoll are used unchanged for the result banner.
 
   useEffect(() => {
-    if (phase !== 'settled' || !resolvedRoll || !isEnabled) return;
+    if (phase !== 'settled' || !isEnabled) return;
+
+    // Read the roll from the ref so we do NOT add resolvedRoll to this
+    // effect's dependency array.  Adding it would cause the effect to
+    // re-fire every time resolvedRoll's object identity changes (which
+    // happens on each Zustand update), producing double/triple animations.
+    const roll = resolvedRollRef.current;
+    if (!roll) return;
+
+    // Prevent concurrent animations.  The guard is only cleared when
+    // dismiss() resets the phase to 'idle' (see the phase==='idle' effect
+    // above) or in this effect's own cleanup.  It is intentionally NOT
+    // cleared mid-roll so that a rapid second resolve() arriving while the
+    // first animation runs does not trigger another animation start.
+    if (rollingInProgressRef.current) {
+      if (import.meta.env.DEV) {
+        console.debug('[Dice3DOverlay] settled effect skipped — roll already in progress');
+      }
+      return;
+    }
+    rollingInProgressRef.current = true;
+
+    if (import.meta.env.DEV) {
+      console.debug('[Dice3DOverlay] settled effect fired — starting dice animation', {
+        total: roll.total,
+        expression: roll.expression,
+      });
+    }
 
     let cancelled = false;
 
@@ -274,10 +343,11 @@ export function Dice3DOverlay() {
 
       if (ok && diceBoxRef.current) {
         try {
-          // Build @value notation — dice land on the server-authoritative faces.
-          // This is the key to face alignment: every client uses the SAME values
-          // from the server broadcast, so all clients see the same face up.
-          const notation = buildPredeterminedNotation(resolvedRoll.dice);
+          // Use plain notation (e.g. "2d20") — dice-box does NOT support @value
+          // face-forcing syntax. The physics engine runs freely; when it finishes
+          // onRollComplete fires and resolveFromPhysics() sets animationComplete
+          // to gate the server-authoritative banner and chat message.
+          const notation = buildPlainNotation(roll.dice);
           // Clear any previous roll (handles rapid successive rolls)
           await diceBoxRef.current.clear();
           setRolling();
@@ -309,12 +379,16 @@ export function Dice3DOverlay() {
 
     return () => {
       cancelled = true;
+      // Do NOT clear rollingInProgressRef here — it must stay true until
+      // dismiss() (phase → idle) so a re-render during the animation does not
+      // start a duplicate roll.  The idle-phase effect is the single owner of
+      // the reset.
       if (animTimeoutRef.current) {
         clearTimeout(animTimeoutRef.current);
         animTimeoutRef.current = null;
       }
     };
-  }, [phase, resolvedRoll, isEnabled, ensureInitialized, setRolling]);
+  }, [phase, isEnabled, ensureInitialized, setRolling]);
 
   // ── animationComplete → start dismiss timer ─────────────────────────────────
   // The banner appears as soon as animationComplete becomes true.

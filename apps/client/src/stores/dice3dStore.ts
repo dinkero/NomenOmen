@@ -1,31 +1,49 @@
 // ---------------------------------------------------------------------------
 // dice3dStore.ts — Zustand store for 3D dice animation state
 //
-// State machine:
+// State machine (roller's client only — spectators never enter this FSM):
 //   idle  ──setPending()──▶  pending  ──setRolling()──▶  rolling
-//   rolling ──resolve()──▶  settled  ──setAnimationComplete()──▶  (banner)
+//   Any state ──resolve()──▶  settled  ──setAnimationComplete()──▶  (banner)
 //   Any state ──dismiss()──▶  idle
 //
-// Key change from original: the result banner is now shown only AFTER the
-// physics simulation fires onRollComplete (animationComplete === true).
-// Chat messages are deferred the same way — they are stored as
-// deferredChatMessage and flushed once animationComplete becomes true.
+// The result banner is shown only AFTER the physics simulation fires
+// onRollComplete (animationComplete === true).
+//
+// Two-phase dice protocol:
+//   1. Roller receives dice:roll_ack from server (private socket emit).
+//      resolve(roll, messageId) is called — stores the result and the
+//      messageId needed to confirm back to the server.
+//   2. Dice3DOverlay plays the animation. When onRollComplete fires,
+//      resolveFromPhysics() sets animationComplete = true.
+//   3. useSessionSocket subscribes to animationComplete and emits
+//      dice:result to the server with pendingMessageId.
+//   4. Server broadcasts dice:roll_chat to the campaign room.
+//
+// resolve() always resets animationComplete to false so each new roll
+// guarantees a clean false → true transition when resolveFromPhysics()
+// fires, even if a second roll arrives while the first banner is visible.
+//
+// The 3D dice animation is purely cosmetic.  The physics face-up values are
+// intentionally ignored; the server-authoritative roll result is used for
+// both the result banner and the chat message so every player sees the same
+// values.
+//
+// Spectators skip this store entirely: useSessionSocket's handleDiceRollChat
+// adds the chat message to sessionStore immediately when dice:roll_chat
+// arrives (all clients receive this broadcast after the roller confirms).
 //
 // Usage:
-//   • ChatWidget calls setPending(notation) when the user clicks Roll.
-//   • The overlay starts a single @value roll (no double-roll) and calls
-//     setRolling() once dice-box has started the physics simulation.
-//   • useSessionSocket calls resolve(roll) when the dice:roll broadcast
-//     arrives, also storing the chat message via setDeferredChat().
-//   • The overlay wires onRollComplete → setAnimationComplete().
-//   • useSessionSocket subscribes to animationComplete and flushes the
-//     deferred chat message when it becomes true.
+//   • useSessionSocket calls setPending(notation) + resolve(roll, messageId)
+//     ONLY when the local user receives dice:roll_ack (they are the roller).
+//   • The overlay plays a cosmetic dice animation. When dice-box's
+//     onRollComplete fires, resolveFromPhysics() sets animationComplete=true
+//     (without overriding any values) to gate the banner.
+//   • useSessionSocket subscribes to animationComplete and emits dice:result.
 //   • The overlay calls dismiss() after the banner auto-dismisses.
 // ---------------------------------------------------------------------------
 
 import { create } from 'zustand';
 import { DICE_3D_ENABLED_KEY } from '../components/dice3d/dice3d.config';
-import type { SessionChatMessage } from '../components/session/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -49,6 +67,25 @@ export interface Dice3DRollResult {
 
 type AnimationPhase = 'idle' | 'pending' | 'rolling' | 'settled';
 
+/**
+ * Shape of a single roll group returned by dice-box's onRollComplete callback.
+ * Each group corresponds to one dice notation term (e.g. "2d6").
+ */
+export interface PhysicsRollGroup {
+  /** die type, e.g. "d20" */
+  dieType: string;
+  /** number of dice in this group */
+  qty: number;
+  /** faces on each die */
+  sides: number | string;
+  /** flat modifier for this group */
+  modifier: number;
+  /** total value of the group (sum of rolls + modifier) */
+  value: number;
+  /** individual die results */
+  rolls: Array<{ value: number; sides: number | string; dieType: string }>;
+}
+
 interface Dice3DState {
   /** Whether the 3D dice overlay is enabled (user preference) */
   isEnabled: boolean;
@@ -56,22 +93,22 @@ interface Dice3DState {
   phase: AnimationPhase;
   /** Notation string from the pending roll request */
   pendingNotation: string | null;
-  /** Resolved roll result from the server */
+  /** Resolved roll result from the server (server-authoritative) */
   resolvedRoll: Dice3DRollResult | null;
 
   /**
    * True once dice-box's onRollComplete fires after the settled roll.
-   * The result banner and chat message are withheld until this becomes true.
+   * The result banner is withheld until this becomes true.
+   * useSessionSocket watches this to emit dice:result to the server.
    */
   animationComplete: boolean;
 
   /**
-   * Chat message that should be added to the session store only after the
-   * dice animation completes, so the result doesn't appear in the log
-   * while the dice are still mid-air.
-   * When 3D dice are disabled, this is always null (message added immediately).
+   * The messageId from the dice:roll_ack payload.
+   * Used by useSessionSocket to send dice:result back to the server once
+   * animationComplete becomes true.  Cleared on dismiss().
    */
-  deferredChatMessage: SessionChatMessage | null;
+  pendingMessageId: string | null;
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
@@ -81,9 +118,9 @@ interface Dice3DState {
   setEnabled(enabled: boolean): void;
 
   /**
-   * Called when ANY client (roller or spectator) receives the dice:roll
-   * broadcast (or, for the roller, when they click Roll before the server
-   * responds). Transitions from idle → pending so the overlay can start.
+   * Called on the roller's client when the dice:roll_ack arrives.
+   * Transitions from idle → pending so the overlay becomes visible.
+   * Spectators never call this — they receive the chat result via dice:roll_chat.
    */
   setPending(notation: string): void;
 
@@ -94,16 +131,31 @@ interface Dice3DState {
   setRolling(): void;
 
   /**
-   * Called by useSessionSocket when the dice:roll broadcast arrives.
-   * Provides the authoritative die values for the overlay to settle on.
-   * The chat message is deferred here and flushed after animationComplete.
+   * Called by useSessionSocket on the roller's client when dice:roll_ack
+   * arrives.  Stores the server-authoritative roll result and the messageId
+   * needed to confirm back to the server after animation completes.
+   *
+   * Also resets animationComplete to false so that each new resolve() call
+   * always produces a clean false → true transition when resolveFromPhysics()
+   * fires, ensuring the dice:result emit subscription always triggers even when
+   * a second roll arrives before the first has been dismissed.
    */
-  resolve(roll: Dice3DRollResult, deferredMsg: SessionChatMessage): void;
+  resolve(roll: Dice3DRollResult, messageId: string): void;
+
+  /**
+   * Called by the Dice3DOverlay when dice-box's onRollComplete fires.
+   * Gates the result banner by setting animationComplete = true.
+   * The server-authoritative resolvedRoll is kept unchanged.
+   *
+   * The 3D dice animation is purely cosmetic — the face-up values from the
+   * local physics simulation are intentionally ignored.
+   */
+  resolveFromPhysics(physicsGroups: PhysicsRollGroup[]): void;
 
   /**
    * Called by the Dice3DOverlay when dice-box's onRollComplete fires —
    * i.e. the physics simulation has finished and dice are visually at rest.
-   * This gates both the result banner and the deferred chat message.
+   * This gates the result banner.
    */
   setAnimationComplete(): void;
 
@@ -132,7 +184,7 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
   pendingNotation: null,
   resolvedRoll: null,
   animationComplete: false,
-  deferredChatMessage: null,
+  pendingMessageId: null,
 
   setEnabled(enabled) {
     try {
@@ -149,7 +201,7 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
       pendingNotation: notation,
       resolvedRoll: null,
       animationComplete: false,
-      deferredChatMessage: null,
+      pendingMessageId: null,
     });
   },
 
@@ -157,8 +209,31 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
     set((s) => (s.phase === 'pending' ? { phase: 'rolling' } : {}));
   },
 
-  resolve(roll, deferredMsg) {
-    set({ resolvedRoll: roll, phase: 'settled', deferredChatMessage: deferredMsg });
+  resolve(roll, messageId) {
+    // Reset animationComplete to false so that when resolveFromPhysics() later
+    // sets it to true, the dice:result emit subscription in useSessionSocket
+    // always sees a clean false → true transition — even if this resolve()
+    // is called while a previous roll's animation is still completing
+    // (phase !== 'idle', animationComplete still true from the prior cycle).
+    // Without this reset the subscription's `!prevState.animationComplete`
+    // guard blocks the emit and the server never gets the confirmation.
+    set({
+      resolvedRoll: roll,
+      phase: 'settled',
+      animationComplete: false,
+      pendingMessageId: messageId,
+    });
+  },
+
+  resolveFromPhysics(_physicsGroups) {
+    // The 3D dice animation is purely cosmetic.  We intentionally ignore the
+    // physics face-up values and keep the server-authoritative resolvedRoll
+    // unchanged so that the result banner shows the correct server values.
+    //
+    // Setting animationComplete triggers the useSessionSocket subscription
+    // which emits dice:result to the server, causing it to broadcast
+    // dice:roll_chat to the campaign room.
+    set({ animationComplete: true });
   },
 
   setAnimationComplete() {
@@ -171,7 +246,7 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
       pendingNotation: null,
       resolvedRoll: null,
       animationComplete: false,
-      deferredChatMessage: null,
+      pendingMessageId: null,
     });
   },
 }));

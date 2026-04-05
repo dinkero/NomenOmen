@@ -106,6 +106,12 @@ export const WS_EVENTS = {
   // ── Chat / Dice ──────────────────────────────────────────────────────
   CHAT_MESSAGE: 'chat:message',
   DICE_ROLL: 'dice:roll',
+  /** Server → roller only: private ack with the authoritative result */
+  DICE_ROLL_ACK: 'dice:roll_ack',
+  /** Roller → server: animation completed, please broadcast result to room */
+  DICE_RESULT: 'dice:result',
+  /** Server → all: final chat broadcast after roller confirms or timeout */
+  DICE_ROLL_CHAT: 'dice:roll_chat',
 
   // ── Cursor / presence ────────────────────────────────────────────────
   CURSOR_MOVE: 'cursor:move',
@@ -293,6 +299,41 @@ export interface DiceRollBroadcast {
   animationSeed?: number;
 }
 
+/**
+ * dice:roll_ack — Server → roller's socket only (NOT broadcast to room).
+ * Sent after the server has rolled dice; roller plays animation then confirms.
+ */
+export interface DiceRollAckPayload {
+  /** Server-generated message ID for later correlation with dice:result */
+  messageId: string;
+  /** The authoritative roll result */
+  roll: DiceRollResult;
+  /** The roller's username from JWT */
+  rollerUsername: string;
+  /** Campaign context for the pending result */
+  campaignId: string;
+  /** Animation seed for reproducible trajectory — reserved for future use */
+  animationSeed: number;
+}
+
+/**
+ * dice:result — Roller → server after animation completes.
+ * Server correlates messageId to the pending roll and broadcasts chat.
+ */
+export interface DiceResultPayload {
+  /** The messageId from the dice:roll_ack — server correlates to pending roll */
+  messageId: string;
+  /** Campaign context */
+  campaignId: string;
+}
+
+/**
+ * dice:roll_chat — Server → all clients in the campaign room.
+ * Broadcast after roller confirms animation or timeout fires.
+ * Identical shape to DiceRollBroadcast; keeping a named alias for clarity.
+ */
+export type DiceRollChatBroadcast = DiceRollBroadcast;
+
 // -- Cursor / presence payloads ---------------------------------------------
 
 export interface CursorMovePayload {
@@ -366,6 +407,8 @@ export interface ServerToClientEvents {
   [WS_EVENTS.TERRAIN_DELETE]: (payload: TerrainDeletePayload) => void;
   [WS_EVENTS.CHAT_MESSAGE]: (payload: ChatMessageBroadcast) => void;
   [WS_EVENTS.DICE_ROLL]: (payload: DiceRollBroadcast) => void;
+  [WS_EVENTS.DICE_ROLL_ACK]: (payload: DiceRollAckPayload) => void;
+  [WS_EVENTS.DICE_ROLL_CHAT]: (payload: DiceRollChatBroadcast) => void;
   [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMoveBroadcast) => void;
   [WS_EVENTS.PRESENCE_UPDATE]: (payload: PresenceUpdatePayload) => void;
   [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
@@ -399,6 +442,7 @@ export interface ClientToServerEvents {
   [WS_EVENTS.TERRAIN_DELETE]: (payload: TerrainDeletePayload) => void;
   [WS_EVENTS.CHAT_MESSAGE]: (payload: ChatMessagePayload) => void;
   [WS_EVENTS.DICE_ROLL]: (payload: DiceRollPayload) => void;
+  [WS_EVENTS.DICE_RESULT]: (payload: DiceResultPayload) => void;
   [WS_EVENTS.CURSOR_MOVE]: (payload: CursorMovePayload) => void;
   /**
    * DM sends this to set the active map for the campaign session.

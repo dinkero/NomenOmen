@@ -42,6 +42,7 @@ import {
   terrainDeletePayloadSchema,
   chatMessagePayloadSchema,
   diceRollPayloadSchema,
+  diceResultPayloadSchema,
   cursorMovePayloadSchema,
   mapChangePayloadSchema,
 } from '@baldur/shared';
@@ -54,6 +55,7 @@ import type {
   LightSource,
   TerrainZone,
   ChatMessage,
+  DiceRollResult,
   GridType,
   TokenType,
   FogShape,
@@ -85,6 +87,26 @@ import {
   setUserMap,
 } from './presence.js';
 import { rollDice } from './dice.js';
+
+// ── Pending dice rolls (two-phase protocol) ────────────────────────────────
+//
+// When a player rolls dice, we store the authoritative result here while the
+// roller's client plays its 3D animation.  Once the roller confirms via
+// dice:result, we flush to dice:roll_chat for the entire campaign room.
+// A safety timeout auto-flushes after 15 seconds so the game is never stuck.
+
+/** Safety timeout before auto-broadcasting a pending dice roll (ms). */
+const DICE_RESULT_TIMEOUT_MS = 15_000;
+
+interface PendingRoll {
+  message: ChatMessage;
+  roll: DiceRollResult;
+  campaignId: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** Module-scoped map: messageId → pending roll awaiting roller confirmation. */
+const pendingRolls = new Map<string, PendingRoll>();
 
 // ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
 
@@ -1037,6 +1059,13 @@ export function registerSocketHandlers(
   });
 
   // ── dice:roll ──────────────────────────────────────────────────────────────
+  // Two-phase protocol:
+  //   Phase 1: Roll dice server-side, emit dice:roll_ack to the roller's
+  //            socket only (not the campaign room).  Store the pending result
+  //            in pendingRolls keyed by messageId with a 15-second safety timer.
+  //   Phase 2: When the roller's client sends dice:result (animation complete),
+  //            flush the pending result as dice:roll_chat to the campaign room.
+  //            If the roller never confirms, the safety timer auto-flushes.
   socket.on(EV.DICE_ROLL, (payload) => {
     guard(socket, async () => {
       const data = diceRollPayloadSchema.parse(payload);
@@ -1045,9 +1074,11 @@ export function registerSocketHandlers(
       await assertCampaignMember(userId, data.campaignId);
 
       const roll = rollDice(data.expression);
+      const messageId = uuidv4();
+      const animationSeed = Math.floor(Math.random() * 0xffffffff);
 
       const message: ChatMessage = {
-        id: uuidv4(),
+        id: messageId,
         campaignId: data.campaignId,
         mapId: data.mapId,
         userId,
@@ -1059,15 +1090,60 @@ export function registerSocketHandlers(
         createdAt: new Date().toISOString(),
       };
 
-      const diceRecipients = await io.in(campaignRoom(data.campaignId)).fetchSockets();
-      debugRT('BROADCAST dice:roll', { messageId: message.id, campaignId: data.campaignId, total: roll.total, recipientCount: diceRecipients.length, recipientSocketIds: diceRecipients.map(s => s.id) });
-      // Generate an opaque seed for future deterministic throw-trajectory replay.
-      // Clients receive it now but do not yet consume it.
-      const animationSeed = Math.floor(Math.random() * 0xffffffff);
-      io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL, {
-        message,
+      // Safety auto-flush: if the roller never sends dice:result within
+      // DICE_RESULT_TIMEOUT_MS, broadcast the chat message to everyone anyway
+      // so the game isn't stuck.
+      const timer = setTimeout(() => {
+        const pending = pendingRolls.get(messageId);
+        if (!pending) return;
+        pendingRolls.delete(messageId);
+        debugRT('TIMEOUT dice:result — auto-flushing', { messageId, campaignId: data.campaignId });
+        io.to(campaignRoom(pending.campaignId)).emit(EV.DICE_ROLL_CHAT, {
+          message: pending.message,
+          roll: pending.roll,
+        });
+      }, DICE_RESULT_TIMEOUT_MS);
+
+      pendingRolls.set(messageId, { message, roll, campaignId: data.campaignId, timer });
+
+      debugRT('EMIT dice:roll_ack to roller only', { messageId, campaignId: data.campaignId, total: roll.total, socketId: socket.id });
+      // Phase 1: send the authoritative result only to the roller's socket.
+      // Other clients will receive dice:roll_chat after the roller confirms.
+      socket.emit(EV.DICE_ROLL_ACK, {
+        messageId,
         roll,
+        rollerUsername: username,
+        campaignId: data.campaignId,
         animationSeed,
+      });
+    });
+  });
+
+  // ── dice:result ────────────────────────────────────────────────────────────
+  // Roller's client emits this after the 3D animation completes (or immediately
+  // if 3D dice are disabled).  We flush the pending roll as dice:roll_chat to
+  // the entire campaign room so all players see the same result in chat.
+  socket.on(EV.DICE_RESULT, (payload) => {
+    guard(socket, async () => {
+      const data = diceResultPayloadSchema.parse(payload);
+      debugRT('RECV dice:result', { messageId: data.messageId, campaignId: data.campaignId, userId, socketId: socket.id });
+
+      await assertCampaignMember(userId, data.campaignId);
+
+      const pending = pendingRolls.get(data.messageId);
+      if (!pending) {
+        // Already flushed by the safety timeout or a duplicate confirmation.
+        debugRT('dice:result — pending roll not found (already flushed?)', { messageId: data.messageId });
+        return;
+      }
+
+      clearTimeout(pending.timer);
+      pendingRolls.delete(data.messageId);
+
+      debugRT('BROADCAST dice:roll_chat', { messageId: data.messageId, campaignId: data.campaignId, total: pending.roll.total });
+      io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL_CHAT, {
+        message: pending.message,
+        roll: pending.roll,
       });
     });
   });
