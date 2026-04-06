@@ -20,32 +20,19 @@ import type {
 // ── Maps ──────────────────────────────────────────────────────────────────
 
 export async function listMaps(campaignId: string): Promise<GameMap[]> {
-  const data = await apiFetch<MapListResponse>(
-    `/campaigns/${campaignId}/maps`,
-  );
+  const data = await apiFetch<MapListResponse>(`/campaigns/${campaignId}/maps`);
   return data.maps;
 }
 
-export async function getMap(
-  campaignId: string,
-  mapId: string,
-): Promise<MapDetailResponse> {
-  return apiFetch<MapDetailResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}`,
-  );
+export async function getMap(campaignId: string, mapId: string): Promise<MapDetailResponse> {
+  return apiFetch<MapDetailResponse>(`/campaigns/${campaignId}/maps/${mapId}`);
 }
 
-export async function createMap(
-  campaignId: string,
-  input: CreateMapInput,
-): Promise<GameMap> {
-  const data = await apiFetch<MapResponse>(
-    `/campaigns/${campaignId}/maps`,
-    {
-      method: 'POST',
-      body: JSON.stringify(input),
-    },
-  );
+export async function createMap(campaignId: string, input: CreateMapInput): Promise<GameMap> {
+  const data = await apiFetch<MapResponse>(`/campaigns/${campaignId}/maps`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
   return data.map;
 }
 
@@ -54,20 +41,14 @@ export async function updateMap(
   mapId: string,
   input: UpdateMapInput,
 ): Promise<GameMap> {
-  const data = await apiFetch<MapResponse>(
-    `/maps/${mapId}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    },
-  );
+  const data = await apiFetch<MapResponse>(`/maps/${mapId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
   return data.map;
 }
 
-export async function deleteMap(
-  _campaignId: string,
-  mapId: string,
-): Promise<void> {
+export async function deleteMap(_campaignId: string, mapId: string): Promise<void> {
   await apiFetch<void>(`/maps/${mapId}`, {
     method: 'DELETE',
   });
@@ -75,13 +56,8 @@ export async function deleteMap(
 
 // ── Tokens ────────────────────────────────────────────────────────────────
 
-export async function listTokens(
-  campaignId: string,
-  mapId: string,
-): Promise<TokenListResponse> {
-  return apiFetch<TokenListResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}/tokens`,
-  );
+export async function listTokens(campaignId: string, mapId: string): Promise<TokenListResponse> {
+  return apiFetch<TokenListResponse>(`/campaigns/${campaignId}/maps/${mapId}/tokens`);
 }
 
 export async function createToken(
@@ -89,13 +65,10 @@ export async function createToken(
   mapId: string,
   input: CreateTokenInput,
 ): Promise<TokenResponse> {
-  return apiFetch<TokenResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}/tokens`,
-    {
-      method: 'POST',
-      body: JSON.stringify(input),
-    },
-  );
+  return apiFetch<TokenResponse>(`/campaigns/${campaignId}/maps/${mapId}/tokens`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 export async function updateToken(
@@ -104,13 +77,10 @@ export async function updateToken(
   tokenId: string,
   input: UpdateTokenInput,
 ): Promise<TokenResponse> {
-  return apiFetch<TokenResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    },
-  );
+  return apiFetch<TokenResponse>(`/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }
 
 export async function deleteToken(
@@ -118,10 +88,9 @@ export async function deleteToken(
   mapId: string,
   tokenId: string,
 ): Promise<void> {
-  await apiFetch<void>(
-    `/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`,
-    { method: 'DELETE' },
-  );
+  await apiFetch<void>(`/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function moveToken(
@@ -131,25 +100,32 @@ export async function moveToken(
   x: number,
   y: number,
 ): Promise<TokenResponse> {
-  return apiFetch<TokenResponse>(
-    `/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}/move`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ x, y }),
-    },
-  );
+  return apiFetch<TokenResponse>(`/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}/move`, {
+    method: 'POST',
+    body: JSON.stringify({ x, y }),
+  });
 }
 
 // ── Map image upload (multipart) ──────────────────────────────────────────
 
+export interface GridDetectionInfo {
+  confidence: 'high' | 'medium' | 'low';
+  cellPx: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface UploadMapImageResponse extends MapResponse {
+  /** Present when the server detected a grid (confidence high or medium). */
+  gridDetection?: GridDetectionInfo;
+}
+
 /**
  * Upload a map background image via multipart/form-data.
- * Returns the updated map with the new imageUrl (a relative /uploads/… path).
+ * Returns the updated map with the new imageUrl (a relative /uploads/… path),
+ * plus an optional gridDetection field when auto-detection succeeded.
  */
-export async function uploadMapImage(
-  mapId: string,
-  file: File,
-): Promise<MapResponse> {
+export async function uploadMapImage(mapId: string, file: File): Promise<UploadMapImageResponse> {
   const formData = new FormData();
   formData.append('file', file);
 
@@ -172,7 +148,7 @@ export async function uploadMapImage(
       body: JSON.stringify({ refreshToken: useAuthStore.getState().refreshToken }),
     });
     if (refreshRes.ok) {
-      const data = await refreshRes.json() as { accessToken: string; refreshToken: string };
+      const data = (await refreshRes.json()) as { accessToken: string; refreshToken: string };
       useAuthStore.getState().setAccessToken(data.accessToken);
       useAuthStore.getState().setRefreshToken(data.refreshToken);
 
@@ -185,7 +161,7 @@ export async function uploadMapImage(
         const err = await retryRes.json();
         throw new Error((err as { message?: string }).message ?? 'Upload failed');
       }
-      return retryRes.json() as Promise<MapResponse>;
+      return retryRes.json() as Promise<UploadMapImageResponse>;
     }
   }
 
@@ -194,5 +170,5 @@ export async function uploadMapImage(
     throw new Error((err as { message?: string }).message ?? 'Upload failed');
   }
 
-  return res.json() as Promise<MapResponse>;
+  return res.json() as Promise<UploadMapImageResponse>;
 }

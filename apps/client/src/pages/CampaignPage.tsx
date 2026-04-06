@@ -154,6 +154,11 @@ export function CampaignPage() {
   const uploadMapImageMutation = useUploadMapImage(id!);
   // Track per-map upload status
   const [uploadingMapId, setUploadingMapId] = useState<string | null>(null);
+  // Grid detection feedback notification
+  const [gridNotice, setGridNotice] = useState<{
+    message: string;
+    type: 'success' | 'info';
+  } | null>(null);
 
   // ── Characters (player only) ───────────────────────────────────────────────
   const charactersQuery = useCharacters();
@@ -189,15 +194,12 @@ export function CampaignPage() {
   // replaces the players array, preventing an HTTP refetch race.
   useEffect(() => {
     if (storePlayers.length === 0) return;
-    queryClient.setQueryData<CampaignDetailResponse>(
-      ['campaigns', id],
-      (prev) => {
-        if (!prev) return prev;
-        return { ...prev, players: storePlayers };
-      },
-    );
-  // Re-run only when storePlayers reference changes (i.e. on socket update).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    queryClient.setQueryData<CampaignDetailResponse>(['campaigns', id], (prev) => {
+      if (!prev) return prev;
+      return { ...prev, players: storePlayers };
+    });
+    // Re-run only when storePlayers reference changes (i.e. on socket update).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storePlayers]);
 
   // ── Loading / error states ─────────────────────────────────────────────────
@@ -252,17 +254,33 @@ export function CampaignPage() {
 
   const handleMapImageUpload = (mapId: string, file: File) => {
     setUploadingMapId(mapId);
+    setGridNotice(null);
     uploadMapImageMutation.mutate(
       { mapId, file },
       {
+        onSuccess: (data) => {
+          const gd = data.gridDetection;
+          if (gd && gd.confidence !== 'low') {
+            setGridNotice({
+              message: `Grid auto-detected (${gd.cellPx}px cells). Fine-tune in Grid Settings if needed.`,
+              type: 'success',
+            });
+          } else {
+            setGridNotice({
+              message: 'Grid lines not detected — open Grid Settings to align manually.',
+              type: 'info',
+            });
+          }
+          // Auto-dismiss after 6 seconds
+          setTimeout(() => setGridNotice(null), 6000);
+        },
         onSettled: () => setUploadingMapId(null),
       },
     );
   };
 
   const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
-    if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`))
-      return;
+    if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`)) return;
     transferDmMutation.mutate(newDmUserId, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['campaigns', campaign.id] });
@@ -301,13 +319,10 @@ export function CampaignPage() {
             )}
           </div>
           {campaign.description && (
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              {campaign.description}
-            </p>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{campaign.description}</p>
           )}
           <div className="mt-2 text-xs text-[var(--color-text-muted)]">
-            Created {formatDate(campaign.createdAt)} · Leveling:{' '}
-            {capitalize(campaign.levelingMode)}
+            Created {formatDate(campaign.createdAt)} · Leveling: {capitalize(campaign.levelingMode)}
           </div>
         </div>
 
@@ -450,15 +465,31 @@ export function CampaignPage() {
                 isPending={createMapMutation.isPending}
               />
               {createMapMutation.isError && (
-                <p className="mt-2 text-xs text-red-400">
-                  Failed to create map. Please try again.
-                </p>
+                <p className="mt-2 text-xs text-red-400">Failed to create map. Please try again.</p>
               )}
             </div>
           )}
 
-          {mapsQuery.error && (
-            <p className="text-sm text-red-400">Failed to load maps.</p>
+          {mapsQuery.error && <p className="text-sm text-red-400">Failed to load maps.</p>}
+
+          {/* Grid auto-detection notice */}
+          {gridNotice && (
+            <div
+              className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${
+                gridNotice.type === 'success'
+                  ? 'border-green-700/50 bg-green-900/20 text-green-300'
+                  : 'border-yellow-700/50 bg-yellow-900/20 text-yellow-300'
+              }`}
+            >
+              <span className="mt-0.5 shrink-0">{gridNotice.type === 'success' ? '✓' : 'ℹ'}</span>
+              <span>{gridNotice.message}</span>
+              <button
+                onClick={() => setGridNotice(null)}
+                className="ml-auto shrink-0 opacity-60 hover:opacity-100"
+              >
+                ✕
+              </button>
+            </div>
           )}
 
           {!mapsQuery.isLoading && maps.length === 0 && !showCreateMap && (
@@ -591,19 +622,13 @@ export function CampaignPage() {
       */}
       <div>
         <div className="mb-3 flex items-center gap-3">
-          <h2 className="text-lg font-semibold">
-            Players ({players.length})
-          </h2>
+          <h2 className="text-lg font-semibold">Players ({players.length})</h2>
           {presence.length > 0 && (
-            <span className="text-xs text-[var(--color-text-muted)]">
-              {presence.length} online
-            </span>
+            <span className="text-xs text-[var(--color-text-muted)]">{presence.length} online</span>
           )}
         </div>
         {transferDmMutation.isError && (
-          <p className="mb-2 text-xs text-red-400">
-            Failed to transfer DM role. Please try again.
-          </p>
+          <p className="mb-2 text-xs text-red-400">Failed to transfer DM role. Please try again.</p>
         )}
         <CampaignPlayerList
           players={players}

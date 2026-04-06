@@ -28,6 +28,7 @@ import { getIO } from '../realtime/realtime.server.js';
 import { mapRoom } from '../realtime/realtime.types.js';
 
 import * as mapsService from './maps.service.js';
+import { analyzeGridFromImage } from './grid-detection.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -85,15 +86,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /campaigns/:campaignId/maps — List all maps in campaign
-  app.get<{ Params: CampaignParams }>(
-    '/campaigns/:campaignId/maps',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { campaignId } = request.params;
-      const result = await mapsService.listMaps(userId, campaignId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: CampaignParams }>('/campaigns/:campaignId/maps', async (request, reply) => {
+    const userId = request.user.sub;
+    const { campaignId } = request.params;
+    const result = await mapsService.listMaps(userId, campaignId);
+    return reply.send(result);
+  });
 
   // POST /campaigns/:campaignId/maps — Create a new map
   app.post<{ Params: CampaignParams; Body: unknown }>(
@@ -127,16 +125,13 @@ export default async function mapsRoutes(app: FastifyInstance) {
   );
 
   // PATCH /maps/:mapId — Update a map
-  app.patch<{ Params: MapParams; Body: unknown }>(
-    '/maps/:mapId',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const body = updateMapSchema.parse(request.body);
-      const result = await mapsService.updateMap(userId, mapId, body);
-      return reply.send(result);
-    },
-  );
+  app.patch<{ Params: MapParams; Body: unknown }>('/maps/:mapId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const body = updateMapSchema.parse(request.body);
+    const result = await mapsService.updateMap(userId, mapId, body);
+    return reply.send(result);
+  });
 
   // DELETE /maps/:mapId — Delete a map
   app.delete<{ Params: MapParams }>('/maps/:mapId', async (request, reply) => {
@@ -147,66 +142,95 @@ export default async function mapsRoutes(app: FastifyInstance) {
   });
 
   // POST /maps/:mapId/image — Upload a map background image (multipart)
-  app.post<{ Params: MapParams }>(
-    '/maps/:mapId/image',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
+  app.post<{ Params: MapParams }>('/maps/:mapId/image', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
 
-      // Verify user has access to this map (will throw if not)
-      await mapsService.getMap(userId, mapId);
+    // Verify user has access to this map (will throw if not)
+    await mapsService.getMap(userId, mapId);
 
-      const data = await request.file();
-      if (!data) {
-        return reply.status(400).send({
-          statusCode: 400,
-          error: 'Bad Request',
-          message: 'No file uploaded',
-        });
-      }
-
-      if (!ALLOWED_MIME.has(data.mimetype)) {
-        return reply.status(400).send({
-          statusCode: 400,
-          error: 'Bad Request',
-          message: `Unsupported image type: ${data.mimetype}. Allowed: png, jpeg, webp, gif, svg`,
-        });
-      }
-
-      // Determine upload directory and ensure it exists
-      const config = env();
-      const uploadDir = resolve(__dirname, '../../..', config.UPLOAD_DIR, 'maps');
-      mkdirSync(uploadDir, { recursive: true });
-
-      // Generate a unique filename
-      const ext = extname(data.filename) || '.png';
-      const filename = `${mapId}-${randomUUID()}${ext}`;
-      const filePath = resolve(uploadDir, filename);
-
-      // Stream file to disk
-      await pipeline(data.file, createWriteStream(filePath));
-
-      // Check if the stream was truncated (file too large)
-      if (data.file.truncated) {
-        // Clean up the partial file
-        const { unlink } = await import('fs/promises');
-        await unlink(filePath).catch(() => {});
-        return reply.status(413).send({
-          statusCode: 413,
-          error: 'Payload Too Large',
-          message: 'File exceeds the 20 MB limit',
-        });
-      }
-
-      // Persist the relative URL to the map record
-      const relativeUrl = `/uploads/maps/${filename}`;
-      const result = await mapsService.updateMap(userId, mapId, {
-        imageUrl: relativeUrl,
+    const data = await request.file();
+    if (!data) {
+      return reply.status(400).send({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'No file uploaded',
       });
+    }
 
-      return reply.send(result);
-    },
-  );
+    if (!ALLOWED_MIME.has(data.mimetype)) {
+      return reply.status(400).send({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: `Unsupported image type: ${data.mimetype}. Allowed: png, jpeg, webp, gif, svg`,
+      });
+    }
+
+    // Determine upload directory and ensure it exists
+    const config = env();
+    const uploadDir = resolve(__dirname, '../../..', config.UPLOAD_DIR, 'maps');
+    mkdirSync(uploadDir, { recursive: true });
+
+    // Generate a unique filename
+    const ext = extname(data.filename) || '.png';
+    const filename = `${mapId}-${randomUUID()}${ext}`;
+    const filePath = resolve(uploadDir, filename);
+
+    // Stream file to disk
+    await pipeline(data.file, createWriteStream(filePath));
+
+    // Check if the stream was truncated (file too large)
+    if (data.file.truncated) {
+      // Clean up the partial file
+      const { unlink } = await import('fs/promises');
+      await unlink(filePath).catch(() => {});
+      return reply.status(413).send({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        message: 'File exceeds the 20 MB limit',
+      });
+    }
+
+    // Persist the relative URL to the map record
+    const relativeUrl = `/uploads/maps/${filename}`;
+
+    // Run auto grid detection (non-blocking — failures are swallowed so the
+    // upload always succeeds even when detection cannot run).
+    let gridDetection: {
+      confidence: 'high' | 'medium' | 'low';
+      cellPx: number;
+      offsetX: number;
+      offsetY: number;
+    } | null = null;
+
+    try {
+      const detected = await analyzeGridFromImage(filePath);
+      if (detected && detected.confidence !== 'low') {
+        gridDetection = {
+          confidence: detected.confidence,
+          cellPx: detected.cellPx,
+          offsetX: detected.offsetX,
+          offsetY: detected.offsetY,
+        };
+      }
+    } catch (err) {
+      // Detection is best-effort; never block the upload response
+      request.log.warn({ err }, 'grid-detection failed — skipping');
+    }
+
+    const result = await mapsService.updateMap(userId, mapId, {
+      imageUrl: relativeUrl,
+      ...(gridDetection
+        ? {
+            gridCellPx: gridDetection.cellPx,
+            gridOffsetX: gridDetection.offsetX,
+            gridOffsetY: gridDetection.offsetY,
+          }
+        : {}),
+    });
+
+    return reply.send({ ...result, gridDetection });
+  });
 
   // ══════════════════════════════════════════════════════════════════════════
   // TOKEN CRUD — /maps/:mapId/tokens
@@ -215,15 +239,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/tokens — List all tokens on map
-  app.get<{ Params: MapParams }>(
-    '/maps/:mapId/tokens',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const result = await mapsService.listTokens(userId, mapId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: MapParams }>('/maps/:mapId/tokens', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.listTokens(userId, mapId);
+    return reply.send(result);
+  });
 
   // GET /campaigns/:campaignId/maps/:mapId/tokens — Campaign-scoped alias
   app.get<{ Params: CampaignParams & MapParams }>(
@@ -237,29 +258,33 @@ export default async function mapsRoutes(app: FastifyInstance) {
   );
 
   // POST /maps/:mapId/tokens — Create a token
-  app.post<{ Params: MapParams; Body: unknown }>(
-    '/maps/:mapId/tokens',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const body = createTokenSchema.parse(request.body);
-      const result = await mapsService.createToken(userId, mapId, body);
-      // Broadcast token:create to all clients in the map room so every player
-      // sees the new token without a page refresh.
-      try {
-        const io = getIO();
-        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
-        if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP POST token:create → broadcast', { tokenId: result.token.id, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
-        }
-        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+  app.post<{ Params: MapParams; Body: unknown }>('/maps/:mapId/tokens', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const body = createTokenSchema.parse(request.body);
+    const result = await mapsService.createToken(userId, mapId, body);
+    // Broadcast token:create to all clients in the map room so every player
+    // sees the new token without a page refresh.
+    try {
+      const io = getIO();
+      const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('[maps.routes] HTTP POST token:create → broadcast', {
+          tokenId: result.token.id,
           mapId,
-          token: result.token,
+          recipientCount: sockets.length,
+          recipientSocketIds: sockets.map((s) => s.id),
         });
-      } catch { /* Socket.io may not be ready in test environments */ }
-      return reply.status(201).send(result);
-    },
-  );
+      }
+      io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
+        mapId,
+        token: result.token,
+      });
+    } catch {
+      /* Socket.io may not be ready in test environments */
+    }
+    return reply.status(201).send(result);
+  });
 
   // POST /campaigns/:campaignId/maps/:mapId/tokens — Campaign-scoped alias
   app.post<{ Params: CampaignParams & MapParams; Body: unknown }>(
@@ -274,27 +299,31 @@ export default async function mapsRoutes(app: FastifyInstance) {
         const io = getIO();
         const sockets = await io.in(mapRoom(mapId)).fetchSockets();
         if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP POST token:create (campaign-scoped) → broadcast', { tokenId: result.token.id, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+          console.debug('[maps.routes] HTTP POST token:create (campaign-scoped) → broadcast', {
+            tokenId: result.token.id,
+            mapId,
+            recipientCount: sockets.length,
+            recipientSocketIds: sockets.map((s) => s.id),
+          });
         }
         io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_CREATE, {
           mapId,
           token: result.token,
         });
-      } catch { /* Socket.io may not be ready in test environments */ }
+      } catch {
+        /* Socket.io may not be ready in test environments */
+      }
       return reply.status(201).send(result);
     },
   );
 
   // GET /maps/:mapId/tokens/:tokenId — Get a single token
-  app.get<{ Params: TokenParams }>(
-    '/maps/:mapId/tokens/:tokenId',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId, tokenId } = request.params;
-      const result = await mapsService.getToken(userId, mapId, tokenId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: TokenParams }>('/maps/:mapId/tokens/:tokenId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId, tokenId } = request.params;
+    const result = await mapsService.getToken(userId, mapId, tokenId);
+    return reply.send(result);
+  });
 
   // PATCH /maps/:mapId/tokens/:tokenId — Update a token
   app.patch<{ Params: TokenParams; Body: unknown }>(
@@ -303,24 +332,26 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const userId = request.user.sub;
       const { mapId, tokenId } = request.params;
       const body = updateTokenSchema.parse(request.body);
-      const result = await mapsService.updateToken(
-        userId,
-        mapId,
-        tokenId,
-        body,
-      );
+      const result = await mapsService.updateToken(userId, mapId, tokenId, body);
       try {
         const io = getIO();
         const sockets = await io.in(mapRoom(mapId)).fetchSockets();
         if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP PATCH token:update → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+          console.debug('[maps.routes] HTTP PATCH token:update → broadcast', {
+            tokenId,
+            mapId,
+            recipientCount: sockets.length,
+            recipientSocketIds: sockets.map((s) => s.id),
+          });
         }
         io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
           mapId,
           tokenId,
           changes: result.token,
         });
-      } catch { /* Socket.io may not be ready in test environments */ }
+      } catch {
+        /* Socket.io may not be ready in test environments */
+      }
       return reply.send(result);
     },
   );
@@ -337,36 +368,47 @@ export default async function mapsRoutes(app: FastifyInstance) {
         const io = getIO();
         const sockets = await io.in(mapRoom(mapId)).fetchSockets();
         if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP PATCH token:update (campaign-scoped) → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+          console.debug('[maps.routes] HTTP PATCH token:update (campaign-scoped) → broadcast', {
+            tokenId,
+            mapId,
+            recipientCount: sockets.length,
+            recipientSocketIds: sockets.map((s) => s.id),
+          });
         }
         io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_UPDATE, {
           mapId,
           tokenId,
           changes: result.token,
         });
-      } catch { /* Socket.io may not be ready in test environments */ }
+      } catch {
+        /* Socket.io may not be ready in test environments */
+      }
       return reply.send(result);
     },
   );
 
   // DELETE /maps/:mapId/tokens/:tokenId — Delete a token
-  app.delete<{ Params: TokenParams }>(
-    '/maps/:mapId/tokens/:tokenId',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId, tokenId } = request.params;
-      await mapsService.deleteToken(userId, mapId, tokenId);
-      try {
-        const io = getIO();
-        const sockets = await io.in(mapRoom(mapId)).fetchSockets();
-        if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP DELETE token:delete → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
-        }
-        io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
-      } catch { /* Socket.io may not be ready */ }
-      return reply.status(204).send();
-    },
-  );
+  app.delete<{ Params: TokenParams }>('/maps/:mapId/tokens/:tokenId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId, tokenId } = request.params;
+    await mapsService.deleteToken(userId, mapId, tokenId);
+    try {
+      const io = getIO();
+      const sockets = await io.in(mapRoom(mapId)).fetchSockets();
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('[maps.routes] HTTP DELETE token:delete → broadcast', {
+          tokenId,
+          mapId,
+          recipientCount: sockets.length,
+          recipientSocketIds: sockets.map((s) => s.id),
+        });
+      }
+      io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
+    } catch {
+      /* Socket.io may not be ready */
+    }
+    return reply.status(204).send();
+  });
 
   // DELETE /campaigns/:campaignId/maps/:mapId/tokens/:tokenId — Campaign-scoped alias
   app.delete<{ Params: CampaignParams & TokenParams }>(
@@ -379,10 +421,17 @@ export default async function mapsRoutes(app: FastifyInstance) {
         const io = getIO();
         const sockets = await io.in(mapRoom(mapId)).fetchSockets();
         if (process.env.NODE_ENV !== 'production') {
-          console.debug('[maps.routes] HTTP DELETE token:delete (campaign-scoped) → broadcast', { tokenId, mapId, recipientCount: sockets.length, recipientSocketIds: sockets.map(s => s.id) });
+          console.debug('[maps.routes] HTTP DELETE token:delete (campaign-scoped) → broadcast', {
+            tokenId,
+            mapId,
+            recipientCount: sockets.length,
+            recipientSocketIds: sockets.map((s) => s.id),
+          });
         }
         io.to(mapRoom(mapId)).emit(WS_EVENTS.TOKEN_DELETE, { mapId, tokenId });
-      } catch { /* Socket.io may not be ready */ }
+      } catch {
+        /* Socket.io may not be ready */
+      }
       return reply.status(204).send();
     },
   );
@@ -392,15 +441,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/fog-regions — List all fog regions
-  app.get<{ Params: MapParams }>(
-    '/maps/:mapId/fog-regions',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const result = await mapsService.listFogRegions(userId, mapId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: MapParams }>('/maps/:mapId/fog-regions', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.listFogRegions(userId, mapId);
+    return reply.send(result);
+  });
 
   // POST /maps/:mapId/fog-regions — Create a fog region
   app.post<{ Params: MapParams; Body: unknown }>(
@@ -432,12 +478,7 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const userId = request.user.sub;
       const { mapId, fogRegionId } = request.params;
       const body = updateFogRegionSchema.parse(request.body);
-      const result = await mapsService.updateFogRegion(
-        userId,
-        mapId,
-        fogRegionId,
-        body,
-      );
+      const result = await mapsService.updateFogRegion(userId, mapId, fogRegionId, body);
       return reply.send(result);
     },
   );
@@ -458,38 +499,29 @@ export default async function mapsRoutes(app: FastifyInstance) {
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/walls — List all walls
-  app.get<{ Params: MapParams }>(
-    '/maps/:mapId/walls',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const result = await mapsService.listWalls(userId, mapId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: MapParams }>('/maps/:mapId/walls', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.listWalls(userId, mapId);
+    return reply.send(result);
+  });
 
   // POST /maps/:mapId/walls — Create a wall
-  app.post<{ Params: MapParams; Body: unknown }>(
-    '/maps/:mapId/walls',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const body = createWallSchema.parse(request.body);
-      const result = await mapsService.createWall(userId, mapId, body);
-      return reply.status(201).send(result);
-    },
-  );
+  app.post<{ Params: MapParams; Body: unknown }>('/maps/:mapId/walls', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const body = createWallSchema.parse(request.body);
+    const result = await mapsService.createWall(userId, mapId, body);
+    return reply.status(201).send(result);
+  });
 
   // GET /maps/:mapId/walls/:wallId — Get a single wall
-  app.get<{ Params: WallParams }>(
-    '/maps/:mapId/walls/:wallId',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId, wallId } = request.params;
-      const result = await mapsService.getWall(userId, mapId, wallId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: WallParams }>('/maps/:mapId/walls/:wallId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId, wallId } = request.params;
+    const result = await mapsService.getWall(userId, mapId, wallId);
+    return reply.send(result);
+  });
 
   // PATCH /maps/:mapId/walls/:wallId — Update a wall
   app.patch<{ Params: WallParams; Body: unknown }>(
@@ -504,30 +536,24 @@ export default async function mapsRoutes(app: FastifyInstance) {
   );
 
   // DELETE /maps/:mapId/walls/:wallId — Delete a wall
-  app.delete<{ Params: WallParams }>(
-    '/maps/:mapId/walls/:wallId',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId, wallId } = request.params;
-      await mapsService.deleteWall(userId, mapId, wallId);
-      return reply.status(204).send();
-    },
-  );
+  app.delete<{ Params: WallParams }>('/maps/:mapId/walls/:wallId', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId, wallId } = request.params;
+    await mapsService.deleteWall(userId, mapId, wallId);
+    return reply.status(204).send();
+  });
 
   // ══════════════════════════════════════════════════════════════════════════
   // LIGHT SOURCE CRUD — /maps/:mapId/light-sources
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/light-sources — List all light sources
-  app.get<{ Params: MapParams }>(
-    '/maps/:mapId/light-sources',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const result = await mapsService.listLightSources(userId, mapId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: MapParams }>('/maps/:mapId/light-sources', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.listLightSources(userId, mapId);
+    return reply.send(result);
+  });
 
   // POST /maps/:mapId/light-sources — Create a light source
   app.post<{ Params: MapParams; Body: unknown }>(
@@ -547,11 +573,7 @@ export default async function mapsRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const userId = request.user.sub;
       const { mapId, lightSourceId } = request.params;
-      const result = await mapsService.getLightSource(
-        userId,
-        mapId,
-        lightSourceId,
-      );
+      const result = await mapsService.getLightSource(userId, mapId, lightSourceId);
       return reply.send(result);
     },
   );
@@ -563,12 +585,7 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const userId = request.user.sub;
       const { mapId, lightSourceId } = request.params;
       const body = updateLightSourceSchema.parse(request.body);
-      const result = await mapsService.updateLightSource(
-        userId,
-        mapId,
-        lightSourceId,
-        body,
-      );
+      const result = await mapsService.updateLightSource(userId, mapId, lightSourceId, body);
       return reply.send(result);
     },
   );
@@ -589,15 +606,12 @@ export default async function mapsRoutes(app: FastifyInstance) {
   // ══════════════════════════════════════════════════════════════════════════
 
   // GET /maps/:mapId/terrain-zones — List all terrain zones
-  app.get<{ Params: MapParams }>(
-    '/maps/:mapId/terrain-zones',
-    async (request, reply) => {
-      const userId = request.user.sub;
-      const { mapId } = request.params;
-      const result = await mapsService.listTerrainZones(userId, mapId);
-      return reply.send(result);
-    },
-  );
+  app.get<{ Params: MapParams }>('/maps/:mapId/terrain-zones', async (request, reply) => {
+    const userId = request.user.sub;
+    const { mapId } = request.params;
+    const result = await mapsService.listTerrainZones(userId, mapId);
+    return reply.send(result);
+  });
 
   // POST /maps/:mapId/terrain-zones — Create a terrain zone
   app.post<{ Params: MapParams; Body: unknown }>(
@@ -617,11 +631,7 @@ export default async function mapsRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const userId = request.user.sub;
       const { mapId, terrainZoneId } = request.params;
-      const result = await mapsService.getTerrainZone(
-        userId,
-        mapId,
-        terrainZoneId,
-      );
+      const result = await mapsService.getTerrainZone(userId, mapId, terrainZoneId);
       return reply.send(result);
     },
   );
@@ -633,12 +643,7 @@ export default async function mapsRoutes(app: FastifyInstance) {
       const userId = request.user.sub;
       const { mapId, terrainZoneId } = request.params;
       const body = updateTerrainZoneSchema.parse(request.body);
-      const result = await mapsService.updateTerrainZone(
-        userId,
-        mapId,
-        terrainZoneId,
-        body,
-      );
+      const result = await mapsService.updateTerrainZone(userId, mapId, terrainZoneId, body);
       return reply.send(result);
     },
   );
