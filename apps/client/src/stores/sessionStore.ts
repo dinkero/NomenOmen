@@ -277,6 +277,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       walls: payload.walls,
       lightSources: payload.lightSources,
       terrainZones: payload.terrainZones,
+      // Restore initiative order so a page refresh preserves combat state.
+      rtInitiative: payload.initiative ?? [],
       // Clear any previous socket error on successful hydration
       lastSocketError: null,
     }),

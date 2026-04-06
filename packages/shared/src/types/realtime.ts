@@ -169,6 +169,8 @@ export interface MapStatePayload {
   walls: Wall[];
   lightSources: LightSource[];
   terrainZones: TerrainZone[];
+  /** Current initiative order — empty when no combat is active. */
+  initiative: InitiativeEntryPayload[];
 }
 
 // -- Token payloads ---------------------------------------------------------

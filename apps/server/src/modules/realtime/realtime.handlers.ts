@@ -68,6 +68,7 @@ import type {
   Point,
   CampaignRole,
   WS_EVENTS,
+  InitiativeEntryPayload,
 } from '@nomenomen/shared';
 
 import { WS_EVENTS as EV } from '@nomenomen/shared';
@@ -103,6 +104,15 @@ interface PendingRoll {
 
 /** Module-scoped map: messageId → pending roll awaiting roller confirmation. */
 const pendingRolls = new Map<string, PendingRoll>();
+
+// ── Initiative state (in-memory, per map) ─────────────────────────────────
+//
+// Persisted only for the lifetime of the server process.  On initiative:set
+// we store the order here so that clients who join or refresh mid-session
+// receive the current initiative in their map:state response.
+
+/** Module-scoped map: mapId → current initiative order. */
+const mapInitiative = new Map<string, InitiativeEntryPayload[]>();
 
 // ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
 
@@ -308,6 +318,7 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
     walls: allWalls.map(toWallDto),
     lightSources: allLights.map(toLightDto),
     terrainZones: allTerrain.map(toTerrainDto),
+    initiative: mapInitiative.get(mapId) ?? [],
   };
 }
 
@@ -1272,6 +1283,9 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
       });
 
       await assertMapMember(userId, data.mapId);
+
+      // Persist in-memory so refreshing clients receive the current order.
+      mapInitiative.set(data.mapId, data.entries);
 
       debugRT('BROADCAST initiative:update', {
         mapId: data.mapId,
