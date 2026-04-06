@@ -87,7 +87,7 @@ export function SessionTopBar({
         {/* Role badge — DM gets a highlighted indicator */}
         {session.isDm ? (
           <span className="hidden shrink-0 items-center gap-1 sm:flex">
-            <span className="rounded bg-amber-500 bg-opacity-20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+            <span className="rounded bg-amber-500 bg-opacity-20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-100">
               DM
             </span>
           </span>
@@ -125,7 +125,7 @@ export function SessionTopBar({
         {session.isDm && dmMapInfo && (
           <div className="hidden items-center gap-2 text-[10px] text-[var(--color-text-muted)] sm:flex">
             <span className="h-4 w-px bg-[var(--color-border)]" />
-            <span className="font-medium text-amber-400 opacity-70">DM</span>
+            <span className="font-medium text-yellow-100 opacity-70">DM</span>
             <span>
               {dmMapInfo.gridWidth}×{dmMapInfo.gridHeight}
             </span>

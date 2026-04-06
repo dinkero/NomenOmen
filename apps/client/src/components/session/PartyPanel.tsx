@@ -145,7 +145,7 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
               {playerName}
             </span>
             {member.isDm && (
-              <span className="shrink-0 rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-amber-400">
+              <span className="shrink-0 rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-yellow-100">
                 DM
               </span>
             )}
@@ -358,7 +358,7 @@ export function PartyPanel({
               Party
             </span>
             {isDm && (
-              <span className="rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-amber-400">
+              <span className="rounded bg-amber-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-yellow-100">
                 DM
               </span>
             )}
