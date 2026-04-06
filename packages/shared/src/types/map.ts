@@ -73,6 +73,8 @@ export interface MapToken {
   label: string;
   /** Token image override (falls back to character portrait). */
   imageUrl: string | null;
+  /** Hex colour string for the token circle (e.g. '#8bc34a'). */
+  color: string | null;
   /** Grid position (top-left corner of the token). */
   x: number;
   y: number;
@@ -190,6 +192,7 @@ export interface CreateTokenInput {
   tokenType?: TokenType;
   label: string;
   imageUrl?: string;
+  color?: string;
   x: number;
   y: number;
   width?: number;
@@ -201,6 +204,7 @@ export interface CreateTokenInput {
 export interface UpdateTokenInput {
   label?: string;
   imageUrl?: string | null;
+  color?: string | null;
   x?: number;
   y?: number;
   width?: number;

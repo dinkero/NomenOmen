@@ -176,7 +176,12 @@ export class TokenSprite extends Container {
    * last-persisted grid position, interrupting the drag gesture visually.
    * Only visual properties (label, hp bar, selection ring) are refreshed.
    */
-  updateAppearance(token: CanvasToken, cellPx?: number, gridOffsetX?: number, gridOffsetY?: number) {
+  updateAppearance(
+    token: CanvasToken,
+    cellPx?: number,
+    gridOffsetX?: number,
+    gridOffsetY?: number,
+  ) {
     this._token = token;
     if (cellPx !== undefined) this._cellPx = cellPx;
     if (gridOffsetX !== undefined) this._gridOffsetX = gridOffsetX;
@@ -207,29 +212,27 @@ export class TokenSprite extends Container {
   // ── Rendering ─────────────────────────────────────────────────────────────
 
   private _render() {
-    const { tokenType, width: wCells, height: hCells, label, hp, selected, imageUrl } =
-      this._token;
+    const { tokenType, width: wCells, height: hCells, label, hp, selected, imageUrl } = this._token;
     const w = (wCells ?? 1) * this._cellPx;
     const h = (hCells ?? 1) * this._cellPx;
     const r = Math.min(w, h) * 0.48;
     const cx = w / 2;
     const cy = h / 2;
-    const color = TOKEN_COLORS[tokenType] ?? 0x888888;
+    // Use per-token color if stored, otherwise fall back to type palette
+    const tokenColor = (this._token as { color?: string }).color;
+    const color = tokenColor
+      ? (parseInt(tokenColor.replace('#', ''), 16) as number)
+      : (TOKEN_COLORS[tokenType] ?? 0x888888);
 
     // ── Background ──────────────────────────────────────────────────────────
+    // Always draw the solid fill so every client sees the background colour
+    // regardless of whether the image has finished loading.
     this._bg.clear();
-    if (this._imageSprite) {
-      // Image is rendered separately; just draw a faint border
-      this._bg.setStrokeStyle({ width: 2, color, alpha: 0.7 });
-      this._bg.circle(cx, cy, r);
-      this._bg.stroke();
-    } else {
-      this._bg.setFillStyle({ color, alpha: 0.9 });
-      this._bg.setStrokeStyle({ width: 2, color: 0x000000, alpha: 0.4 });
-      this._bg.circle(cx, cy, r);
-      this._bg.fill();
-      this._bg.stroke();
-    }
+    this._bg.setFillStyle({ color, alpha: 0.9 });
+    this._bg.setStrokeStyle({ width: 2, color, alpha: 1 });
+    this._bg.circle(cx, cy, r);
+    this._bg.fill();
+    this._bg.stroke();
 
     // ── Selection ring ───────────────────────────────────────────────────────
     this._ring.clear();
@@ -248,7 +251,7 @@ export class TokenSprite extends Container {
     this._renderHpBar(hp, w, h);
 
     // ── Image sprite ─────────────────────────────────────────────────────────
-    if (imageUrl && !this._imageSprite) {
+    if (imageUrl) {
       this._loadImage(imageUrl, cx, cy, r);
     } else if (!imageUrl && this._imageSprite) {
       this.removeChild(this._imageSprite);
@@ -277,19 +280,39 @@ export class TokenSprite extends Container {
     this._hpBar.fill();
   }
 
+  /** URL of the image currently loaded into _imageSprite (to avoid redundant reloads). */
+  private _loadedImageUrl: string | null = null;
+  /** The Graphics mask used to clip the image to a circle. */
+  private _imageMask: Graphics | null = null;
+
   private async _loadImage(url: string, cx: number, cy: number, r: number) {
+    // If the same image is already loaded, just resize/reposition in place.
+    if (this._imageSprite && this._loadedImageUrl === url) {
+      this._resizeImageSprite(cx, cy, r);
+      return;
+    }
     try {
       const texture = await Assets.load(url);
+
+      // Destroy previous image sprite and mask if present
       if (this._imageSprite) {
         this.removeChild(this._imageSprite);
         this._imageSprite.destroy();
+        this._imageSprite = null;
       }
+      if (this._imageMask) {
+        this.removeChild(this._imageMask);
+        this._imageMask.destroy();
+        this._imageMask = null;
+      }
+
       const sprite = new Sprite(texture);
       sprite.width = r * 2;
       sprite.height = r * 2;
       sprite.anchor.set(0.5);
       sprite.x = cx;
       sprite.y = cy;
+
       // Clip to circle using mask
       const mask = new Graphics();
       mask.setFillStyle({ color: 0xffffff });
@@ -297,8 +320,12 @@ export class TokenSprite extends Container {
       mask.fill();
       this.addChild(mask);
       sprite.mask = mask;
+
+      this._imageMask = mask;
       this._imageSprite = sprite;
+      this._loadedImageUrl = url;
       this.addChild(sprite);
+
       // Re-add ring & label on top
       this.removeChild(this._ring);
       this.removeChild(this._label);
@@ -307,6 +334,19 @@ export class TokenSprite extends Container {
     } catch {
       // silently fall back to coloured circle
     }
+  }
+
+  /** Resize and reposition an already-loaded image sprite and its mask. */
+  private _resizeImageSprite(cx: number, cy: number, r: number) {
+    if (!this._imageSprite || !this._imageMask) return;
+    this._imageSprite.width = r * 2;
+    this._imageSprite.height = r * 2;
+    this._imageSprite.x = cx;
+    this._imageSprite.y = cy;
+    this._imageMask.clear();
+    this._imageMask.setFillStyle({ color: 0xffffff });
+    this._imageMask.circle(cx, cy, r);
+    this._imageMask.fill();
   }
 
   // ── Drag interaction ──────────────────────────────────────────────────────
@@ -410,11 +450,7 @@ export class TokenSprite extends Container {
       this._dragging = false;
       this.cursor = 'grab';
       const world = this._screenToWorld(e.clientX, e.clientY);
-      this._onDragEnd?.(
-        this._token.id,
-        world.x - this._dragOffsetX,
-        world.y - this._dragOffsetY,
-      );
+      this._onDragEnd?.(this._token.id, world.x - this._dragOffsetX, world.y - this._dragOffsetY);
     } else {
       this._onClick?.(this._token.id);
     }

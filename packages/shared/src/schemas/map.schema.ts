@@ -28,10 +28,7 @@ export const pointSchema = z.object({
 const imageUrlSchema = z
   .string()
   .refine(
-    (v) =>
-      v.startsWith('data:image/') ||
-      /^https?:\/\//.test(v) ||
-      v.startsWith('/uploads/'),
+    (v) => v.startsWith('data:image/') || /^https?:\/\//.test(v) || v.startsWith('/uploads/'),
     'Must be a valid URL, a data: image, or a /uploads/ path',
   );
 
@@ -77,6 +74,7 @@ export const createTokenSchema = z.object({
     .min(1, 'Token label is required')
     .max(255, 'Token label must be at most 255 characters'),
   imageUrl: imageUrlSchema.optional(),
+  color: z.string().max(20).optional(),
   x: z.number().int().min(0),
   y: z.number().int().min(0),
   width: z.number().int().min(1).max(10).default(1),
@@ -88,6 +86,7 @@ export const createTokenSchema = z.object({
 export const updateTokenSchema = z.object({
   label: z.string().min(1).max(255).optional(),
   imageUrl: imageUrlSchema.nullable().optional(),
+  color: z.string().max(20).nullable().optional(),
   x: z.number().int().min(0).optional(),
   y: z.number().int().min(0).optional(),
   width: z.number().int().min(1).max(10).optional(),
@@ -205,6 +204,7 @@ export const mapTokenEntitySchema = z.object({
   tokenType: tokenTypeSchema,
   label: z.string(),
   imageUrl: z.string().nullable(),
+  color: z.string().nullable(),
   x: z.number(),
   y: z.number(),
   width: z.number().int(),

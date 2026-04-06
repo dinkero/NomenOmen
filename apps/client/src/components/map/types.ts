@@ -66,6 +66,8 @@ export interface MapCanvasProps {
       presetId?: string;
       /** Pre-resolved image URL (e.g. character portrait). */
       imageUrl?: string;
+      /** Hex colour string from the preset/player (e.g. '#8bc34a'). */
+      color?: string;
       label: string;
       tokenType: TokenType;
       width: number;

@@ -34,6 +34,8 @@ export const mapTokens = pgTable(
     label: varchar('label', { length: 255 }).notNull().default(''),
     /** Token image override (falls back to character portrait). */
     imageUrl: text('image_url'),
+    /** Hex colour string for the token circle (e.g. '#8bc34a'). Defaults to type-based colour. */
+    color: varchar('color', { length: 20 }),
     /** Grid position X (top-left corner of the token). */
     x: real('x').notNull().default(0),
     /** Grid position Y (top-left corner of the token). */
@@ -50,12 +52,8 @@ export const mapTokens = pgTable(
     zIndex: integer('z_index').notNull().default(0),
     /** JSONB array of condition strings the DM can attach. */
     conditions: jsonb('conditions').notNull().default([]),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('map_tokens_map_id_idx').on(t.mapId),

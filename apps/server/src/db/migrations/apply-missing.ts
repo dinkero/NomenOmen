@@ -77,7 +77,7 @@ async function applyMigrationFile(filename: string): Promise<void> {
       if (
         err?.code === '42P07' || // duplicate table
         err?.code === '42710' || // duplicate index
-        err?.code === '42P06'    // duplicate schema
+        err?.code === '42P06' // duplicate schema
       ) {
         // ignore
       } else {
@@ -105,12 +105,12 @@ async function main() {
 
   // Check which sentinel tables are missing
   const checks: Array<{ table: string; migration: string }> = [
-    { table: 'maps',               migration: '0001_map_vtt_tables.sql' },
-    { table: 'map_tokens',         migration: '0001_map_vtt_tables.sql' },
-    { table: 'classes_ref',        migration: '0002_srd_tables.sql' },
-    { table: 'spells',             migration: '0002_srd_tables.sql' },
-    { table: 'character_skills',   migration: '0003_character_depth.sql' },
-    { table: 'character_spells',   migration: '0003_character_depth.sql' },
+    { table: 'maps', migration: '0001_map_vtt_tables.sql' },
+    { table: 'map_tokens', migration: '0001_map_vtt_tables.sql' },
+    { table: 'classes_ref', migration: '0002_srd_tables.sql' },
+    { table: 'spells', migration: '0002_srd_tables.sql' },
+    { table: 'character_skills', migration: '0003_character_depth.sql' },
+    { table: 'character_spells', migration: '0003_character_depth.sql' },
   ];
 
   const missingMigrations = new Set<string>();
@@ -130,6 +130,7 @@ async function main() {
     { table: 'campaigns', column: 'active_map_id', migration: '0004_campaign_active_map.sql' },
     { table: 'maps', column: 'grid_offset_x', migration: '0005_grid_offset.sql' },
     { table: 'maps', column: 'grid_offset_y', migration: '0005_grid_offset.sql' },
+    { table: 'map_tokens', column: 'color', migration: '0006_token_color.sql' },
   ];
 
   for (const { table, column, migration } of columnChecks) {

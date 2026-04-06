@@ -27,6 +27,8 @@ export interface InitiativeEntry {
   portraitUrl?: string | null;
   /** Conditions applied (short labels). */
   conditions?: string[];
+  /** CSS hex colour for the avatar circle (derived from token type or preset). */
+  color?: string;
 }
 
 // ── Party ────────────────────────────────────────────────────────────────────
@@ -102,12 +104,12 @@ export type RightPanelTab = 'sheet' | 'inventory' | 'spells';
 
 /** Identifies which floating overlay panels can be open at once. */
 export type OverlayPanelId =
-  | 'party'     // Party list + initiative (all users)
-  | 'sheet'     // Character sheet / party sheet (all users)
-  | 'chat'      // Chat + dice roller (all users)
-  | 'maps'      // Map switcher (DM only)
-  | 'tokens'    // Token spawner/manager (DM only)
-  | 'grid';     // Grid settings (DM only)
+  | 'party' // Party list + initiative (all users)
+  | 'sheet' // Character sheet / party sheet (all users)
+  | 'chat' // Chat + dice roller (all users)
+  | 'maps' // Map switcher (DM only)
+  | 'tokens' // Token spawner/manager (DM only)
+  | 'grid'; // Grid settings (DM only)
 
 // ── Session context shared across sub-components ─────────────────────────────
 

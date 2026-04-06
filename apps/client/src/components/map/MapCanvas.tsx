@@ -454,6 +454,7 @@ export function MapCanvas({
         {
           presetId: data.presetId,
           imageUrl: data.imageUrl,
+          color: data.iconColor,
           label: data.label,
           tokenType: data.tokenType,
           width: data.width,

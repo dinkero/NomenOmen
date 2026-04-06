@@ -126,11 +126,7 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
 
           {/* Row 2: character name (italic, muted) */}
           <div className="truncate text-[10px] italic text-[var(--color-text-muted)]">
-            {member.isDm
-              ? 'Dungeon Master'
-              : characterName
-                ? characterName
-                : 'No character'}
+            {member.isDm ? 'Dungeon Master' : characterName ? characterName : 'No character'}
           </div>
         </div>
       </div>
@@ -158,17 +154,17 @@ function InitiativeRow({ entry, index }: InitiativeRowProps) {
       </span>
 
       {/* Portrait / initial */}
-      <div className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface)] text-[10px] font-bold">
+      <div
+        className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold"
+        style={{
+          backgroundColor: entry.portraitUrl ? undefined : (entry.color ?? '#5b8dd9'),
+          boxShadow: `0 0 0 2px ${entry.color ?? '#5b8dd9'}`,
+        }}
+      >
         {entry.portraitUrl ? (
-          <img
-            src={entry.portraitUrl}
-            alt={entry.name}
-            className="h-full w-full object-cover"
-          />
+          <img src={entry.portraitUrl} alt={entry.name} className="h-full w-full object-cover" />
         ) : (
-          <span className={entry.isPlayer ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-muted)]'}>
-            {entry.name.charAt(0).toUpperCase()}
-          </span>
+          <span className="text-white drop-shadow-sm">{entry.name.charAt(0).toUpperCase()}</span>
         )}
       </div>
 
@@ -236,7 +232,7 @@ export function PartyPanel({
    * The outer wrapper clips overflow so sliding content doesn't bleed
    * into the rest of the viewport.
    */
-  const translateX = collapsed ? -(PANEL_W) : 0;
+  const translateX = collapsed ? -PANEL_W : 0;
 
   return (
     <aside
@@ -270,7 +266,6 @@ export function PartyPanel({
 
         {/* ── Scrollable body ─────────────────────────────────────────── */}
         <div className="flex flex-1 flex-col overflow-y-auto">
-
           {/* ── Party list ──────────────────────────────────────────── */}
           <section className="flex flex-col">
             <div className="flex items-center justify-between px-3 py-2">
@@ -356,9 +351,7 @@ export function PartyPanel({
         className="flex flex-col items-center justify-center gap-1 rounded-r-md border-r border-t border-b border-[var(--color-border)] bg-[var(--color-surface-alt)] bg-opacity-90 text-[var(--color-text-muted)] shadow-md transition hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
         style={{ width: GRIP_W }}
       >
-        <span className="text-[9px] leading-none">
-          {collapsed ? '▶' : '◀'}
-        </span>
+        <span className="text-[9px] leading-none">{collapsed ? '▶' : '◀'}</span>
       </button>
     </aside>
   );

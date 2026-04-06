@@ -589,6 +589,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       data: {
         presetId?: string;
         imageUrl?: string;
+        color?: string;
         label: string;
         tokenType: TokenType;
         width: number;
@@ -626,6 +627,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       }
       if (resolvedImageUrl) {
         input.imageUrl = resolvedImageUrl;
+      }
+      if (data.color) {
+        input.color = data.color;
       }
       createTokenMutation.mutate(input);
     },

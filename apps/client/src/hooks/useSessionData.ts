@@ -54,9 +54,8 @@ export function useSessionData({
   // and player joins/leaves are reflected in real-time in the party panel.
   const storePlayers = useSessionStore((s) => s.players);
   const presence = useSessionStore((s) => s.presence);
-  const campaignPlayers = storePlayers.length > 0
-    ? storePlayers
-    : (campaignQuery.data?.players ?? []);
+  const campaignPlayers =
+    storePlayers.length > 0 ? storePlayers : (campaignQuery.data?.players ?? []);
 
   // Determine if the current user is the DM
   const isDm = Boolean(campaign && campaign.dmUserId === userId);
@@ -127,9 +126,7 @@ export function useSessionData({
       // When mapId is null (lobby-only view), fall through to the fallback
       // so the lobby itself is not broken.
       const sessionPresence = mapId
-        ? presence.filter(
-            (entry) => entry.currentMapId === mapId || entry.userId === userId,
-          )
+        ? presence.filter((entry) => entry.currentMapId === mapId || entry.userId === userId)
         : presence;
 
       if (sessionPresence.length > 0) {
@@ -166,33 +163,37 @@ export function useSessionData({
     // Fall back to token-based list when campaign/presence data isn't loaded yet.
     const characterTokens = tokens.filter((t) => t.tokenType === 'character');
     if (characterTokens.length > 0) {
-      return characterTokens.map((t): PartyMember => ({
-        id: t.characterId ?? t.id,
-        characterId: t.characterId ?? null,
-        playerName: t.label ?? 'Unknown',
-        characterName: t.label ?? null,
-        name: t.label ?? 'Unknown',
-        className: '—',
-        level: 1,
-        hpCurrent: t.hp?.current ?? 10,
-        hpMax: t.hp?.max ?? 10,
-        ac: 10,
-        initiativeBonus: 0,
-        portraitUrl: t.imageUrl ?? null,
-        isOwn: false,
-        isDm: false,
-      }));
+      return characterTokens.map(
+        (t): PartyMember => ({
+          id: t.characterId ?? t.id,
+          characterId: t.characterId ?? null,
+          playerName: t.label ?? 'Unknown',
+          characterName: t.label ?? null,
+          name: t.label ?? 'Unknown',
+          className: '—',
+          level: 1,
+          hpCurrent: t.hp?.current ?? 10,
+          hpMax: t.hp?.max ?? 10,
+          ac: 10,
+          initiativeBonus: 0,
+          portraitUrl: t.imageUrl ?? null,
+          isOwn: false,
+          isDm: false,
+        }),
+      );
     }
 
     // Final fallback: campaign player list (excludes DM since DM has no player row)
-    const fallbackParty = campaignPlayers.map((player): PartyMember =>
-      buildPartyMember(
-        {
-          userId: player.userId,
-          username: player.username ?? 'Player',
-        },
-        player,
-      ));
+    const fallbackParty = campaignPlayers.map(
+      (player): PartyMember =>
+        buildPartyMember(
+          {
+            userId: player.userId,
+            username: player.username ?? 'Player',
+          },
+          player,
+        ),
+    );
 
     if (import.meta.env.DEV) {
       console.debug('[useSessionData] party falling back to assigned players', {
@@ -209,6 +210,13 @@ export function useSessionData({
   const initiative = useMemo<InitiativeEntry[]>(() => {
     if (tokens.length === 0) return [];
 
+    // Fallback palette matching TokenSprite on the canvas
+    const TOKEN_TYPE_COLORS: Record<string, string> = {
+      character: '#5b8dd9',
+      npc: '#e07b3a',
+      object: '#888888',
+    };
+
     return [...tokens]
       .map((t): InitiativeEntry => {
         // Deterministic pseudo-initiative: use token id hash for stable order
@@ -224,6 +232,8 @@ export function useSessionData({
           isPlayer: t.tokenType === 'character',
           portraitUrl: t.imageUrl ?? null,
           conditions: [],
+          // Prefer the persisted per-token color; fall back to type palette
+          color: t.color ?? TOKEN_TYPE_COLORS[t.tokenType] ?? '#888888',
         };
       })
       .sort((a, b) => b.initiative - a.initiative)

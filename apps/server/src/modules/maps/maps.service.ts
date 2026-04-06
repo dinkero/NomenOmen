@@ -15,10 +15,7 @@ import {
   lightSources,
   terrainZones,
 } from '../../db/index.js';
-import {
-  NotFoundError,
-  ForbiddenError,
-} from '../../utils/errors.js';
+import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
 
 import type {
   GameMap,
@@ -92,6 +89,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     tokenType: row.tokenType as TokenType,
     label: row.label,
     imageUrl: row.imageUrl,
+    color: row.color ?? null,
     x: row.x,
     y: row.y,
     width: row.width,
@@ -168,16 +166,10 @@ function toTerrainZoneDto(row: typeof terrainZones.$inferSelect): TerrainZone {
 /**
  * Assert user is a member of the campaign (DM or player).
  */
-async function assertCampaignMember(
-  userId: string,
-  campaignId: string,
-): Promise<void> {
+async function assertCampaignMember(userId: string, campaignId: string): Promise<void> {
   const db = getDb();
   const member = await db.query.campaignPlayers.findFirst({
-    where: and(
-      eq(campaignPlayers.campaignId, campaignId),
-      eq(campaignPlayers.userId, userId),
-    ),
+    where: and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)),
   });
 
   if (!member) {
@@ -188,10 +180,7 @@ async function assertCampaignMember(
 /**
  * Assert user is the DM of the campaign.
  */
-async function assertCampaignDm(
-  userId: string,
-  campaignId: string,
-): Promise<void> {
+async function assertCampaignDm(userId: string, campaignId: string): Promise<void> {
   const db = getDb();
   const campaign = await db.query.campaigns.findFirst({
     where: eq(campaigns.id, campaignId),
@@ -240,10 +229,7 @@ async function assertMapAccess(
 /**
  * Assert user is the DM for the map's campaign.
  */
-async function assertMapDmAccess(
-  userId: string,
-  mapId: string,
-): Promise<string> {
+async function assertMapDmAccess(userId: string, mapId: string): Promise<string> {
   const db = getDb();
   const map = await db.query.maps.findFirst({
     where: eq(maps.id, mapId),
@@ -264,10 +250,7 @@ async function assertMapDmAccess(
 /**
  * List all maps in a campaign. User must be a campaign member.
  */
-export async function listMaps(
-  userId: string,
-  campaignId: string,
-): Promise<MapListResponse> {
+export async function listMaps(userId: string, campaignId: string): Promise<MapListResponse> {
   const db = getDb();
 
   // Verify campaign exists and user has access
@@ -303,10 +286,7 @@ export async function createMap(
   await assertCampaignDm(userId, campaignId);
 
   // Get next sort order
-  const existing = await db
-    .select()
-    .from(maps)
-    .where(eq(maps.campaignId, campaignId));
+  const existing = await db.select().from(maps).where(eq(maps.campaignId, campaignId));
   const nextSortOrder = existing.length;
 
   const [map] = await db
@@ -334,10 +314,7 @@ export async function createMap(
 /**
  * Get a map with all its entities. User must be a campaign member.
  */
-export async function getMap(
-  userId: string,
-  mapId: string,
-): Promise<MapDetailResponse> {
+export async function getMap(userId: string, mapId: string): Promise<MapDetailResponse> {
   const db = getDb();
 
   const { isDm } = await assertMapAccess(userId, mapId);
@@ -350,30 +327,15 @@ export async function getMap(
     throw new NotFoundError('Map not found');
   }
 
-  const tokens = await db
-    .select()
-    .from(mapTokens)
-    .where(eq(mapTokens.mapId, mapId));
+  const tokens = await db.select().from(mapTokens).where(eq(mapTokens.mapId, mapId));
 
-  const fogRegions = await db
-    .select()
-    .from(mapFogRegions)
-    .where(eq(mapFogRegions.mapId, mapId));
+  const fogRegions = await db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId));
 
-  const walls = await db
-    .select()
-    .from(mapWalls)
-    .where(eq(mapWalls.mapId, mapId));
+  const walls = await db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId));
 
-  const lights = await db
-    .select()
-    .from(lightSources)
-    .where(eq(lightSources.mapId, mapId));
+  const lights = await db.select().from(lightSources).where(eq(lightSources.mapId, mapId));
 
-  const terrain = await db
-    .select()
-    .from(terrainZones)
-    .where(eq(terrainZones.mapId, mapId));
+  const terrain = await db.select().from(terrainZones).where(eq(terrainZones.mapId, mapId));
 
   // If not DM, filter out hidden tokens
   const visibleTokens = isDm ? tokens : tokens.filter((t) => t.visible);
@@ -426,10 +388,7 @@ export async function updateMap(
 /**
  * Delete a map. Only DM can delete. Cascades to all child entities.
  */
-export async function deleteMap(
-  userId: string,
-  mapId: string,
-): Promise<void> {
+export async function deleteMap(userId: string, mapId: string): Promise<void> {
   const db = getDb();
 
   await assertMapDmAccess(userId, mapId);
@@ -445,10 +404,7 @@ export async function deleteMap(
  * List all tokens on a map. User must be a campaign member.
  * Non-DMs only see visible tokens.
  */
-export async function listTokens(
-  userId: string,
-  mapId: string,
-): Promise<TokenListResponse> {
+export async function listTokens(userId: string, mapId: string): Promise<TokenListResponse> {
   const db = getDb();
 
   const { isDm } = await assertMapAccess(userId, mapId);
@@ -484,6 +440,7 @@ export async function createToken(
       tokenType: input.tokenType ?? 'npc',
       label: input.label,
       imageUrl: input.imageUrl ?? null,
+      color: input.color ?? null,
       x: input.x,
       y: input.y,
       width: input.width ?? 1,
@@ -553,6 +510,7 @@ export async function updateToken(
     .set({
       ...(input.label !== undefined && { label: input.label }),
       ...(input.imageUrl !== undefined && { imageUrl: input.imageUrl }),
+      ...(input.color !== undefined && { color: input.color }),
       ...(input.x !== undefined && { x: input.x }),
       ...(input.y !== undefined && { y: input.y }),
       ...(input.width !== undefined && { width: input.width }),
@@ -574,11 +532,7 @@ export async function updateToken(
 /**
  * Delete a token. Only DM can delete tokens.
  */
-export async function deleteToken(
-  userId: string,
-  mapId: string,
-  tokenId: string,
-): Promise<void> {
+export async function deleteToken(userId: string, mapId: string, tokenId: string): Promise<void> {
   const db = getDb();
 
   await assertMapDmAccess(userId, mapId);
@@ -610,10 +564,7 @@ export async function listFogRegions(
 
   await assertMapAccess(userId, mapId);
 
-  const rows = await db
-    .select()
-    .from(mapFogRegions)
-    .where(eq(mapFogRegions.mapId, mapId));
+  const rows = await db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId));
 
   return { fogRegions: rows.map(toFogRegionDto) };
 }
@@ -658,10 +609,7 @@ export async function getFogRegion(
   await assertMapAccess(userId, mapId);
 
   const fogRegion = await db.query.mapFogRegions.findFirst({
-    where: and(
-      eq(mapFogRegions.id, fogRegionId),
-      eq(mapFogRegions.mapId, mapId),
-    ),
+    where: and(eq(mapFogRegions.id, fogRegionId), eq(mapFogRegions.mapId, mapId)),
   });
 
   if (!fogRegion) {
@@ -685,10 +633,7 @@ export async function updateFogRegion(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.mapFogRegions.findFirst({
-    where: and(
-      eq(mapFogRegions.id, fogRegionId),
-      eq(mapFogRegions.mapId, mapId),
-    ),
+    where: and(eq(mapFogRegions.id, fogRegionId), eq(mapFogRegions.mapId, mapId)),
   });
 
   if (!existing) {
@@ -723,10 +668,7 @@ export async function deleteFogRegion(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.mapFogRegions.findFirst({
-    where: and(
-      eq(mapFogRegions.id, fogRegionId),
-      eq(mapFogRegions.mapId, mapId),
-    ),
+    where: and(eq(mapFogRegions.id, fogRegionId), eq(mapFogRegions.mapId, mapId)),
   });
 
   if (!existing) {
@@ -743,18 +685,12 @@ export async function deleteFogRegion(
 /**
  * List all walls on a map. User must be a campaign member.
  */
-export async function listWalls(
-  userId: string,
-  mapId: string,
-): Promise<WallListResponse> {
+export async function listWalls(userId: string, mapId: string): Promise<WallListResponse> {
   const db = getDb();
 
   await assertMapAccess(userId, mapId);
 
-  const rows = await db
-    .select()
-    .from(mapWalls)
-    .where(eq(mapWalls.mapId, mapId));
+  const rows = await db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId));
 
   return { walls: rows.map(toWallDto) };
 }
@@ -867,11 +803,7 @@ export async function updateWall(
 /**
  * Delete a wall. Only DM can delete.
  */
-export async function deleteWall(
-  userId: string,
-  mapId: string,
-  wallId: string,
-): Promise<void> {
+export async function deleteWall(userId: string, mapId: string, wallId: string): Promise<void> {
   const db = getDb();
 
   await assertMapDmAccess(userId, mapId);
@@ -902,10 +834,7 @@ export async function listLightSources(
 
   await assertMapAccess(userId, mapId);
 
-  const rows = await db
-    .select()
-    .from(lightSources)
-    .where(eq(lightSources.mapId, mapId));
+  const rows = await db.select().from(lightSources).where(eq(lightSources.mapId, mapId));
 
   return { lightSources: rows.map(toLightSourceDto) };
 }
@@ -955,10 +884,7 @@ export async function getLightSource(
   await assertMapAccess(userId, mapId);
 
   const lightSource = await db.query.lightSources.findFirst({
-    where: and(
-      eq(lightSources.id, lightSourceId),
-      eq(lightSources.mapId, mapId),
-    ),
+    where: and(eq(lightSources.id, lightSourceId), eq(lightSources.mapId, mapId)),
   });
 
   if (!lightSource) {
@@ -982,10 +908,7 @@ export async function updateLightSource(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.lightSources.findFirst({
-    where: and(
-      eq(lightSources.id, lightSourceId),
-      eq(lightSources.mapId, mapId),
-    ),
+    where: and(eq(lightSources.id, lightSourceId), eq(lightSources.mapId, mapId)),
   });
 
   if (!existing) {
@@ -1030,10 +953,7 @@ export async function deleteLightSource(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.lightSources.findFirst({
-    where: and(
-      eq(lightSources.id, lightSourceId),
-      eq(lightSources.mapId, mapId),
-    ),
+    where: and(eq(lightSources.id, lightSourceId), eq(lightSources.mapId, mapId)),
   });
 
   if (!existing) {
@@ -1058,10 +978,7 @@ export async function listTerrainZones(
 
   await assertMapAccess(userId, mapId);
 
-  const rows = await db
-    .select()
-    .from(terrainZones)
-    .where(eq(terrainZones.mapId, mapId));
+  const rows = await db.select().from(terrainZones).where(eq(terrainZones.mapId, mapId));
 
   return { terrainZones: rows.map(toTerrainZoneDto) };
 }
@@ -1109,10 +1026,7 @@ export async function getTerrainZone(
   await assertMapAccess(userId, mapId);
 
   const terrainZone = await db.query.terrainZones.findFirst({
-    where: and(
-      eq(terrainZones.id, terrainZoneId),
-      eq(terrainZones.mapId, mapId),
-    ),
+    where: and(eq(terrainZones.id, terrainZoneId), eq(terrainZones.mapId, mapId)),
   });
 
   if (!terrainZone) {
@@ -1136,10 +1050,7 @@ export async function updateTerrainZone(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.terrainZones.findFirst({
-    where: and(
-      eq(terrainZones.id, terrainZoneId),
-      eq(terrainZones.mapId, mapId),
-    ),
+    where: and(eq(terrainZones.id, terrainZoneId), eq(terrainZones.mapId, mapId)),
   });
 
   if (!existing) {
@@ -1177,10 +1088,7 @@ export async function deleteTerrainZone(
   await assertMapDmAccess(userId, mapId);
 
   const existing = await db.query.terrainZones.findFirst({
-    where: and(
-      eq(terrainZones.id, terrainZoneId),
-      eq(terrainZones.mapId, mapId),
-    ),
+    where: and(eq(terrainZones.id, terrainZoneId), eq(terrainZones.mapId, mapId)),
   });
 
   if (!existing) {

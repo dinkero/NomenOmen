@@ -113,6 +113,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     tokenType: row.tokenType as TokenType,
     label: row.label,
     imageUrl: row.imageUrl,
+    color: row.color ?? null,
     x: row.x,
     y: row.y,
     width: row.width,
