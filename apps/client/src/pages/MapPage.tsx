@@ -90,7 +90,6 @@ import type { SessionChatMessage } from '../components/session/types';
 import {
   SessionTopBar,
   PartyPanel,
-  RightPanel,
   ChatWidget,
   DmToolbar,
   DmTokenPanel,
@@ -1223,7 +1222,20 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
       {session.isDm && (
-        <SessionTopBar session={session} maps={maps} onMapChange={handleDmMapChange} />
+        <SessionTopBar
+          session={session}
+          maps={maps}
+          onMapChange={handleDmMapChange}
+          dmMapInfo={{
+            gridWidth: effectiveMap.gridWidth,
+            gridHeight: effectiveMap.gridHeight,
+            gridCellPx: effectiveMap.gridCellPx,
+            gridOffsetX: effectiveMap.gridOffsetX ?? 0,
+            gridOffsetY: effectiveMap.gridOffsetY ?? 0,
+            tokenCount: tokens.length,
+            gridEditing: gridPanelOpen,
+          }}
+        />
       )}
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────
@@ -1286,17 +1298,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           onNextTurn={handleNextTurn}
           isDm={session.isDm}
           onClose={() => handleClosePanel('party')}
-        />
-      )}
-
-      {/* Character sheet / inventory / spells */}
-      {openPanels.has('sheet') && (
-        <RightPanel
-          character={characterData?.character}
-          abilityScores={characterData?.abilityScores}
-          classes={characterData?.classes}
-          isDm={session.isDm}
-          onClose={() => handleClosePanel('sheet')}
         />
       )}
 
@@ -1370,26 +1371,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             </div>
           ) : null;
         })()}
-
-      {/* ── Map info bar — bottom-right corner (z-10) — DM diagnostic only ─── */}
-      {session.isDm && (
-        <div className="absolute bottom-14 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
-          <span className="font-medium text-amber-400 opacity-70">DM</span>
-          <span>
-            {effectiveMap.gridWidth}×{effectiveMap.gridHeight}
-          </span>
-          <span>cell {effectiveMap.gridCellPx}px</span>
-          {effectiveMap.gridOffsetX || effectiveMap.gridOffsetY ? (
-            <span>
-              offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})
-            </span>
-          ) : null}
-          <span>
-            {tokens.length} token{tokens.length !== 1 ? 's' : ''}
-          </span>
-          {gridPanelOpen && <span className="text-amber-400">● Grid editing</span>}
-        </div>
-      )}
 
       {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
       {/*   Player: always visible when they have an active character.      */}

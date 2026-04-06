@@ -10,6 +10,17 @@ import { useNavigate } from 'react-router';
 import type { SessionInfo } from './types';
 import type { GameMap } from '../../types';
 
+/** DM diagnostic stats shown in the top bar. */
+export interface DmMapInfo {
+  gridWidth: number;
+  gridHeight: number;
+  gridCellPx: number;
+  gridOffsetX: number;
+  gridOffsetY: number;
+  tokenCount: number;
+  gridEditing: boolean;
+}
+
 interface SessionTopBarProps {
   session: SessionInfo;
   /** Full list of campaign maps — shown in the DM map selector. */
@@ -18,6 +29,8 @@ interface SessionTopBarProps {
   onMapChange?: (mapId: string | null) => void;
   /** Called when the settings button is clicked. */
   onSettingsClick?: () => void;
+  /** DM-only diagnostic info shown in the top bar. */
+  dmMapInfo?: DmMapInfo;
 }
 
 /** Compact badge used in the top bar. */
@@ -35,6 +48,7 @@ export function SessionTopBar({
   maps,
   onMapChange,
   onSettingsClick,
+  dmMapInfo,
 }: SessionTopBarProps) {
   const navigate = useNavigate();
 
@@ -64,9 +78,7 @@ export function SessionTopBar({
           <span className="truncate text-[10px] text-[var(--color-text-muted)]">
             {session.campaignName}
           </span>
-          <span className="truncate text-xs font-semibold leading-tight">
-            {session.mapName}
-          </span>
+          <span className="truncate text-xs font-semibold leading-tight">{session.mapName}</span>
         </div>
 
         {/* Separator */}
@@ -107,8 +119,29 @@ export function SessionTopBar({
         )}
       </div>
 
-      {/* ── Right: status + settings ────────────────────────────────────── */}
+      {/* ── Right: DM diagnostic info + status + settings ──────────────── */}
       <div className="flex shrink-0 items-center gap-2">
+        {/* DM diagnostic: grid + token info */}
+        {session.isDm && dmMapInfo && (
+          <div className="hidden items-center gap-2 text-[10px] text-[var(--color-text-muted)] sm:flex">
+            <span className="h-4 w-px bg-[var(--color-border)]" />
+            <span className="font-medium text-amber-400 opacity-70">DM</span>
+            <span>
+              {dmMapInfo.gridWidth}×{dmMapInfo.gridHeight}
+            </span>
+            <span>cell {dmMapInfo.gridCellPx}px</span>
+            {dmMapInfo.gridOffsetX || dmMapInfo.gridOffsetY ? (
+              <span>
+                offset ({dmMapInfo.gridOffsetX},{dmMapInfo.gridOffsetY})
+              </span>
+            ) : null}
+            <span>
+              {dmMapInfo.tokenCount} token{dmMapInfo.tokenCount !== 1 ? 's' : ''}
+            </span>
+            {dmMapInfo.gridEditing && <span className="text-amber-400">● Grid editing</span>}
+          </div>
+        )}
+
         {/* Online indicator */}
         <span className="hidden items-center gap-1 text-xs text-green-400 sm:flex">
           <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
