@@ -268,6 +268,16 @@ export const initiativeSetPayloadSchema = z.object({
   entries: z.array(initiativeEntryPayloadSchema),
 });
 
+// ── Combat schemas ────────────────────────────────────────────────────────
+
+export const combatStartPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+});
+
+export const combatEndPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+});
+
 export const campaignPlayersUpdatePayloadSchema = z.object({
   campaignId: z.string().uuid(),
   players: z.array(

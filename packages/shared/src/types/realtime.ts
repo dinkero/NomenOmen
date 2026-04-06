@@ -129,6 +129,16 @@ export const WS_EVENTS = {
   /** Server → all clients in the map room: authoritative initiative state. */
   INITIATIVE_UPDATE: 'initiative:update',
 
+  // ── Combat ───────────────────────────────────────────────────────────
+  /** DM → server: start combat — reveals initiative tracker to all clients. */
+  COMBAT_START: 'combat:start',
+  /** Server → all clients in the map room: combat has started. */
+  COMBAT_STARTED: 'combat:started',
+  /** DM → server: end combat — hides initiative tracker and clears it. */
+  COMBAT_END: 'combat:end',
+  /** Server → all clients in the map room: combat has ended. */
+  COMBAT_ENDED: 'combat:ended',
+
   // ── Ping ─────────────────────────────────────────────────────────────
   PING: 'ping',
   PONG: 'pong',
@@ -171,6 +181,8 @@ export interface MapStatePayload {
   terrainZones: TerrainZone[];
   /** Current initiative order — empty when no combat is active. */
   initiative: InitiativeEntryPayload[];
+  /** Whether combat is currently active for this map. */
+  combatActive?: boolean;
 }
 
 // -- Token payloads ---------------------------------------------------------
@@ -430,6 +442,28 @@ export interface InitiativeUpdatePayload {
   entries: InitiativeEntryPayload[];
 }
 
+// -- Combat payloads --------------------------------------------------------
+
+/** DM → server: start combat for the given map. */
+export interface CombatStartPayload {
+  mapId: string;
+}
+
+/** Server → all map-room clients: combat has started. */
+export interface CombatStartedPayload {
+  mapId: string;
+}
+
+/** DM → server: end combat for the given map. */
+export interface CombatEndPayload {
+  mapId: string;
+}
+
+/** Server → all map-room clients: combat has ended and initiative is cleared. */
+export interface CombatEndedPayload {
+  mapId: string;
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -466,6 +500,8 @@ export interface ServerToClientEvents {
   [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
   [WS_EVENTS.CAMPAIGN_PLAYERS_UPDATE]: (payload: CampaignPlayersUpdatePayload) => void;
   [WS_EVENTS.INITIATIVE_UPDATE]: (payload: InitiativeUpdatePayload) => void;
+  [WS_EVENTS.COMBAT_STARTED]: (payload: CombatStartedPayload) => void;
+  [WS_EVENTS.COMBAT_ENDED]: (payload: CombatEndedPayload) => void;
   [WS_EVENTS.PONG]: () => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
@@ -503,5 +539,7 @@ export interface ClientToServerEvents {
    */
   [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
   [WS_EVENTS.INITIATIVE_SET]: (payload: InitiativeSetPayload) => void;
+  [WS_EVENTS.COMBAT_START]: (payload: CombatStartPayload) => void;
+  [WS_EVENTS.COMBAT_END]: (payload: CombatEndPayload) => void;
   [WS_EVENTS.PING]: () => void;
 }

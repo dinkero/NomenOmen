@@ -388,8 +388,15 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // Consumed once when the dice result is finalised (animationComplete or ack).
   const pendingInitiativeRollRef = useRef(false);
 
-  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange, emitInitiativeSet } =
-    useSessionSocket({ campaignId, mapId: activeMapId });
+  const {
+    emitTokenMove,
+    emitChatMessage,
+    emitDiceRoll,
+    emitMapChange,
+    emitInitiativeSet,
+    emitCombatStart,
+    emitCombatEnd,
+  } = useSessionSocket({ campaignId, mapId: activeMapId });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
   //
@@ -424,6 +431,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const lightSources = useSessionStore((s) => s.lightSources);
   const terrainZones = useSessionStore((s) => s.terrainZones);
   const rtInitiative = useSessionStore((s) => s.rtInitiative);
+  const combatActive = useSessionStore((s) => s.combatActive);
   const storeAddToken = useSessionStore((s) => s.addToken);
 
   // Seed sessionStore.rtTokens from HTTP data the first time it arrives
@@ -831,6 +839,40 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitInitiativeSet(toPayload(sorted));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emitInitiativeSet, initiative]);
+
+  /**
+   * DM starts combat: emits combat:start so all clients show the initiative tracker.
+   * Also immediately rolls initiative for all NPCs so combat can begin right away.
+   */
+  const handleStartCombat = useCallback(() => {
+    emitCombatStart();
+    // Auto-roll initiative for all NPCs when combat starts
+    const current =
+      useSessionStore.getState().rtInitiative.length > 0
+        ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
+        : initiative;
+    if (current.length > 0) {
+      const rolled = current.map((e) =>
+        e.isPlayer ? e : { ...e, initiative: Math.floor(Math.random() * 20) + 1 },
+      );
+      const sorted = [...rolled]
+        .sort((a, b) => b.initiative - a.initiative)
+        .map((e, i) => ({ ...e, isActive: i === 0 }));
+      emitInitiativeSet(toPayload(sorted));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitCombatStart, emitInitiativeSet, initiative]);
+
+  /**
+   * DM ends combat: emits combat:end so all clients hide the initiative tracker
+   * and the initiative list is cleared.
+   */
+  const handleEndCombat = useCallback(() => {
+    emitCombatEnd();
+    // Clear initiative when combat ends
+    emitInitiativeSet([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitCombatEnd, emitInitiativeSet]);
 
   /** DM override: set a specific entry's initiative, re-sort, broadcast. */
   const handleSetInitiative = useCallback(
@@ -1486,11 +1528,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         <PartyPanel
           party={party}
           initiative={initiativeList}
+          combatActive={combatActive}
           selectedMemberId={selectedPartyMemberId}
           onSelectMember={handleSelectPartyMember}
           onNextTurn={handleNextTurn}
           onRollInitiative={session.isDm ? handleRollInitiative : undefined}
           onSetInitiative={session.isDm ? handleSetInitiative : undefined}
+          onStartCombat={session.isDm ? handleStartCombat : undefined}
+          onEndCombat={session.isDm ? handleEndCombat : undefined}
           isDm={session.isDm}
           onClose={() => handleClosePanel('party')}
         />

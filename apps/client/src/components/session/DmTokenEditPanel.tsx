@@ -176,7 +176,7 @@ export function DmTokenEditPanel({
             {token.width}×{token.height}
           </span>
           {!token.visible && (
-            <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-400">hidden</span>
+            <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-200">hidden</span>
           )}
         </div>
 

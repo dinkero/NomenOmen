@@ -62,6 +62,8 @@ import type {
   WsErrorPayload,
   InitiativeUpdatePayload,
   InitiativeEntryPayload,
+  CombatStartedPayload,
+  CombatEndedPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -558,6 +560,17 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
       useSessionStore.getState().setRtInitiative(payload.entries);
     };
 
+    const handleCombatStarted = (payload: CombatStartedPayload) => {
+      debugSessionSocket('RECV combat:started', { mapId: payload.mapId });
+      useSessionStore.getState().setCombatActive(true);
+    };
+
+    const handleCombatEnded = (payload: CombatEndedPayload) => {
+      debugSessionSocket('RECV combat:ended', { mapId: payload.mapId });
+      useSessionStore.getState().setCombatActive(false);
+      useSessionStore.getState().setRtInitiative([]);
+    };
+
     // ── Register handlers ──────────────────────────────────────────────────
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -586,6 +599,8 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     socket.on('presence:update', handlePresenceUpdate);
     socket.on('error', handleError);
     socket.on('initiative:update', handleInitiativeUpdate);
+    socket.on('combat:started', handleCombatStarted);
+    socket.on('combat:ended', handleCombatEnded);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -639,6 +654,8 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
       socket.off('presence:update', handlePresenceUpdate);
       socket.off('error', handleError);
       socket.off('initiative:update', handleInitiativeUpdate);
+      socket.off('combat:started', handleCombatStarted);
+      socket.off('combat:ended', handleCombatEnded);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
@@ -918,6 +935,42 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     socket.emit('initiative:set', { mapId: mapIdRef.current, entries });
   }, []);
 
+  // ── Combat emit helpers ─────────────────────────────────────────────────
+
+  /**
+   * DM starts combat — notifies all clients in the map room so the initiative
+   * tracker becomes visible to everyone.
+   */
+  const emitCombatStart = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) {
+      debugSessionSocket('EMIT combat:start BLOCKED', {
+        connected: !!socket?.connected,
+        mapId: mapIdRef.current,
+      });
+      return;
+    }
+    debugSessionSocket('EMIT combat:start', { mapId: mapIdRef.current });
+    socket.emit('combat:start', { mapId: mapIdRef.current });
+  }, []);
+
+  /**
+   * DM ends combat — notifies all clients in the map room so the initiative
+   * tracker is hidden and the initiative list is cleared.
+   */
+  const emitCombatEnd = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) {
+      debugSessionSocket('EMIT combat:end BLOCKED', {
+        connected: !!socket?.connected,
+        mapId: mapIdRef.current,
+      });
+      return;
+    }
+    debugSessionSocket('EMIT combat:end', { mapId: mapIdRef.current });
+    socket.emit('combat:end', { mapId: mapIdRef.current });
+  }, []);
+
   // ── Fog emit helpers ────────────────────────────────────────────────────
 
   /** DM creates a fog region — server persists and broadcasts to map room. */
@@ -1038,6 +1091,9 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     emitDiceRoll,
     emitMapChange,
     emitInitiativeSet,
+    // Combat
+    emitCombatStart,
+    emitCombatEnd,
     // Fog
     emitFogCreate,
     emitFogUpdate,

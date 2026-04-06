@@ -46,6 +46,8 @@ import {
   cursorMovePayloadSchema,
   mapChangePayloadSchema,
   initiativeSetPayloadSchema,
+  combatStartPayloadSchema,
+  combatEndPayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
@@ -113,6 +115,9 @@ const pendingRolls = new Map<string, PendingRoll>();
 
 /** Module-scoped map: mapId → current initiative order. */
 const mapInitiative = new Map<string, InitiativeEntryPayload[]>();
+
+/** Module-scoped map: mapId → whether combat is currently active. */
+const mapCombatActive = new Map<string, boolean>();
 
 // ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
 
@@ -319,6 +324,7 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
     lightSources: allLights.map(toLightDto),
     terrainZones: allTerrain.map(toTerrainDto),
     initiative: mapInitiative.get(mapId) ?? [],
+    combatActive: mapCombatActive.get(mapId) ?? false,
   };
 }
 
@@ -1295,6 +1301,41 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         mapId: data.mapId,
         entries: data.entries,
       });
+    });
+  });
+
+  // ── combat:start ───────────────────────────────────────────────────────────
+  // DM-only: marks combat as active for the map and broadcasts to all clients.
+  // From this point on, the initiative tracker is visible to all players.
+  socket.on(EV.COMBAT_START, (payload) => {
+    guard(socket, async () => {
+      const data = combatStartPayloadSchema.parse(payload);
+      debugRT('RECV combat:start', { mapId: data.mapId, userId, socketId: socket.id });
+
+      await assertMapDm(userId, data.mapId);
+
+      mapCombatActive.set(data.mapId, true);
+
+      debugRT('BROADCAST combat:started', { mapId: data.mapId });
+      io.to(mapRoom(data.mapId)).emit(EV.COMBAT_STARTED, { mapId: data.mapId });
+    });
+  });
+
+  // ── combat:end ─────────────────────────────────────────────────────────────
+  // DM-only: marks combat as inactive, clears the initiative order, and
+  // broadcasts to all clients so they hide the initiative tracker.
+  socket.on(EV.COMBAT_END, (payload) => {
+    guard(socket, async () => {
+      const data = combatEndPayloadSchema.parse(payload);
+      debugRT('RECV combat:end', { mapId: data.mapId, userId, socketId: socket.id });
+
+      await assertMapDm(userId, data.mapId);
+
+      mapCombatActive.set(data.mapId, false);
+      mapInitiative.set(data.mapId, []);
+
+      debugRT('BROADCAST combat:ended', { mapId: data.mapId });
+      io.to(mapRoom(data.mapId)).emit(EV.COMBAT_ENDED, { mapId: data.mapId });
     });
   });
 

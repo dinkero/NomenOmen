@@ -166,6 +166,10 @@ export type {
   InitiativeEntryPayload,
   InitiativeSetPayload,
   InitiativeUpdatePayload,
+  CombatStartPayload,
+  CombatStartedPayload,
+  CombatEndPayload,
+  CombatEndedPayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -330,6 +334,8 @@ export {
   campaignPlayersUpdatePayloadSchema,
   initiativeEntryPayloadSchema,
   initiativeSetPayloadSchema,
+  combatStartPayloadSchema,
+  combatEndPayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,

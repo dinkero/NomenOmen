@@ -70,13 +70,20 @@ export interface SessionStoreState {
   /** Terrain zones — hydrated from map:state, updated by terrain:* events. */
   terrainZones: TerrainZone[];
 
-  // ── Initiative ───────────────────────────────────────────────────────────
+  // ── Initiative / Combat ──────────────────────────────────────────────────
   /**
    * Authoritative initiative order broadcast by the DM via initiative:update.
    * Empty array = no active initiative tracker.
    * Scoped to the current map; cleared on clearMapState().
    */
   rtInitiative: InitiativeEntryPayload[];
+  /**
+   * Whether combat is currently active for the current map.
+   * When false the initiative tracker entries are hidden from all clients.
+   * Set to true by the DM via combat:start; false via combat:end.
+   * Scoped to the current map; cleared on clearMapState().
+   */
+  combatActive: boolean;
 
   // ── Chat ─────────────────────────────────────────────────────────────────
   /** Append-only chat/dice log for the current campaign session. */
@@ -181,6 +188,9 @@ export interface SessionStoreState {
   /** Replace the initiative tracker with the authoritative server broadcast. */
   setRtInitiative: (entries: InitiativeEntryPayload[]) => void;
 
+  /** Set whether combat is currently active. */
+  setCombatActive: (active: boolean) => void;
+
   /** Append a chat or dice-roll message (idempotent — ignores duplicate IDs). */
   addChatMessage: (msg: SessionChatMessage) => void;
 
@@ -230,6 +240,7 @@ const initialState: Omit<
   | 'patchTerrainZone'
   | 'removeTerrainZone'
   | 'setRtInitiative'
+  | 'setCombatActive'
   | 'addChatMessage'
   | 'setSocketError'
   | 'clearMapState'
@@ -248,6 +259,7 @@ const initialState: Omit<
   lightSources: [],
   terrainZones: [],
   rtInitiative: [],
+  combatActive: false,
   chatMessages: [],
   lastSocketError: null,
 };
@@ -279,6 +291,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       terrainZones: payload.terrainZones,
       // Restore initiative order so a page refresh preserves combat state.
       rtInitiative: payload.initiative ?? [],
+      // Restore combat state — combatActive is true when the initiative list is non-empty.
+      combatActive: payload.combatActive ?? false,
       // Clear any previous socket error on successful hydration
       lastSocketError: null,
     }),
@@ -399,6 +413,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
 
   setRtInitiative: (entries) => set({ rtInitiative: entries }),
 
+  setCombatActive: (active) => set({ combatActive: active }),
+
   addChatMessage: (msg) =>
     set((state) => {
       // Idempotency: server may echo to both campaign room and whisper targets
@@ -416,6 +432,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       lightSources: [],
       terrainZones: [],
       rtInitiative: [],
+      combatActive: false,
     }),
 
   reset: () => set({ ...initialState }),

@@ -285,6 +285,8 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowPro
 interface PartyPanelProps {
   party: PartyMember[];
   initiative: InitiativeEntry[];
+  /** Whether combat is currently active. Controls initiative tracker visibility. */
+  combatActive?: boolean;
   selectedMemberId?: string | null;
   onSelectMember?: (id: string) => void;
   /** DM can advance the initiative turn. */
@@ -293,6 +295,10 @@ interface PartyPanelProps {
   onRollInitiative?: () => void;
   /** DM: override a single entry's initiative value. */
   onSetInitiative?: (id: string, value: number) => void;
+  /** DM: start combat — makes initiative tracker visible to all. */
+  onStartCombat?: () => void;
+  /** DM: end combat — hides initiative tracker and clears it. */
+  onEndCombat?: () => void;
   isDm?: boolean;
   /**
    * Kept for API compatibility with MapPage's handleClosePanel — not rendered
@@ -305,11 +311,14 @@ interface PartyPanelProps {
 export function PartyPanel({
   party,
   initiative,
+  combatActive = false,
   selectedMemberId,
   onSelectMember,
   onNextTurn,
   onRollInitiative,
   onSetInitiative,
+  onStartCombat,
+  onEndCombat,
   isDm = false,
   onClose: _onClose,
 }: PartyPanelProps) {
@@ -400,38 +409,74 @@ export function PartyPanel({
 
           {/* ── Initiative tracker ──────────────────────────────────── */}
           <section className="flex flex-col">
-            <div className="flex items-center justify-between px-3 py-2">
+            {/* Row 1: label + combat badge */}
+            <div className="flex items-center gap-1.5 px-3 pt-2">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
                 Initiative
               </span>
-              {isDm && (
-                <div className="flex items-center gap-1">
-                  {onRollInitiative && (
-                    <button
-                      onClick={onRollInitiative}
-                      title="Roll initiative for all NPCs"
-                      className="rounded border border-amber-500 border-opacity-60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400 transition hover:bg-amber-500 hover:bg-opacity-10"
-                    >
-                      Roll
-                    </button>
-                  )}
-                  {onNextTurn && initiative.length > 0 && (
-                    <button
-                      onClick={onNextTurn}
-                      title="Next turn"
-                      className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
-                    >
-                      Next ▶
-                    </button>
-                  )}
-                </div>
+              {combatActive && (
+                <span className="rounded bg-red-500 bg-opacity-20 px-1 py-0 text-[8px] font-bold uppercase tracking-wide text-red-200">
+                  Combat
+                </span>
               )}
             </div>
 
+            {/* Row 2: DM action buttons (only when DM) */}
+            {isDm && (
+              <div className="flex items-center px-3 pb-1 pt-1">
+                {!combatActive && onStartCombat && (
+                  <button
+                    onClick={onStartCombat}
+                    title="Start combat — reveals initiative tracker to all players"
+                    className="rounded border border-red-500 border-opacity-60 px-1.5 py-0.5 text-[10px] font-semibold text-red-400 transition hover:bg-red-500 hover:bg-opacity-10"
+                  >
+                    Start Combat
+                  </button>
+                )}
+                {combatActive && (
+                  <>
+                    <div className="flex items-center gap-1">
+                      {onRollInitiative && (
+                        <button
+                          onClick={onRollInitiative}
+                          title="Roll initiative for all NPCs"
+                          className="rounded border border-amber-500 border-opacity-60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400 transition hover:bg-amber-500 hover:bg-opacity-10"
+                        >
+                          Roll
+                        </button>
+                      )}
+                      {onNextTurn && initiative.length > 0 && (
+                        <button
+                          onClick={onNextTurn}
+                          title="Next turn"
+                          className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                        >
+                          Next ▶
+                        </button>
+                      )}
+                    </div>
+                    {onEndCombat && (
+                      <button
+                        onClick={onEndCombat}
+                        title="End combat — hides initiative tracker from players"
+                        className="ml-auto rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] transition hover:border-red-500 hover:border-opacity-60 hover:text-red-400"
+                      >
+                        End
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="px-2 pb-2">
-              {initiative.length === 0 ? (
+              {!combatActive ? (
                 <p className="px-1 text-[10px] text-[var(--color-text-muted)]">
-                  Combat not started.
+                  {isDm ? 'Press Start to begin combat.' : 'Combat not started.'}
+                </p>
+              ) : initiative.length === 0 ? (
+                <p className="px-1 text-[10px] text-[var(--color-text-muted)]">
+                  {isDm ? 'Press Roll to set initiative order.' : 'Waiting for initiative...'}
                 </p>
               ) : (
                 <div className="flex flex-col gap-0.5">

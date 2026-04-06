@@ -246,6 +246,8 @@ export {
   campaignPlayersUpdatePayloadSchema,
   initiativeEntryPayloadSchema,
   initiativeSetPayloadSchema,
+  combatStartPayloadSchema,
+  combatEndPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,

@@ -141,6 +141,10 @@ export type {
   InitiativeEntryPayload,
   InitiativeSetPayload,
   InitiativeUpdatePayload,
+  CombatStartPayload,
+  CombatStartedPayload,
+  CombatEndPayload,
+  CombatEndedPayload,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';
