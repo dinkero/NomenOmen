@@ -84,6 +84,12 @@ export interface UseSessionSocketOptions {
    * Changes to this value emit map:leave / map:join automatically.
    */
   mapId: string | null;
+  /**
+   * Optional callback invoked when the server sends dice:roll_ack to this client.
+   * Receives the authoritative total from the server roll (d20 + modifier already applied).
+   * Use this to update game state (e.g. initiative) based on the server-authoritative result.
+   */
+  onDiceRollAck?: (total: number, expression: string) => void;
 }
 
 // ── Singleton socket ─────────────────────────────────────────────────────────
@@ -127,7 +133,7 @@ export function getOrCreateSocket(token: string): AppSocket {
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
-export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions) {
+export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessionSocketOptions) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const socketRef = useRef<AppSocket | null>(null);
 
@@ -135,6 +141,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
   // the secondary mapId-change effect handles room transitions.
   const campaignIdRef = useRef(campaignId);
   const mapIdRef = useRef(mapId);
+
+  // Stable ref for onDiceRollAck so we don't need it in the effect's dep array
+  const onDiceRollAckRef = useRef(onDiceRollAck);
+  useEffect(() => {
+    onDiceRollAckRef.current = onDiceRollAck;
+  }, [onDiceRollAck]);
 
   useEffect(() => {
     campaignIdRef.current = campaignId;
@@ -405,16 +417,16 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       const { roll, messageId, rollerUsername, campaignId: ackCampaignId } = payload;
       const dice3dState = useDice3DStore.getState();
 
+      const resolvePayload = {
+        expression: roll.expression,
+        dice: roll.dice,
+        modifier: roll.modifier,
+        total: roll.total,
+        rollerName: rollerUsername,
+      };
+
       if (dice3dState.isEnabled) {
         // ── Roller path (3D enabled): show animation, then confirm to server ─
-        const resolvePayload = {
-          expression: roll.expression,
-          dice: roll.dice,
-          modifier: roll.modifier,
-          total: roll.total,
-          rollerName: rollerUsername,
-        };
-
         // Guard handles edge case of a rapid second roll arriving mid-animation.
         if (dice3dState.phase === 'idle') {
           // Transition to pending so the overlay becomes visible.
@@ -427,6 +439,10 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
         dice3dState.resolve(resolvePayload, messageId);
       } else {
         // ── Roller path (3D disabled): confirm immediately, server broadcasts ─
+        // Still populate the store with the result so that consumers watching
+        // animationComplete (e.g. initiative update) can read the authoritative total.
+        dice3dState.resolve(resolvePayload, messageId);
+        dice3dState.setAnimationComplete();
         if (socket.connected) {
           socket.emit('dice:result', {
             messageId,
@@ -434,6 +450,9 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
           });
         }
       }
+
+      // Notify caller with the server-authoritative total (includes modifier).
+      onDiceRollAckRef.current?.(roll.total, roll.expression);
     };
 
     // ── dice:roll_chat — broadcast to ALL clients after roller confirms ────────

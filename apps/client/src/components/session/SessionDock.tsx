@@ -34,14 +34,17 @@ interface DockButton {
 // Note: 'chat' is intentionally excluded — the chat widget has its own
 // always-visible collapsed/expanded toggle in the bottom-right corner.
 // Note: 'sheet' is intentionally excluded — character info is shown in the GameplayHud overlay.
+// Note: 'maps' is excluded — DM map switching is available via SessionTopBar.
 const DOCK_BUTTONS: DockButton[] = [
   { id: 'party', icon: '👥', label: 'Party', dmOnly: false },
-  { id: 'maps', icon: '🗺', label: 'Maps', dmOnly: true },
   { id: 'tokens', icon: '🎭', label: 'Tokens', dmOnly: true },
   { id: 'grid', icon: '⊞', label: 'Grid', dmOnly: true },
 ];
 
 export function SessionDock({ openPanels, onTogglePanel, isDm, mapName }: SessionDockProps) {
+  // Players don't get the bottom dock at all — they interact via the HUD and chat widget
+  if (!isDm) return null;
+
   const visibleButtons = DOCK_BUTTONS.filter((b) => !b.dmOnly || isDm);
 
   return (

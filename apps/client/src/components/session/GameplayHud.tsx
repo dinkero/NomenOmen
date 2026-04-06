@@ -34,12 +34,20 @@ import type {
   CharacterSpell,
   CharacterItem,
   CharacterCurrencies,
+  CharacterSkill,
   UpdateCurrenciesInput,
   AddItemInput,
   UpdateItemInput,
   SrdSpell,
 } from '../../types';
-import { ABILITY_NAMES, ABILITY_ABBREVIATIONS, abilityModifier } from '@nomenomen/shared';
+import {
+  ABILITY_NAMES,
+  ABILITY_ABBREVIATIONS,
+  abilityModifier,
+  SKILL_NAMES,
+  SKILL_ABILITY,
+  skillBonus,
+} from '@nomenomen/shared';
 import { formatModifier } from '../../utils/format';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -65,12 +73,29 @@ export interface GameplayHudProps {
    * Falls back to spellId string when not supplied.
    */
   srdSpellMap?: Record<string, SrdSpell>;
+  /** Character skill proficiencies — used to compute skill check bonuses. */
+  skills?: CharacterSkill[];
   /** Whether the current user is the DM — adjusts label and close behaviour. */
   isDm?: boolean;
   /** Called when the DM closes the HUD (clears active character selection). */
   onClose?: () => void;
   /** Whether the HUD is loading data. */
   isLoading?: boolean;
+
+  /**
+   * Called when the player clicks a skill, ability modifier, or initiative badge
+   * to roll a d20 with the precomputed modifier.
+   * `notation` is a standard dice notation string e.g. "1d20+3".
+   * `label` is the human-readable name of the roll (e.g. "Perception check").
+   */
+  onRollDice?: (notation: string, label: string) => void;
+
+  /**
+   * Called when the player clicks the initiative badge to roll initiative.
+   * The server-authoritative roll total (from dice:roll_ack) will be used to
+   * update the initiative panel — this is just a signal that initiative was rolled.
+   */
+  onRollInitiative?: () => void;
 
   // ── Phase D: interaction callbacks ──────────────────────────────────────
 
@@ -222,7 +247,9 @@ function MicroBar({
       {/* AC badge */}
       <div className="flex flex-shrink-0 flex-col items-center rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5">
         <span className="text-xs font-bold text-[var(--color-text)]">{character.armorClass}</span>
-        <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">AC</span>
+        <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+          AC
+        </span>
       </div>
 
       {/* Chevron expand hint */}
@@ -278,15 +305,34 @@ function IdentityStrip({
 }
 
 /** HP bar, temp HP, AC shield, speed. */
-function VitalsBar({ character }: { character: Character }) {
+function VitalsBar({
+  character,
+  onRollInitiative,
+  onRollDice,
+}: {
+  character: Character;
+  onRollInitiative?: () => void;
+  onRollDice?: (notation: string, label: string) => void;
+}) {
   const pct = hpPercent(character.hitPointsCurrent, character.hitPointsMax);
   const walkSpeed = character.speed?.walk ?? 30;
+
+  const handleInitiativeClick = () => {
+    const initBonus = character.initiativeBonus ?? 0;
+    const notation = initBonus >= 0 ? `1d20+${initBonus}` : `1d20${initBonus}`;
+    // Signal initiative roll — server will roll authoritatively via onRollDice
+    onRollDice?.(notation, 'Initiative');
+    // Notify MapPage that the next dice:roll_ack should update the initiative panel
+    onRollInitiative?.();
+  };
 
   return (
     <div className="space-y-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] bg-opacity-50 px-2.5 py-2">
       {/* HP row */}
       <div className="flex items-center gap-2">
-        <span className="w-5 text-[9px] uppercase tracking-wide text-[var(--color-text-muted)]">HP</span>
+        <span className="w-5 text-[9px] uppercase tracking-wide text-[var(--color-text-muted)]">
+          HP
+        </span>
         <div className="flex-1">
           <div className="mb-0.5 flex justify-between text-[10px] tabular-nums text-[var(--color-text-muted)]">
             <span className="font-semibold text-[var(--color-text)]">
@@ -327,7 +373,9 @@ function VitalsBar({ character }: { character: Character }) {
             <span className="text-sm font-bold leading-none text-[var(--color-text)]">
               {character.armorClass}
             </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">AC</span>
+            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+              AC
+            </span>
           </div>
         </div>
 
@@ -337,19 +385,28 @@ function VitalsBar({ character }: { character: Character }) {
             <span className="text-sm font-bold leading-none text-[var(--color-text)]">
               {walkSpeed}ft
             </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">Speed</span>
+            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+              Speed
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1">
+        <button
+          type="button"
+          onClick={onRollInitiative || onRollDice ? handleInitiativeClick : undefined}
+          title={onRollInitiative || onRollDice ? 'Click to roll initiative' : undefined}
+          className={`flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 ${onRollInitiative || onRollDice ? 'cursor-pointer hover:border-amber-400 hover:bg-amber-900 hover:bg-opacity-20 transition-colors' : ''}`}
+        >
           <span className="text-base leading-none">⚡</span>
           <div className="flex flex-col">
             <span className="text-sm font-bold leading-none text-[var(--color-text)]">
               {formatModifier(character.initiativeBonus ?? 0)}
             </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">Init</span>
+            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+              Init
+            </span>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1">
           <span className="text-[9px] font-bold text-[var(--color-text-muted)]">PB</span>
@@ -363,18 +420,30 @@ function VitalsBar({ character }: { character: Character }) {
 }
 
 /** 6 compact ability mod badges. */
-function AbilityModBadges({ abilityScores }: { abilityScores: CharacterAbilityScores }) {
+function AbilityModBadges({
+  abilityScores,
+  onRollDice,
+}: {
+  abilityScores: CharacterAbilityScores;
+  onRollDice?: (notation: string, label: string) => void;
+}) {
   return (
     <div className="flex gap-1.5">
       {ABILITY_NAMES.map((ability) => {
         const score = abilityScores[ability];
         const mod = abilityModifier(score);
         const abbr = ABILITY_ABBREVIATIONS[ability];
+        const label = ability.charAt(0).toUpperCase() + ability.slice(1);
+        const notation = mod >= 0 ? `1d20+${mod}` : `1d20${mod}`;
         return (
-          <div
+          <button
             key={ability}
-            title={`${ability.charAt(0).toUpperCase() + ability.slice(1)}: ${score}`}
-            className="flex flex-1 flex-col items-center rounded border border-[var(--color-border)] bg-[var(--color-bg)] py-1"
+            type="button"
+            onClick={onRollDice ? () => onRollDice(notation, `${label} check`) : undefined}
+            title={
+              onRollDice ? `${label}: ${score} — click to roll ${notation}` : `${label}: ${score}`
+            }
+            className={`flex flex-1 flex-col items-center rounded border border-[var(--color-border)] bg-[var(--color-bg)] py-1 ${onRollDice ? 'cursor-pointer hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-alt)] transition-colors' : ''}`}
           >
             <span
               className={`text-xs font-bold leading-none ${
@@ -386,9 +455,90 @@ function AbilityModBadges({ abilityScores }: { abilityScores: CharacterAbilitySc
             <span className="mt-0.5 text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
               {abbr}
             </span>
-          </div>
+          </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Collapsible skills list with click-to-roll for each skill. */
+function SkillsList({
+  abilityScores,
+  skills,
+  proficiencyBonus,
+  onRollDice,
+}: {
+  abilityScores: CharacterAbilityScores;
+  skills: CharacterSkill[];
+  proficiencyBonus: number;
+  onRollDice?: (notation: string, label: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  // Build a proficiency lookup by skillName
+  const profMap = new Map(skills.map((s) => [s.skillName, s]));
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="mb-1 flex w-full items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+      >
+        <span>Skills</span>
+        <span className="text-[8px] opacity-60">{open ? '▲ hide' : '▼ show'}</span>
+      </button>
+      {open && (
+        <div className="max-h-[180px] space-y-0.5 overflow-y-auto">
+          {SKILL_NAMES.map((skillName) => {
+            const entry = profMap.get(skillName);
+            const proficient = entry?.proficient ?? false;
+            const expertise = entry?.expertise ?? false;
+            const ability = SKILL_ABILITY[skillName];
+            const score = abilityScores[ability];
+            const bonus = skillBonus(
+              skillName,
+              abilityScores,
+              proficient,
+              expertise,
+              proficiencyBonus,
+            );
+            const notation = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
+            return (
+              <button
+                key={skillName}
+                type="button"
+                onClick={onRollDice ? () => onRollDice(notation, `${skillName} check`) : undefined}
+                title={onRollDice ? `Click to roll ${skillName} (${notation})` : undefined}
+                className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-[10px] ${onRollDice ? 'cursor-pointer hover:bg-[var(--color-surface-alt)]' : 'cursor-default'} transition-colors`}
+              >
+                <div className="flex items-center gap-1">
+                  {/* Proficiency / expertise dot */}
+                  <span
+                    className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
+                      expertise
+                        ? 'bg-amber-400'
+                        : proficient
+                          ? 'bg-[var(--color-primary)]'
+                          : 'border border-[var(--color-border)] bg-transparent'
+                    }`}
+                    title={expertise ? 'Expertise' : proficient ? 'Proficient' : 'Not proficient'}
+                  />
+                  <span className="text-[var(--color-text)]">{skillName}</span>
+                </div>
+                <span
+                  className={`font-bold tabular-nums ${
+                    bonus >= 0 ? 'text-green-400' : 'text-red-400'
+                  }`}
+                >
+                  {formatModifier(bonus)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -408,24 +558,15 @@ function AttacksList({ attacks }: { attacks: CharacterAttack[] }) {
             key={atk.id}
             className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
             title={
-              [
-                atk.attackType,
-                atk.reachRange,
-                atk.damageType,
-                atk.notes,
-              ]
+              [atk.attackType, atk.reachRange, atk.damageType, atk.notes]
                 .filter(Boolean)
                 .join(' · ') || undefined
             }
           >
             <span className="truncate font-medium text-[var(--color-text)]">{atk.name}</span>
             <div className="ml-2 flex shrink-0 items-center gap-1.5 text-[var(--color-text-muted)]">
-              {atk.damageDice && (
-                <span className="text-amber-400">{atk.damageDice}</span>
-              )}
-              {atk.damageType && (
-                <span className="text-[9px] opacity-70">{atk.damageType}</span>
-              )}
+              {atk.damageDice && <span className="text-amber-400">{atk.damageDice}</span>}
+              {atk.damageType && <span className="text-[9px] opacity-70">{atk.damageType}</span>}
             </div>
           </div>
         ))}
@@ -578,9 +719,7 @@ function SpellSlotsDisplay({
           const remaining = slot.total - slot.used;
           return (
             <div key={slot.slotLevel} className="flex items-center gap-0.5">
-              <span className="text-[9px] text-[var(--color-text-muted)]">
-                {slot.slotLevel}
-              </span>
+              <span className="text-[9px] text-[var(--color-text-muted)]">{slot.slotLevel}</span>
               {Array.from({ length: slot.total }).map((_, i) => {
                 const filled = i < remaining;
                 if (isInteractive) {
@@ -593,7 +732,9 @@ function SpellSlotsDisplay({
                       total={slot.total}
                       disabled={disabled}
                       onExpend={() => onSpellSlotChange!(slot.slotLevel, slot.used + 1)}
-                      onRestore={() => onSpellSlotChange!(slot.slotLevel, Math.max(0, slot.used - 1))}
+                      onRestore={() =>
+                        onSpellSlotChange!(slot.slotLevel, Math.max(0, slot.used - 1))
+                      }
                     />
                   );
                 }
@@ -643,9 +784,7 @@ function PreparedSpellsList({
   const [slotPickerSpellId, setSlotPickerSpellId] = useState<string | null>(null);
 
   // Filter to actionable spells only: prepared, known, or always-prepared
-  const active = spells.filter(
-    (s) => s.prepared || s.known || s.alwaysPrepared,
-  );
+  const active = spells.filter((s) => s.prepared || s.known || s.alwaysPrepared);
   if (active.length === 0) return null;
 
   // Group by spell level (fallback 0 = cantrip when not resolvable)
@@ -662,9 +801,7 @@ function PreparedSpellsList({
     .sort((a, b) => a - b);
 
   // Available slot levels (have remaining uses) — used for slot picker
-  const availableSlotLevels = (spellSlots ?? []).filter(
-    (s) => s.total > 0 && s.used < s.total,
-  );
+  const availableSlotLevels = (spellSlots ?? []).filter((s) => s.total > 0 && s.used < s.total);
 
   const handleCastClick = (spell: CharacterSpell, spellLevel: number) => {
     if (!onCastSpell) return;
@@ -890,7 +1027,9 @@ function ResourceTracker({
                       max={res.max}
                       disabled={disabled}
                       onExpend={() => onResourceChange!(res.id, Math.max(0, res.current - 1))}
-                      onRestore={() => onResourceChange!(res.id, Math.min(res.max, res.current + 1))}
+                      onRestore={() =>
+                        onResourceChange!(res.id, Math.min(res.max, res.current + 1))
+                      }
                     />
                   );
                 }
@@ -1006,10 +1145,10 @@ function RestActions({
 
 /** Currency denomination labels and emoji icons */
 const CURRENCY_DENOM = [
-  { key: 'copper',   label: 'CP', title: 'Copper Pieces',   color: 'text-orange-400' },
-  { key: 'silver',   label: 'SP', title: 'Silver Pieces',   color: 'text-slate-300' },
+  { key: 'copper', label: 'CP', title: 'Copper Pieces', color: 'text-orange-400' },
+  { key: 'silver', label: 'SP', title: 'Silver Pieces', color: 'text-slate-300' },
   { key: 'electrum', label: 'EP', title: 'Electrum Pieces', color: 'text-cyan-300' },
-  { key: 'gold',     label: 'GP', title: 'Gold Pieces',     color: 'text-yellow-400' },
+  { key: 'gold', label: 'GP', title: 'Gold Pieces', color: 'text-yellow-400' },
   { key: 'platinum', label: 'PP', title: 'Platinum Pieces', color: 'text-violet-300' },
 ] as const;
 
@@ -1048,10 +1187,10 @@ function CurrencyEditor({
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState<Record<CurrencyKey, number>>({
-    copper:   currencies.copper   ?? 0,
-    silver:   currencies.silver   ?? 0,
+    copper: currencies.copper ?? 0,
+    silver: currencies.silver ?? 0,
     electrum: currencies.electrum ?? 0,
-    gold:     currencies.gold     ?? 0,
+    gold: currencies.gold ?? 0,
     platinum: currencies.platinum ?? 0,
   });
   const [editing, setEditing] = useState(false);
@@ -1062,10 +1201,10 @@ function CurrencyEditor({
     prevRef.current = currencies;
     if (!editing) {
       setDraft({
-        copper:   currencies.copper   ?? 0,
-        silver:   currencies.silver   ?? 0,
+        copper: currencies.copper ?? 0,
+        silver: currencies.silver ?? 0,
         electrum: currencies.electrum ?? 0,
-        gold:     currencies.gold     ?? 0,
+        gold: currencies.gold ?? 0,
         platinum: currencies.platinum ?? 0,
       });
     }
@@ -1078,10 +1217,10 @@ function CurrencyEditor({
 
   const handleCancel = () => {
     setDraft({
-      copper:   currencies.copper   ?? 0,
-      silver:   currencies.silver   ?? 0,
+      copper: currencies.copper ?? 0,
+      silver: currencies.silver ?? 0,
       electrum: currencies.electrum ?? 0,
-      gold:     currencies.gold     ?? 0,
+      gold: currencies.gold ?? 0,
       platinum: currencies.platinum ?? 0,
     });
     setEditing(false);
@@ -1202,9 +1341,7 @@ function FullItemList({
                   type="button"
                   disabled={disabled}
                   title={item.equipped ? 'Unequip' : 'Equip'}
-                  onClick={() =>
-                    onUpdateItem(item.id, { equipped: !item.equipped })
-                  }
+                  onClick={() => onUpdateItem(item.id, { equipped: !item.equipped })}
                   className={`shrink-0 rounded px-1 py-0.5 text-[8px] font-semibold transition ${
                     item.equipped
                       ? 'bg-green-900 bg-opacity-60 text-green-300 hover:bg-red-900 hover:bg-opacity-50 hover:text-red-300'
@@ -1266,7 +1403,9 @@ function FullItemList({
                     }
                   }}
                   className={`shrink-0 text-[var(--color-text-muted)] ${
-                    onUpdateItem ? 'cursor-pointer hover:text-[var(--color-text)]' : 'cursor-default'
+                    onUpdateItem
+                      ? 'cursor-pointer hover:text-[var(--color-text)]'
+                      : 'cursor-default'
                   } disabled:opacity-50`}
                 >
                   ×{item.quantity}
@@ -1411,11 +1550,7 @@ function InventoryPanel({
         </div>
         {currencies ? (
           onCurrencyChange ? (
-            <CurrencyEditor
-              currencies={currencies}
-              onSave={onCurrencyChange}
-              disabled={disabled}
-            />
+            <CurrencyEditor currencies={currencies} onSave={onCurrencyChange} disabled={disabled} />
           ) : (
             <CurrencyDisplay currencies={currencies} />
           )
@@ -1477,6 +1612,7 @@ export function GameplayHud({
   spells = [],
   items = [],
   currencies,
+  skills = [],
   srdSpellMap = {},
   isDm = false,
   onClose,
@@ -1491,6 +1627,8 @@ export function GameplayHud({
   onAddItem,
   onUpdateItem,
   onDeleteItem,
+  onRollDice,
+  onRollInitiative,
 }: GameplayHudProps) {
   const [collapsed, setCollapsed] = useState(true);
   /** When true, the HUD body shows the InventoryPanel instead of the standard expanded view. */
@@ -1530,11 +1668,7 @@ export function GameplayHud({
     <div className="absolute right-3 top-3 z-20 w-[320px] max-w-[calc(100vw-1.5rem)]">
       {collapsed ? (
         // ── Micro-bar ──────────────────────────────────────────────────────
-        <MicroBar
-          character={character}
-          classes={classes}
-          onExpand={() => setCollapsed(false)}
-        />
+        <MicroBar character={character} classes={classes} onExpand={() => setCollapsed(false)} />
       ) : (
         // ── Expanded HUD ──────────────────────────────────────────────────
         <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-97 shadow-2xl backdrop-blur-sm">
@@ -1554,7 +1688,10 @@ export function GameplayHud({
             </span>
             <div className="flex items-center gap-2">
               {isMutating && (
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-primary)]" title="Saving…" />
+                <span
+                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-primary)]"
+                  title="Saving…"
+                />
               )}
               {showInventory ? (
                 // Back button to return to standard expanded view
@@ -1607,10 +1744,26 @@ export function GameplayHud({
                 <IdentityStrip character={character} classes={classes} isDm={isDm} />
 
                 {/* Vitals */}
-                <VitalsBar character={character} />
+                <VitalsBar
+                  character={character}
+                  onRollInitiative={onRollInitiative}
+                  onRollDice={onRollDice}
+                />
 
                 {/* Ability mods */}
-                {abilityScores && <AbilityModBadges abilityScores={abilityScores} />}
+                {abilityScores && (
+                  <AbilityModBadges abilityScores={abilityScores} onRollDice={onRollDice} />
+                )}
+
+                {/* Skills */}
+                {abilityScores && (
+                  <SkillsList
+                    abilityScores={abilityScores}
+                    skills={skills}
+                    proficiencyBonus={character.proficiencyBonus ?? 2}
+                    onRollDice={onRollDice}
+                  />
+                )}
 
                 {/* ── Equipment section ──────────────────────────────────── */}
                 {(hasEquipped || hasInventoryData) && (

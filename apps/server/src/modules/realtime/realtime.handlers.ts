@@ -1257,9 +1257,10 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
   });
 
   // ── initiative:set ─────────────────────────────────────────────────────────
-  // DM-only: receives the full initiative order and broadcasts it to all
-  // clients in the map room as initiative:update.
-  // No DB persistence — initiative is a session-only concept.
+  // Any campaign member may emit this — the DM uses it to set the full order,
+  // and players use it when rolling their own initiative from the HUD.
+  // The server broadcasts the received order to all clients in the map room
+  // as initiative:update. No DB persistence — initiative is session-only.
   socket.on(EV.INITIATIVE_SET, (payload) => {
     guard(socket, async () => {
       const data = initiativeSetPayloadSchema.parse(payload);
@@ -1270,7 +1271,7 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         socketId: socket.id,
       });
 
-      await assertMapDm(userId, data.mapId);
+      await assertMapMember(userId, data.mapId);
 
       debugRT('BROADCAST initiative:update', {
         mapId: data.mapId,

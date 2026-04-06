@@ -65,9 +65,7 @@ type DiceBoxInstance = any;
 function buildPlainNotation(
   dice: Array<{ count: number; sides: number; results: number[] }>,
 ): string {
-  return dice
-    .map((group) => `${group.count}d${group.sides}`)
-    .join(' ');
+  return dice.map((group) => `${group.count}d${group.sides}`).join(' ');
 }
 
 /** Check basic WebGL support to decide if 3D dice can run at all. */
@@ -104,12 +102,6 @@ interface ResultBannerProps {
 function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
   const allRolls = roll.dice.flatMap((g) => g.results);
   const hasMultipleDice = allRolls.length > 1;
-  const modStr =
-    roll.modifier > 0
-      ? ` +${roll.modifier}`
-      : roll.modifier < 0
-        ? ` ${roll.modifier}`
-        : '';
 
   return (
     <div
@@ -124,14 +116,16 @@ function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
               {roll.rollerName}
             </p>
           )}
-          {/* Primary result: large, prominent total */}
-          <p className="font-mono text-3xl font-bold text-amber-300 leading-none">
-            {roll.total}{modStr ? <span className="text-lg text-amber-400/70">{modStr}</span> : null}
-          </p>
-          {/* Secondary line: die breakdown, only shown for multi-dice rolls */}
+          {/* Primary result: the final total (die roll + modifier already summed) */}
+          <p className="font-mono text-3xl font-bold text-amber-300 leading-none">{roll.total}</p>
+          {/* Secondary line: breakdown only for multi-dice rolls */}
           {hasMultipleDice && (
             <p className="mt-1 text-[10px] text-amber-400/60 font-mono">
-              {allRolls.join(' + ')} = {roll.total - roll.modifier}
+              {allRolls.join(' + ')}
+              {roll.modifier !== 0 && (
+                <span> {roll.modifier > 0 ? `+${roll.modifier}` : roll.modifier}</span>
+              )}{' '}
+              = {roll.total}
             </p>
           )}
         </div>
@@ -510,7 +504,9 @@ export function Dice3DOverlay() {
             )}
 
             {/* Rolling indicator — shown while dice are in motion */}
-            {(phase === 'pending' || phase === 'rolling' || (phase === 'settled' && !animationComplete)) && (
+            {(phase === 'pending' ||
+              phase === 'rolling' ||
+              (phase === 'settled' && !animationComplete)) && (
               <div className="pointer-events-none flex items-center gap-3 rounded-full bg-[rgba(15,12,8,0.85)] px-6 py-3 text-sm font-semibold text-amber-400/90 shadow-2xl ring-1 ring-amber-700/30">
                 <span className="animate-spin text-2xl">🎲</span>
                 <span>Rolling…</span>

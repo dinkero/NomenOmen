@@ -242,6 +242,11 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
     // roller saw in the 3D animation.  This overrides the server-rolled values
     // stored by resolve(), ensuring animation faces = banner = chat.
     //
+    // IMPORTANT: buildPlainNotation strips modifiers from the notation sent to
+    // dice-box (e.g. "1d20" not "1d20+5"), so physics groups always have
+    // modifier=0.  We MUST use the server-authoritative modifier from the
+    // existing resolvedRoll so the total shown in the banner and chat is correct.
+    //
     // If physicsGroups is empty or malformed (e.g. dice-box errored) we fall
     // back to the existing resolvedRoll so the banner is never blank.
     set((state) => {
@@ -249,25 +254,23 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
 
       if (physicsGroups.length > 0) {
         // Build dice groups from physics data.  Each PhysicsRollGroup has
-        // `rolls` (array of { value, sides }) and a flat `modifier`.
+        // `rolls` (array of { value, sides }).
         const dice = physicsGroups.map((g) => ({
           count: g.rolls.length,
           sides: typeof g.sides === 'string' ? parseInt(g.sides, 10) : (g.sides as number),
           results: g.rolls.map((r) => r.value),
         }));
 
-        // Accumulate modifiers across all groups (typically only one group).
-        const modifier = physicsGroups.reduce((acc, g) => acc + (g.modifier ?? 0), 0);
+        // Use the server-authoritative modifier (NOT from physics groups, which
+        // are always 0 because dice-box never receives the modifier).
+        const modifier = state.resolvedRoll?.modifier ?? 0;
 
-        // Sum all individual die results plus the modifier for the grand total.
-        const diceSum = dice.reduce(
-          (acc, g) => acc + g.results.reduce((a, b) => a + b, 0),
-          0,
-        );
+        // Sum all individual die results and add the server modifier.
+        const diceSum = dice.reduce((acc, g) => acc + g.results.reduce((a, b) => a + b, 0), 0);
         const total = diceSum + modifier;
 
         nextResolvedRoll = {
-          // Preserve metadata from the server ack (expression, rollerName).
+          // Preserve metadata from the server ack (expression, rollerName, modifier).
           expression: state.resolvedRoll?.expression ?? '',
           rollerName: state.resolvedRoll?.rollerName,
           dice,

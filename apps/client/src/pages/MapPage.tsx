@@ -46,7 +46,7 @@
 // initiative list, selected token, and chat history all survive map switches.
 // ---------------------------------------------------------------------------
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -60,6 +60,7 @@ import {
 import { useSessionSocket } from '../hooks/useSessionSocket';
 import { useSessionStore } from '../stores/sessionStore';
 import { useAuthStore } from '../stores/authStore';
+import { useDice3DStore } from '../stores/dice3dStore';
 import { useSessionData } from '../hooks/useSessionData';
 import {
   useFullCharacter,
@@ -383,11 +384,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // It also handles mapId transitions: when activeMapId changes (from store),
   // the hook's secondary effect emits map:leave / map:join automatically.
 
+  // Flag set when the player clicks the initiative button in the HUD.
+  // Consumed once when the dice result is finalised (animationComplete or ack).
+  const pendingInitiativeRollRef = useRef(false);
+
   const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange, emitInitiativeSet } =
-    useSessionSocket({
-      campaignId,
-      mapId: activeMapId,
-    });
+    useSessionSocket({ campaignId, mapId: activeMapId });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
   //
@@ -847,6 +849,61 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     },
     [emitInitiativeSet, initiative],
   );
+
+  /**
+   * Called from GameplayHud when the player clicks a skill/ability to roll.
+   * Emits the roll to the server (shows in chat + 3D dice).
+   */
+  const handleHudRollDice = useCallback(
+    (notation: string, _label: string) => {
+      emitDiceRoll(notation);
+    },
+    [emitDiceRoll],
+  );
+
+  /**
+   * Called from GameplayHud when the player clicks the initiative badge.
+   * Sets a flag so the next finalised dice result updates the initiative panel.
+   */
+  const handleHudRollInitiative = useCallback(() => {
+    pendingInitiativeRollRef.current = true;
+  }, []);
+
+  // ── Initiative update from dice result ────────────────────────────────────
+  //
+  // When 3D dice are enabled: fires when animationComplete becomes true
+  // (physics settled → banner visible → correct total known).
+  // When 3D dice are disabled: fires immediately on dice:roll_ack via the
+  // same animationComplete path (useDice3DStore.resolve sets it true instantly
+  // in the non-3D branch of handleDiceRollAck).
+  //
+  // We read the total from useDice3DStore.resolvedRoll which at this point
+  // already has the correct modifier applied (fixed in resolveFromPhysics).
+
+  const dice3dAnimationComplete = useDice3DStore((s) => s.animationComplete);
+  const dice3dResolvedRoll = useDice3DStore((s) => s.resolvedRoll);
+
+  useEffect(() => {
+    if (!dice3dAnimationComplete) return;
+    if (!pendingInitiativeRollRef.current) return;
+    if (!dice3dResolvedRoll) return;
+    if (!playerTokenId) return;
+
+    pendingInitiativeRollRef.current = false;
+
+    const total = dice3dResolvedRoll.total;
+    const storeInitiative = useSessionStore.getState().rtInitiative;
+    const current =
+      storeInitiative.length > 0 ? fromPayload(storeInitiative, initiative) : initiative;
+
+    const activeId = current.find((e) => e.isActive)?.id;
+    const updated = current.map((e) => (e.id === playerTokenId ? { ...e, initiative: total } : e));
+    const sorted = [...updated]
+      .sort((a, b) => b.initiative - a.initiative)
+      .map((e) => ({ ...e, isActive: e.id === activeId }));
+    emitInitiativeSet(toPayload(sorted));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dice3dAnimationComplete]);
 
   // ── Overlay panel visibility ──────────────────────────────────────────────
   //
@@ -1523,6 +1580,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         spells={characterData?.spells}
         items={characterData?.items}
         currencies={characterData?.currencies}
+        skills={characterData?.skills}
         srdSpellMap={srdSpellMap}
         isDm={session.isDm}
         isLoading={characterQuery.isLoading && !!activeCharacterId}
@@ -1537,6 +1595,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onUpdateItem={isOwnCharacter ? handleUpdateItem : undefined}
         onDeleteItem={isOwnCharacter ? handleDeleteItem : undefined}
         isMutating={isCharacterMutating}
+        onRollDice={handleHudRollDice}
+        onRollInitiative={isOwnCharacter ? handleHudRollInitiative : undefined}
       />
 
       {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
