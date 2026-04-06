@@ -2,7 +2,15 @@
 // Map canvas local types — Milestones 3-4
 // ---------------------------------------------------------------------------
 
-import type { MapToken, GameMap, FogRegion, Wall, LightSource, TerrainZone } from '@nomenomen/shared';
+import type {
+  MapToken,
+  GameMap,
+  FogRegion,
+  Wall,
+  LightSource,
+  TerrainZone,
+  TokenType,
+} from '@nomenomen/shared';
 
 /** Viewport transform state (pan + zoom). */
 export interface Viewport {
@@ -47,6 +55,22 @@ export interface MapCanvasProps {
   debug?: boolean;
   /** Grid line opacity override (0–1). When omitted, uses GridLayer default (0.45). */
   gridOpacity?: number;
+
+  /**
+   * Called when a token preset is dropped from the Token Bar onto the canvas.
+   * Receives the token definition and the snapped grid position.
+   */
+  onTokenDrop?: (
+    data: {
+      label: string;
+      tokenType: TokenType;
+      width: number;
+      height: number;
+      characterId?: string;
+    },
+    gridX: number,
+    gridY: number,
+  ) => void;
 
   // ── Map subsystem state (Phase 5 — realtime-wired, rendering pending) ──
 

@@ -22,7 +22,9 @@ import {
 } from 'pixi.js';
 import { GridLayer } from './GridLayer';
 import { TokenLayer } from './TokenLayer';
+import { snapToGrid, pixelToGrid } from './gridUtils';
 import type { MapCanvasProps } from './types';
+import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
 
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 4.0;
@@ -35,6 +37,7 @@ export function MapCanvas({
   isDm = false,
   onTokenMove,
   onTokenSelect,
+  onTokenDrop,
   width,
   height,
   gridOpacity,
@@ -53,12 +56,16 @@ export function MapCanvas({
   // This avoids stale-closure bugs after map re-initialisation or React re-renders.
   const onTokenMoveRef = useRef(onTokenMove);
   const onTokenSelectRef = useRef(onTokenSelect);
+  const onTokenDropRef = useRef(onTokenDrop);
   useEffect(() => {
     onTokenMoveRef.current = onTokenMove;
   }, [onTokenMove]);
   useEffect(() => {
     onTokenSelectRef.current = onTokenSelect;
   }, [onTokenSelect]);
+  useEffect(() => {
+    onTokenDropRef.current = onTokenDrop;
+  }, [onTokenDrop]);
 
   // Pan state
   const panState = useRef({
@@ -395,11 +402,76 @@ export function MapCanvas({
     e.preventDefault();
   }, []);
 
+  // ── HTML5 drag-and-drop — accept token drops from the Token Bar ──────
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    // Only accept if the drag carries our custom MIME type
+    if (e.dataTransfer.types.includes(TOKEN_DRAG_MIME)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      const raw = e.dataTransfer.getData(TOKEN_DRAG_MIME);
+      if (!raw) return;
+      e.preventDefault();
+
+      let data: TokenDragData;
+      try {
+        data = JSON.parse(raw) as TokenDragData;
+      } catch {
+        return;
+      }
+      if (data.source !== 'token-bar') return;
+
+      // Convert browser client coords → world coords → grid coords
+      const world = worldRef.current;
+      const app = appRef.current;
+      if (!world || !app) return;
+
+      const canvasEl = app.canvas as HTMLCanvasElement;
+      const rect = canvasEl.getBoundingClientRect();
+      const scale = world.scale.x || 1;
+
+      // Screen → world pixel
+      const worldX = (e.clientX - rect.left - world.x) / scale;
+      const worldY = (e.clientY - rect.top - world.y) / scale;
+
+      // Snap to grid
+      const cellPx = map.gridCellPx;
+      const offsetX = map.gridOffsetX ?? 0;
+      const offsetY = map.gridOffsetY ?? 0;
+      const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
+      const grid = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
+
+      // Clamp to map bounds
+      const gx = Math.max(0, Math.min(grid.gx, map.gridWidth - (data.width ?? 1)));
+      const gy = Math.max(0, Math.min(grid.gy, map.gridHeight - (data.height ?? 1)));
+
+      onTokenDropRef.current?.(
+        {
+          label: data.label,
+          tokenType: data.tokenType,
+          width: data.width,
+          height: data.height,
+          characterId: data.characterId,
+        },
+        gx,
+        gy,
+      );
+    },
+    [map.gridCellPx, map.gridOffsetX, map.gridOffsetY, map.gridWidth, map.gridHeight],
+  );
+
   return (
     <div
       ref={containerRef}
       style={canvasStyle}
       onContextMenu={handleContextMenu}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
       aria-label={`VTT map canvas: ${map.name}`}
     ></div>
   );

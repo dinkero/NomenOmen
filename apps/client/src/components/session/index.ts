@@ -10,6 +10,8 @@ export type { ChatWidgetProps } from './ChatWidget';
 export { DmToolbar } from './DmToolbar';
 export { DmTokenPanel } from './DmTokenPanel';
 export type { DmTokenPanelProps } from './DmTokenPanel';
+export { TokenBar } from './TokenBar';
+export type { TokenBarProps, TokenDragData } from './TokenBar';
 export { DmTokenEditPanel } from './DmTokenEditPanel';
 export type { DmTokenEditPanelProps } from './DmTokenEditPanel';
 export { DmGridPanel } from './DmGridPanel';

@@ -79,7 +79,9 @@ import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
   MapToken,
+  CreateTokenInput,
   UpdateTokenInput,
+  TokenType,
   SrdSpell,
   CharacterFullDetailResponse,
   AddItemInput,
@@ -92,7 +94,7 @@ import {
   PartyPanel,
   ChatWidget,
   DmToolbar,
-  DmTokenPanel,
+  TokenBar,
   DmTokenEditPanel,
   DmGridPanel,
   SessionDock,
@@ -570,6 +572,42 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleTokenSelect = useCallback((id: string | null) => {
     setSelectedTokenId(id);
   }, []);
+
+  /**
+   * Called by MapCanvas when the DM drops a token from the Token Bar.
+   * Constructs a CreateTokenInput from the drag payload and grid position,
+   * then fires the HTTP creation mutation.
+   */
+  const handleTokenDrop = useCallback(
+    (
+      data: {
+        label: string;
+        tokenType: TokenType;
+        width: number;
+        height: number;
+        characterId?: string;
+      },
+      gridX: number,
+      gridY: number,
+    ) => {
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handleTokenDrop', { data, gridX, gridY });
+      }
+      const input: CreateTokenInput = {
+        tokenType: data.tokenType,
+        label: data.label,
+        x: gridX,
+        y: gridY,
+        width: data.width,
+        height: data.height,
+      };
+      if (data.characterId) {
+        input.characterId = data.characterId;
+      }
+      createTokenMutation.mutate(input);
+    },
+    [createTokenMutation],
+  );
 
   /**
    * Called by DmTokenEditPanel when the DM edits token properties.
@@ -1212,6 +1250,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         isDm={session.isDm}
         onTokenMove={handleCanvasTokenMove}
         onTokenSelect={handleTokenSelect}
+        onTokenDrop={session.isDm ? handleTokenDrop : undefined}
         debug={isDev}
         gridOpacity={effectiveGridOpacity}
         fogRegions={fogRegions}
@@ -1250,12 +1289,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           {/* Right-side vertical tool palette */}
           <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
 
-          {/* Token placement panel — visible when 'tokens' dock button is active */}
+          {/* Token palette bar — visible when 'tokens' dock button is active */}
           {openPanels.has('tokens') && (
-            <DmTokenPanel
+            <TokenBar
               players={campaignQuery.data?.players ?? []}
               tokens={tokens}
-              onCreateToken={(input) => createTokenMutation.mutate(input)}
               onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
               isCreating={createTokenMutation.isPending}
             />
