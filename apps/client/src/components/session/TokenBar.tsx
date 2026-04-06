@@ -7,7 +7,7 @@
 //
 // Three category tabs:
 //   Creatures — NPC/monster presets (from tokenPresets.ts)
-//   Players   — Campaign player characters (draggable circles with initials)
+//   Players   — Campaign player characters (draggable circles with portrait/initials)
 //   Objects   — Environmental object presets
 // ---------------------------------------------------------------------------
 
@@ -22,6 +22,17 @@ import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
 /** JSON payload stored in dataTransfer during drag. */
 export interface TokenDragData {
   source: 'token-bar';
+  /**
+   * ID of the token preset (e.g. 'goblin') — present for NPC/object presets.
+   * Used by MapPage to generate the SVG data URL for the token's imageUrl.
+   */
+  presetId?: string;
+  /**
+   * Pre-computed image URL to use for the token.
+   * For character tokens: the character's portraitUrl (if available).
+   * For preset tokens: populated by MapPage from presetId via presetToImageUrl().
+   */
+  imageUrl?: string;
   label: string;
   tokenType: TokenType;
   width: number;
@@ -96,7 +107,6 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // Check on mount and whenever content changes
     updateScrollIndicators();
     el.addEventListener('scroll', updateScrollIndicators, { passive: true });
     const obs = new ResizeObserver(updateScrollIndicators);
@@ -114,7 +124,6 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
   // Horizontal mouse-wheel scroll
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (!scrollRef.current) return;
-    // Convert vertical scroll to horizontal
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
       e.preventDefault();
       scrollRef.current.scrollLeft += e.deltaY;
@@ -153,9 +162,7 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
     <div className="absolute bottom-10 left-1/2 z-20 w-[calc(100%-2rem)] max-w-[900px] -translate-x-1/2">
       <div
         className="rounded-t-xl border border-b-0 border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl backdrop-blur-sm"
-        style={{
-          animation: 'tokenBarSlideUp 200ms ease-out',
-        }}
+        style={{ animation: 'tokenBarSlideUp 200ms ease-out' }}
       >
         {/* ── Header ──────────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 border-b border-[var(--color-border)] px-3 py-1.5">
@@ -287,32 +294,16 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
       {/* ── Inline CSS keyframes (scoped via animation name) ──────────── */}
       <style>{`
         @keyframes tokenBarSlideUp {
-          from {
-            opacity: 0;
-            transform: translateY(12px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(12px); }
+          to   { opacity: 1; transform: translateY(0); }
         }
-        .scrollbar-thin::-webkit-scrollbar {
-          height: 4px;
-        }
-        .scrollbar-thin::-webkit-scrollbar-track {
-          background: transparent;
-        }
+        .scrollbar-thin::-webkit-scrollbar { height: 4px; }
+        .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
         .scrollbar-thin::-webkit-scrollbar-thumb {
-          background: var(--color-border);
-          border-radius: 4px;
+          background: var(--color-border); border-radius: 4px;
         }
-        .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-          background: var(--color-text-muted);
-        }
-        .scrollbar-thin {
-          scrollbar-width: thin;
-          scrollbar-color: var(--color-border) transparent;
-        }
+        .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+        .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
       `}</style>
     </div>
   );
@@ -329,8 +320,12 @@ function PresetTokenItem({ preset }: PresetTokenItemProps) {
 
   const handleDragStart = useCallback(
     (e: React.DragEvent) => {
+      // Include presetId so MapPage can generate the SVG data URL on drop.
+      // We do NOT pre-compute the data URL here to keep the drag handler fast
+      // and avoid blocking the browser's drag-start event.
       const data: TokenDragData = {
         source: 'token-bar',
+        presetId: preset.id,
         label: preset.label,
         tokenType: preset.tokenType,
         width,
@@ -340,7 +335,7 @@ function PresetTokenItem({ preset }: PresetTokenItemProps) {
       e.dataTransfer.setData(TOKEN_DRAG_MIME, JSON.stringify(data));
       e.dataTransfer.effectAllowed = 'copy';
 
-      // Create a custom drag image — circle with the icon
+      // Custom drag ghost — circle showing the first letter of the label
       const ghost = document.createElement('div');
       ghost.style.cssText = `
         width: 48px; height: 48px; border-radius: 50%;
@@ -354,7 +349,6 @@ function PresetTokenItem({ preset }: PresetTokenItemProps) {
       ghost.textContent = preset.label[0] ?? '?';
       document.body.appendChild(ghost);
       e.dataTransfer.setDragImage(ghost, 24, 24);
-      // Clean up ghost after a frame
       requestAnimationFrame(() => {
         document.body.removeChild(ghost);
       });
@@ -415,6 +409,7 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
 
   const displayName = player.characterName ?? player.username ?? 'Player';
   const initials = getInitials(displayName);
+  const portrait = player.portraitUrl ?? null;
 
   const handleDragStart = useCallback(
     (e: React.DragEvent) => {
@@ -430,29 +425,45 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
         height: 1,
         characterId: player.characterId!,
         iconColor: PLAYER_COLOR,
+        // Pass portrait URL so MapPage can set it as the token's imageUrl
+        imageUrl: portrait ?? undefined,
       };
       e.dataTransfer.setData(TOKEN_DRAG_MIME, JSON.stringify(data));
       e.dataTransfer.effectAllowed = 'copy';
 
-      // Ghost
+      // Ghost drag image
       const ghost = document.createElement('div');
-      ghost.style.cssText = `
-        width: 48px; height: 48px; border-radius: 50%;
-        background: ${PLAYER_COLOR}33;
-        border: 2px solid ${PLAYER_COLOR};
-        display: flex; align-items: center; justify-content: center;
-        font-size: 14px; font-weight: bold; color: ${PLAYER_COLOR};
-        position: fixed; top: -100px; left: -100px;
-        pointer-events: none;
-      `;
-      ghost.textContent = initials;
+      if (portrait) {
+        ghost.style.cssText = `
+          width: 48px; height: 48px; border-radius: 50%;
+          border: 2px solid ${PLAYER_COLOR};
+          overflow: hidden;
+          position: fixed; top: -100px; left: -100px;
+          pointer-events: none;
+        `;
+        const img = document.createElement('img');
+        img.src = portrait;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+        ghost.appendChild(img);
+      } else {
+        ghost.style.cssText = `
+          width: 48px; height: 48px; border-radius: 50%;
+          background: ${PLAYER_COLOR}33;
+          border: 2px solid ${PLAYER_COLOR};
+          display: flex; align-items: center; justify-content: center;
+          font-size: 14px; font-weight: bold; color: ${PLAYER_COLOR};
+          position: fixed; top: -100px; left: -100px;
+          pointer-events: none;
+        `;
+        ghost.textContent = initials;
+      }
       document.body.appendChild(ghost);
       e.dataTransfer.setDragImage(ghost, 24, 24);
       requestAnimationFrame(() => {
         document.body.removeChild(ghost);
       });
     },
-    [hasCharacter, existingToken, displayName, player.characterId, initials],
+    [hasCharacter, existingToken, displayName, player.characterId, initials, portrait],
   );
 
   const isDraggable = hasCharacter && !existingToken;
@@ -481,7 +492,7 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
       {/* Circle */}
       <div className="relative">
         <div
-          className={`flex h-[52px] w-[52px] items-center justify-center rounded-full border-2 transition-all duration-150 ${
+          className={`h-[52px] w-[52px] overflow-hidden rounded-full border-2 transition-all duration-150 ${
             isDraggable ? 'group-hover:scale-110 group-hover:shadow-lg' : ''
           } ${!hasCharacter ? 'opacity-40' : ''}`}
           style={{
@@ -489,9 +500,25 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
             backgroundColor: existingToken ? `${PLAYER_COLOR}30` : `${PLAYER_COLOR}1a`,
           }}
         >
-          <span className="text-sm font-bold select-none" style={{ color: PLAYER_COLOR }}>
-            {initials}
-          </span>
+          {portrait ? (
+            /* Character portrait image */
+            <img
+              src={portrait}
+              alt={displayName}
+              className="h-full w-full object-cover"
+              onError={(e) => {
+                // On broken image, hide it and let the initials fallback show
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          ) : (
+            /* Initials fallback */
+            <div className="flex h-full w-full items-center justify-center">
+              <span className="select-none text-sm font-bold" style={{ color: PLAYER_COLOR }}>
+                {initials}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* On-map indicator */}

@@ -23,6 +23,8 @@ export interface DmTokenEditPanelProps {
   token: CanvasToken | null;
   /** Callback to persist changes via the API. */
   onUpdateToken: (tokenId: string, input: UpdateTokenInput) => void;
+  /** Callback to permanently delete the token from the map. */
+  onDeleteToken: (tokenId: string) => void;
   /** Whether a mutation is in-flight. */
   isSaving?: boolean;
   /** Called when the DM wants to close/deselect. */
@@ -34,6 +36,7 @@ export interface DmTokenEditPanelProps {
 export function DmTokenEditPanel({
   token,
   onUpdateToken,
+  onDeleteToken,
   isSaving = false,
   onClose,
 }: DmTokenEditPanelProps) {
@@ -44,6 +47,9 @@ export function DmTokenEditPanel({
   const [height, setHeight] = useState(1);
   const [visible, setVisible] = useState(true);
   const [sizePreset, setSizePreset] = useState<CreatureSizeValue | 'custom'>('medium');
+  // Two-step delete confirmation — requires a second click within 3 s
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Track which token we're editing to re-seed when selection changes
   const prevTokenId = useRef<string | null>(null);
@@ -62,19 +68,16 @@ export function DmTokenEditPanel({
 
   // ── Handlers — must be declared before any early return (Rules of Hooks) ──
 
-  const handlePresetChange = useCallback(
-    (value: CreatureSizeValue | 'custom') => {
-      setSizePreset(value);
-      if (value !== 'custom') {
-        const preset = CREATURE_SIZE_PRESETS.find((p) => p.value === value);
-        if (preset) {
-          setWidth(preset.width);
-          setHeight(preset.height);
-        }
+  const handlePresetChange = useCallback((value: CreatureSizeValue | 'custom') => {
+    setSizePreset(value);
+    if (value !== 'custom') {
+      const preset = CREATURE_SIZE_PRESETS.find((p) => p.value === value);
+      if (preset) {
+        setWidth(preset.width);
+        setHeight(preset.height);
       }
-    },
-    [],
-  );
+    }
+  }, []);
 
   const handleSave = useCallback(() => {
     if (!token) return;
@@ -111,6 +114,25 @@ export function DmTokenEditPanel({
     onUpdateToken(token.id, { visible: newVisible });
   }, [token, visible, onUpdateToken]);
 
+  const handleDeleteClick = useCallback(() => {
+    if (!token) return;
+    if (!confirmDelete) {
+      // First click: enter confirmation mode, auto-cancel after 3 s
+      setConfirmDelete(true);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
+        setConfirmDelete(false);
+        confirmTimerRef.current = null;
+      }, 3000);
+    } else {
+      // Second click: execute delete
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      setConfirmDelete(false);
+      onDeleteToken(token.id);
+      onClose();
+    }
+  }, [token, confirmDelete, onDeleteToken, onClose]);
+
   // ── Derived ──────────────────────────────────────────────────────────────
   // Early return AFTER all hooks — satisfies React Rules of Hooks.
 
@@ -132,9 +154,7 @@ export function DmTokenEditPanel({
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Edit Token
           </p>
-          <p className="truncate text-xs font-medium text-[var(--color-text)]">
-            {token.label}
-          </p>
+          <p className="truncate text-xs font-medium text-[var(--color-text)]">{token.label}</p>
         </div>
         <button
           onClick={onClose}
@@ -148,9 +168,7 @@ export function DmTokenEditPanel({
       <div className="space-y-3 p-3">
         {/* ── Token info ───────────────────────────────────────────────── */}
         <div className="flex flex-wrap gap-2 text-[10px] text-[var(--color-text-muted)]">
-          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">
-            {token.tokenType}
-          </span>
+          <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">{token.tokenType}</span>
           <span className="rounded bg-[var(--color-bg)] px-1.5 py-0.5">
             pos ({token.x},{token.y})
           </span>
@@ -158,9 +176,7 @@ export function DmTokenEditPanel({
             {token.width}×{token.height}
           </span>
           {!token.visible && (
-            <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-400">
-              hidden
-            </span>
+            <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-400">hidden</span>
           )}
         </div>
 
@@ -186,8 +202,7 @@ export function DmTokenEditPanel({
           {/* Quick-size buttons */}
           <div className="mb-1.5 flex flex-wrap gap-1">
             {CREATURE_SIZE_PRESETS.map((p) => {
-              const isActive =
-                sizePreset === p.value && width === p.width && height === p.height;
+              const isActive = sizePreset === p.value && width === p.width && height === p.height;
               return (
                 <button
                   key={p.value}
@@ -252,9 +267,7 @@ export function DmTokenEditPanel({
             onClick={handleToggleVisibility}
             disabled={isSaving}
             className={`relative h-5 w-9 rounded-full transition ${
-              visible
-                ? 'bg-[var(--color-primary)]'
-                : 'bg-[var(--color-border)]'
+              visible ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border)]'
             }`}
             title={visible ? 'Click to hide from players' : 'Click to show to players'}
           >
@@ -276,6 +289,29 @@ export function DmTokenEditPanel({
             {isSaving ? 'Saving…' : '💾 Save Changes'}
           </button>
         )}
+
+        {/* ── Delete token button (two-step confirmation) ─────────────── */}
+        <div className="border-t border-[var(--color-border)] pt-2">
+          <button
+            onClick={handleDeleteClick}
+            disabled={isSaving}
+            className={`w-full rounded border px-3 py-1.5 text-xs font-semibold transition ${
+              confirmDelete
+                ? 'border-red-500 bg-red-900/30 text-red-300 hover:bg-red-900/50'
+                : 'border-red-700/50 text-red-400 hover:bg-red-900/20'
+            } disabled:cursor-not-allowed disabled:opacity-50`}
+            title={
+              confirmDelete ? 'Click again to confirm deletion' : 'Delete this token from the map'
+            }
+          >
+            {confirmDelete ? '⚠ Confirm Delete' : '🗑 Delete Token'}
+          </button>
+          {confirmDelete && (
+            <p className="mt-0.5 text-center text-[9px] text-red-400/70">
+              Click again to permanently remove
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

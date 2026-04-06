@@ -452,6 +452,8 @@ export function MapCanvas({
 
       onTokenDropRef.current?.(
         {
+          presetId: data.presetId,
+          imageUrl: data.imageUrl,
           label: data.label,
           tokenType: data.tokenType,
           width: data.width,

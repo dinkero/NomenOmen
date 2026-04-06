@@ -62,6 +62,10 @@ export interface MapCanvasProps {
    */
   onTokenDrop?: (
     data: {
+      /** Preset ID used by MapPage to compute the icon SVG data URL. */
+      presetId?: string;
+      /** Pre-resolved image URL (e.g. character portrait). */
+      imageUrl?: string;
       label: string;
       tokenType: TokenType;
       width: number;

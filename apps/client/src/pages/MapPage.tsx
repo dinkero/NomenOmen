@@ -109,6 +109,7 @@ import type {
   OverlayPanelId,
 } from '../components/session';
 import { useChatWidgetStore } from '../stores/chatWidgetStore';
+import { getPresetImageUrl } from '../components/session/tokenPresets';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -575,12 +576,19 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   /**
    * Called by MapCanvas when the DM drops a token from the Token Bar.
-   * Constructs a CreateTokenInput from the drag payload and grid position,
-   * then fires the HTTP creation mutation.
+   *
+   * Resolves an imageUrl for the token:
+   *  - NPC/object presets: converts the react-icon to an SVG data URL via
+   *    `getPresetImageUrl(presetId)` so the PixiJS sprite shows the same icon.
+   *  - Character tokens: uses the portrait URL forwarded from the drag data.
+   *
+   * Then constructs a CreateTokenInput and fires the HTTP creation mutation.
    */
   const handleTokenDrop = useCallback(
     (
       data: {
+        presetId?: string;
+        imageUrl?: string;
         label: string;
         tokenType: TokenType;
         width: number;
@@ -593,6 +601,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       if (import.meta.env.DEV) {
         console.debug('[MapPage] handleTokenDrop', { data, gridX, gridY });
       }
+
+      // Resolve the image URL:
+      //  1. Preset icon → generate SVG data URL from the preset registry
+      //  2. Character portrait → use the URL forwarded in the drag data
+      //  3. Otherwise → no image (falls back to coloured circle)
+      let resolvedImageUrl: string | undefined;
+      if (data.presetId) {
+        resolvedImageUrl = getPresetImageUrl(data.presetId) ?? undefined;
+      } else if (data.imageUrl) {
+        resolvedImageUrl = data.imageUrl;
+      }
+
       const input: CreateTokenInput = {
         tokenType: data.tokenType,
         label: data.label,
@@ -603,6 +623,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       };
       if (data.characterId) {
         input.characterId = data.characterId;
+      }
+      if (resolvedImageUrl) {
+        input.imageUrl = resolvedImageUrl;
       }
       createTokenMutation.mutate(input);
     },
@@ -1303,6 +1326,10 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           <DmTokenEditPanel
             token={selectedToken}
             onUpdateToken={handleUpdateToken}
+            onDeleteToken={(tokenId) => {
+              deleteTokenMutation.mutate(tokenId);
+              setSelectedTokenId(null);
+            }}
             isSaving={updateTokenMutation.isPending}
             onClose={() => setSelectedTokenId(null)}
           />

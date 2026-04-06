@@ -61,9 +61,7 @@ function toCampaignDto(row: typeof campaigns.$inferSelect): Campaign {
   };
 }
 
-function toCampaignPlayerDto(
-  row: typeof campaignPlayers.$inferSelect,
-): CampaignPlayer {
+function toCampaignPlayerDto(row: typeof campaignPlayers.$inferSelect): CampaignPlayer {
   return {
     campaignId: row.campaignId,
     userId: row.userId,
@@ -78,9 +76,7 @@ function toCampaignPlayerDto(
 /**
  * List all campaigns where the user is DM or player.
  */
-export async function listCampaigns(
-  userId: string,
-): Promise<CampaignListResponse> {
+export async function listCampaigns(userId: string): Promise<CampaignListResponse> {
   const db = getDb();
 
   // Subquery: campaign IDs where user is a member
@@ -92,12 +88,7 @@ export async function listCampaigns(
   const rows = await db
     .select()
     .from(campaigns)
-    .where(
-      or(
-        eq(campaigns.dmUserId, userId),
-        sql`${campaigns.id} IN ${memberCampaignIds}`,
-      ),
-    )
+    .where(or(eq(campaigns.dmUserId, userId), sql`${campaigns.id} IN ${memberCampaignIds}`))
     .orderBy(campaigns.createdAt);
 
   return { campaigns: rows.map(toCampaignDto) };
@@ -156,7 +147,7 @@ export async function getCampaign(
   // Check membership
   await assertCampaignMember(userId, campaignId);
 
-  // Get players joined with users for username and characters for character name
+  // Get players joined with users for username and characters for character name + portrait
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -166,6 +157,7 @@ export async function getCampaign(
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
       characterName: characters.name,
+      portraitUrl: characters.portraitUrl,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -182,6 +174,7 @@ export async function getCampaign(
       joinedAt: p.joinedAt.toISOString(),
       username: p.username,
       characterName: p.characterName ?? null,
+      portraitUrl: p.portraitUrl ?? null,
     })),
   };
 }
@@ -229,10 +222,7 @@ export async function updateCampaign(
  * Manually deletes all child records to handle cases where DB CASCADE
  * constraints weren't applied (e.g. after a manual migration fix).
  */
-export async function deleteCampaign(
-  userId: string,
-  campaignId: string,
-): Promise<void> {
+export async function deleteCampaign(userId: string, campaignId: string): Promise<void> {
   const db = getDb();
 
   const campaign = await db.query.campaigns.findFirst({
@@ -314,10 +304,7 @@ export async function joinCampaign(
 
   // Check if already a member
   const existing = await db.query.campaignPlayers.findFirst({
-    where: and(
-      eq(campaignPlayers.campaignId, campaignId),
-      eq(campaignPlayers.userId, userId),
-    ),
+    where: and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)),
   });
 
   if (existing) {
@@ -350,7 +337,7 @@ export async function getCampaignPlayers(
   // Check campaign exists and user is a member
   await assertCampaignMember(userId, campaignId);
 
-  // Join with users for username and characters for character name
+  // Join with users for username and characters for character name + portrait
   const playerRows = await db
     .select({
       campaignId: campaignPlayers.campaignId,
@@ -360,6 +347,7 @@ export async function getCampaignPlayers(
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
       characterName: characters.name,
+      portraitUrl: characters.portraitUrl,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -374,6 +362,7 @@ export async function getCampaignPlayers(
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
     characterName: p.characterName ?? null,
+    portraitUrl: p.portraitUrl ?? null,
   }));
 
   return { players: playersDto };
@@ -419,10 +408,7 @@ export async function removePlayer(
   await db
     .delete(campaignPlayers)
     .where(
-      and(
-        eq(campaignPlayers.campaignId, campaignId),
-        eq(campaignPlayers.userId, targetUserId),
-      ),
+      and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, targetUserId)),
     );
 }
 
@@ -482,12 +468,7 @@ export async function transferDm(
     await tx
       .update(campaignPlayers)
       .set({ role: 'player' })
-      .where(
-        and(
-          eq(campaignPlayers.campaignId, campaignId),
-          eq(campaignPlayers.userId, userId),
-        ),
-      );
+      .where(and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)));
 
     // 3. Promote new DM
     await tx
@@ -570,10 +551,7 @@ export async function assignCharacter(
 
   // Verify the user is a member of this campaign
   const playerRecord = await db.query.campaignPlayers.findFirst({
-    where: and(
-      eq(campaignPlayers.campaignId, campaignId),
-      eq(campaignPlayers.userId, userId),
-    ),
+    where: and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)),
   });
 
   if (!playerRecord) {
@@ -598,12 +576,7 @@ export async function assignCharacter(
   const [updated] = await db
     .update(campaignPlayers)
     .set({ characterId: input.characterId })
-    .where(
-      and(
-        eq(campaignPlayers.campaignId, campaignId),
-        eq(campaignPlayers.userId, userId),
-      ),
-    )
+    .where(and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)))
     .returning();
 
   if (!updated) throw new Error('Failed to update character assignment');
@@ -621,17 +594,11 @@ export async function assignCharacter(
 
 // ── Internal helpers ───────────────────────────────────────────────────────
 
-async function assertCampaignMember(
-  userId: string,
-  campaignId: string,
-): Promise<void> {
+async function assertCampaignMember(userId: string, campaignId: string): Promise<void> {
   const db = getDb();
 
   const member = await db.query.campaignPlayers.findFirst({
-    where: and(
-      eq(campaignPlayers.campaignId, campaignId),
-      eq(campaignPlayers.userId, userId),
-    ),
+    where: and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)),
   });
 
   if (!member) {

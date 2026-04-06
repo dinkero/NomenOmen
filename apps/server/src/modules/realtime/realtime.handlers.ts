@@ -80,12 +80,7 @@ import {
   assertMapDm,
   assertCampaignDm,
 } from './realtime.auth.js';
-import {
-  upsertPresence,
-  removePresence,
-  getCampaignPresence,
-  setUserMap,
-} from './presence.js';
+import { upsertPresence, removePresence, getCampaignPresence, setUserMap } from './presence.js';
 import { rollDice } from './dice.js';
 
 // ── Pending dice rolls (two-phase protocol) ────────────────────────────────
@@ -206,10 +201,7 @@ function emitError(socket: NomenOmenSocket, code: string, message: string): void
  * Wrap an async handler so socket errors are caught and emitted back
  * to the requesting socket rather than crashing the server.
  */
-function guard(
-  socket: NomenOmenSocket,
-  fn: () => Promise<void>,
-): void {
+function guard(socket: NomenOmenSocket, fn: () => Promise<void>): void {
   fn().catch((err: unknown) => {
     if (err instanceof SocketAuthError) {
       // Log auth errors server-side so they appear in terminal output — previously
@@ -223,8 +215,7 @@ function guard(
       });
       emitError(socket, err.code, err.message);
     } else {
-      const msg =
-        err instanceof Error ? err.message : 'An unexpected error occurred';
+      const msg = err instanceof Error ? err.message : 'An unexpected error occurred';
       // Log unexpected errors (incl. Zod parse failures) server-side.
       console.error('[realtime] guard error', {
         error: msg,
@@ -234,9 +225,7 @@ function guard(
       });
       emitError(socket, 'INTERNAL_ERROR', msg);
       socket.data.userId &&
-        socket
-          .to(socket.id)
-          .emit(EV.ERROR, { code: 'INTERNAL_ERROR', message: msg });
+        socket.to(socket.id).emit(EV.ERROR, { code: 'INTERNAL_ERROR', message: msg });
     }
   });
 }
@@ -250,10 +239,7 @@ function guard(
  * Phase-4: added left-join on characters table so characterName is included
  * in the socket payload, matching the HTTP campaign detail response shape.
  */
-async function broadcastCampaignPlayers(
-  io: NomenOmenIO,
-  campaignId: string,
-): Promise<void> {
+async function broadcastCampaignPlayers(io: NomenOmenIO, campaignId: string): Promise<void> {
   const db = getDb();
 
   const playerRows = await db
@@ -265,6 +251,7 @@ async function broadcastCampaignPlayers(
       joinedAt: campaignPlayers.joinedAt,
       username: users.username,
       characterName: characters.name,
+      portraitUrl: characters.portraitUrl,
     })
     .from(campaignPlayers)
     .innerJoin(users, eq(campaignPlayers.userId, users.id))
@@ -279,9 +266,14 @@ async function broadcastCampaignPlayers(
     joinedAt: p.joinedAt.toISOString(),
     username: p.username,
     characterName: p.characterName ?? null,
+    portraitUrl: p.portraitUrl ?? null,
   }));
 
-  debugRT('BROADCAST campaign:players_update', { campaignId, playerCount: players.length, room: campaignRoom(campaignId) });
+  debugRT('BROADCAST campaign:players_update', {
+    campaignId,
+    playerCount: players.length,
+    room: campaignRoom(campaignId),
+  });
   io.to(campaignRoom(campaignId)).emit(EV.CAMPAIGN_PLAYERS_UPDATE, {
     campaignId,
     players,
@@ -294,20 +286,16 @@ async function broadcastCampaignPlayers(
  * Fetch the complete map state from the DB and return it.
  * Non-DM players receive only visible tokens.
  */
-async function fetchMapState(
-  mapId: string,
-  isDm: boolean,
-): Promise<MapStatePayload> {
+async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayload> {
   const db = getDb();
 
-  const [allTokens, allFog, allWalls, allLights, allTerrain] =
-    await Promise.all([
-      db.select().from(mapTokens).where(eq(mapTokens.mapId, mapId)),
-      db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId)),
-      db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId)),
-      db.select().from(lightSources).where(eq(lightSources.mapId, mapId)),
-      db.select().from(terrainZones).where(eq(terrainZones.mapId, mapId)),
-    ]);
+  const [allTokens, allFog, allWalls, allLights, allTerrain] = await Promise.all([
+    db.select().from(mapTokens).where(eq(mapTokens.mapId, mapId)),
+    db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId)),
+    db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId)),
+    db.select().from(lightSources).where(eq(lightSources.mapId, mapId)),
+    db.select().from(terrainZones).where(eq(terrainZones.mapId, mapId)),
+  ]);
 
   const visibleTokens = isDm ? allTokens : allTokens.filter((t) => t.visible);
 
@@ -328,10 +316,7 @@ async function fetchMapState(
 /**
  * Register all event handlers for a newly connected socket.
  */
-export function registerSocketHandlers(
-  io: NomenOmenIO,
-  socket: NomenOmenSocket,
-): void {
+export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket): void {
   const userId = socket.data.userId;
   const username = socket.data.username;
 
@@ -414,7 +399,12 @@ export function registerSocketHandlers(
 
       // Send full map state to this socket
       const state = await fetchMapState(data.mapId, isDm);
-      debugRT('SEND map:state', { mapId: data.mapId, tokenCount: state.tokens.length, isDm, socketId: socket.id });
+      debugRT('SEND map:state', {
+        mapId: data.mapId,
+        tokenCount: state.tokens.length,
+        isDm,
+        socketId: socket.id,
+      });
       socket.emit(EV.MAP_STATE, state);
 
       // Broadcast updated presence to campaign room
@@ -455,16 +445,20 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_MOVE, (payload) => {
     guard(socket, async () => {
       const data = tokenMovePayloadSchema.parse(payload);
-      debugRT('RECV token:move', { tokenId: data.tokenId, mapId: data.mapId, x: data.x, y: data.y, userId, socketId: socket.id });
+      debugRT('RECV token:move', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        x: data.x,
+        y: data.y,
+        userId,
+        socketId: socket.id,
+      });
 
       const { isDm } = await assertMapMember(userId, data.mapId);
 
       const db = getDb();
       const token = await db.query.mapTokens.findFirst({
-        where: and(
-          eq(mapTokens.id, data.tokenId),
-          eq(mapTokens.mapId, data.mapId),
-        ),
+        where: and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)),
       });
 
       if (!token) {
@@ -475,8 +469,7 @@ export function registerSocketHandlers(
       if (!isDm && token.characterId) {
         // Allow movement of own-character tokens; block NPC/unlinked tokens
         const player = await getDb().query.campaignPlayers.findFirst({
-          where: (cp) =>
-            and(eq(cp.userId, userId), eq(cp.characterId, token.characterId!)),
+          where: (cp) => and(eq(cp.userId, userId), eq(cp.characterId, token.characterId!)),
         });
 
         if (!player) {
@@ -486,10 +479,7 @@ export function registerSocketHandlers(
           );
         }
       } else if (!isDm && !token.characterId) {
-        throw new SocketAuthError(
-          'NOT_DM',
-          'Only the DM can move NPC tokens',
-        );
+        throw new SocketAuthError('NOT_DM', 'Only the DM can move NPC tokens');
       }
 
       // Persist the move
@@ -500,7 +490,12 @@ export function registerSocketHandlers(
 
       // Broadcast to all in the map room
       const moveRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
-      debugRT('BROADCAST token:move', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: moveRecipients.length, recipientSocketIds: moveRecipients.map(s => s.id) });
+      debugRT('BROADCAST token:move', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        recipientCount: moveRecipients.length,
+        recipientSocketIds: moveRecipients.map((s) => s.id),
+      });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_MOVE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -514,7 +509,12 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_CREATE, (payload) => {
     guard(socket, async () => {
       const data = tokenCreatePayloadSchema.parse(payload);
-      debugRT('RECV token:create', { mapId: data.mapId, label: data.token.label, userId, socketId: socket.id });
+      debugRT('RECV token:create', {
+        mapId: data.mapId,
+        label: data.token.label,
+        userId,
+        socketId: socket.id,
+      });
 
       await assertMapDm(userId, data.mapId);
 
@@ -542,7 +542,12 @@ export function registerSocketHandlers(
       if (!inserted) throw new Error('Failed to create token');
 
       const createRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
-      debugRT('BROADCAST token:create', { tokenId: inserted.id, mapId: data.mapId, recipientCount: createRecipients.length, recipientSocketIds: createRecipients.map(s => s.id) });
+      debugRT('BROADCAST token:create', {
+        tokenId: inserted.id,
+        mapId: data.mapId,
+        recipientCount: createRecipients.length,
+        recipientSocketIds: createRecipients.map((s) => s.id),
+      });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_CREATE, {
         mapId: data.mapId,
         token: toTokenDto(inserted),
@@ -554,7 +559,13 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_UPDATE, (payload) => {
     guard(socket, async () => {
       const data = tokenUpdatePayloadSchema.parse(payload);
-      debugRT('RECV token:update', { tokenId: data.tokenId, mapId: data.mapId, changedKeys: Object.keys(data.changes), userId, socketId: socket.id });
+      debugRT('RECV token:update', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        changedKeys: Object.keys(data.changes),
+        userId,
+        socketId: socket.id,
+      });
 
       await assertMapDm(userId, data.mapId);
 
@@ -580,7 +591,12 @@ export function registerSocketHandlers(
       if (!updated) throw new SocketAuthError('TOKEN_NOT_FOUND', 'Token not found');
 
       const updateRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
-      debugRT('BROADCAST token:update', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: updateRecipients.length, recipientSocketIds: updateRecipients.map(s => s.id) });
+      debugRT('BROADCAST token:update', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        recipientCount: updateRecipients.length,
+        recipientSocketIds: updateRecipients.map((s) => s.id),
+      });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_UPDATE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -593,7 +609,12 @@ export function registerSocketHandlers(
   socket.on(EV.TOKEN_DELETE, (payload) => {
     guard(socket, async () => {
       const data = tokenDeletePayloadSchema.parse(payload);
-      debugRT('RECV token:delete', { tokenId: data.tokenId, mapId: data.mapId, userId, socketId: socket.id });
+      debugRT('RECV token:delete', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        userId,
+        socketId: socket.id,
+      });
 
       await assertMapDm(userId, data.mapId);
 
@@ -603,7 +624,12 @@ export function registerSocketHandlers(
         .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)));
 
       const deleteRecipients = await io.in(mapRoom(data.mapId)).fetchSockets();
-      debugRT('BROADCAST token:delete', { tokenId: data.tokenId, mapId: data.mapId, recipientCount: deleteRecipients.length, recipientSocketIds: deleteRecipients.map(s => s.id) });
+      debugRT('BROADCAST token:delete', {
+        tokenId: data.tokenId,
+        mapId: data.mapId,
+        recipientCount: deleteRecipients.length,
+        recipientSocketIds: deleteRecipients.map((s) => s.id),
+      });
       io.to(mapRoom(data.mapId)).emit(EV.TOKEN_DELETE, {
         mapId: data.mapId,
         tokenId: data.tokenId,
@@ -655,12 +681,7 @@ export function registerSocketHandlers(
           ...(data.changes.revealed !== undefined && { revealed: data.changes.revealed }),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(mapFogRegions.id, data.fogRegionId),
-            eq(mapFogRegions.mapId, data.mapId),
-          ),
-        )
+        .where(and(eq(mapFogRegions.id, data.fogRegionId), eq(mapFogRegions.mapId, data.mapId)))
         .returning();
 
       if (!updated) throw new SocketAuthError('FOG_NOT_FOUND', 'Fog region not found');
@@ -683,12 +704,7 @@ export function registerSocketHandlers(
       const db = getDb();
       await db
         .delete(mapFogRegions)
-        .where(
-          and(
-            eq(mapFogRegions.id, data.fogRegionId),
-            eq(mapFogRegions.mapId, data.mapId),
-          ),
-        );
+        .where(and(eq(mapFogRegions.id, data.fogRegionId), eq(mapFogRegions.mapId, data.mapId)));
 
       io.to(mapRoom(data.mapId)).emit(EV.FOG_DELETE, {
         mapId: data.mapId,
@@ -751,13 +767,15 @@ export function registerSocketHandlers(
             endX: data.changes.end.x,
             endY: data.changes.end.y,
           }),
-          ...(data.changes.blocksVision !== undefined && { blocksVision: data.changes.blocksVision }),
-          ...(data.changes.blocksMovement !== undefined && { blocksMovement: data.changes.blocksMovement }),
+          ...(data.changes.blocksVision !== undefined && {
+            blocksVision: data.changes.blocksVision,
+          }),
+          ...(data.changes.blocksMovement !== undefined && {
+            blocksMovement: data.changes.blocksMovement,
+          }),
           updatedAt: new Date(),
         })
-        .where(
-          and(eq(mapWalls.id, data.wallId), eq(mapWalls.mapId, data.mapId)),
-        )
+        .where(and(eq(mapWalls.id, data.wallId), eq(mapWalls.mapId, data.mapId)))
         .returning();
 
       if (!updated) throw new SocketAuthError('WALL_NOT_FOUND', 'Wall not found');
@@ -838,18 +856,15 @@ export function registerSocketHandlers(
             positionX: data.changes.position.x,
             positionY: data.changes.position.y,
           }),
-          ...(data.changes.brightRadius !== undefined && { brightRadius: data.changes.brightRadius }),
+          ...(data.changes.brightRadius !== undefined && {
+            brightRadius: data.changes.brightRadius,
+          }),
           ...(data.changes.dimRadius !== undefined && { dimRadius: data.changes.dimRadius }),
           ...(data.changes.color !== undefined && { color: data.changes.color }),
           ...(data.changes.intensity !== undefined && { intensity: data.changes.intensity }),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(lightSources.id, data.lightSourceId),
-            eq(lightSources.mapId, data.mapId),
-          ),
-        )
+        .where(and(eq(lightSources.id, data.lightSourceId), eq(lightSources.mapId, data.mapId)))
         .returning();
 
       if (!updated) throw new SocketAuthError('LIGHT_NOT_FOUND', 'Light source not found');
@@ -872,12 +887,7 @@ export function registerSocketHandlers(
       const db = getDb();
       await db
         .delete(lightSources)
-        .where(
-          and(
-            eq(lightSources.id, data.lightSourceId),
-            eq(lightSources.mapId, data.mapId),
-          ),
-        );
+        .where(and(eq(lightSources.id, data.lightSourceId), eq(lightSources.mapId, data.mapId)));
 
       io.to(mapRoom(data.mapId)).emit(EV.LIGHT_DELETE, {
         mapId: data.mapId,
@@ -936,12 +946,7 @@ export function registerSocketHandlers(
           ...(data.changes.opacity !== undefined && { opacity: data.changes.opacity }),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(terrainZones.id, data.terrainZoneId),
-            eq(terrainZones.mapId, data.mapId),
-          ),
-        )
+        .where(and(eq(terrainZones.id, data.terrainZoneId), eq(terrainZones.mapId, data.mapId)))
         .returning();
 
       if (!updated) throw new SocketAuthError('TERRAIN_NOT_FOUND', 'Terrain zone not found');
@@ -964,12 +969,7 @@ export function registerSocketHandlers(
       const db = getDb();
       await db
         .delete(terrainZones)
-        .where(
-          and(
-            eq(terrainZones.id, data.terrainZoneId),
-            eq(terrainZones.mapId, data.mapId),
-          ),
-        );
+        .where(and(eq(terrainZones.id, data.terrainZoneId), eq(terrainZones.mapId, data.mapId)));
 
       io.to(mapRoom(data.mapId)).emit(EV.TERRAIN_DELETE, {
         mapId: data.mapId,
@@ -1040,9 +1040,8 @@ export function registerSocketHandlers(
         // Broadcast to each current room member explicitly so debug output can
         // confirm the intended recipients and avoid relying on implicit room state.
         for (const memberSocket of roomSockets) {
-          const outgoingMessage = memberSocket.id === socket.id
-            ? message
-            : { ...message, pendingId: undefined };
+          const outgoingMessage =
+            memberSocket.id === socket.id ? message : { ...message, pendingId: undefined };
           memberSocket.emit(EV.CHAT_MESSAGE, { message: outgoingMessage });
         }
 
@@ -1069,7 +1068,12 @@ export function registerSocketHandlers(
   socket.on(EV.DICE_ROLL, (payload) => {
     guard(socket, async () => {
       const data = diceRollPayloadSchema.parse(payload);
-      debugRT('RECV dice:roll', { expression: data.expression, campaignId: data.campaignId, userId, socketId: socket.id });
+      debugRT('RECV dice:roll', {
+        expression: data.expression,
+        campaignId: data.campaignId,
+        userId,
+        socketId: socket.id,
+      });
 
       await assertCampaignMember(userId, data.campaignId);
 
@@ -1106,7 +1110,12 @@ export function registerSocketHandlers(
 
       pendingRolls.set(messageId, { message, roll, campaignId: data.campaignId, timer });
 
-      debugRT('EMIT dice:roll_ack to roller only', { messageId, campaignId: data.campaignId, total: roll.total, socketId: socket.id });
+      debugRT('EMIT dice:roll_ack to roller only', {
+        messageId,
+        campaignId: data.campaignId,
+        total: roll.total,
+        socketId: socket.id,
+      });
       // Phase 1: send the authoritative result only to the roller's socket.
       // Other clients will receive dice:roll_chat after the roller confirms.
       socket.emit(EV.DICE_ROLL_ACK, {
@@ -1126,14 +1135,21 @@ export function registerSocketHandlers(
   socket.on(EV.DICE_RESULT, (payload) => {
     guard(socket, async () => {
       const data = diceResultPayloadSchema.parse(payload);
-      debugRT('RECV dice:result', { messageId: data.messageId, campaignId: data.campaignId, userId, socketId: socket.id });
+      debugRT('RECV dice:result', {
+        messageId: data.messageId,
+        campaignId: data.campaignId,
+        userId,
+        socketId: socket.id,
+      });
 
       await assertCampaignMember(userId, data.campaignId);
 
       const pending = pendingRolls.get(data.messageId);
       if (!pending) {
         // Already flushed by the safety timeout or a duplicate confirmation.
-        debugRT('dice:result — pending roll not found (already flushed?)', { messageId: data.messageId });
+        debugRT('dice:result — pending roll not found (already flushed?)', {
+          messageId: data.messageId,
+        });
         return;
       }
 
@@ -1157,7 +1173,12 @@ export function registerSocketHandlers(
           }
         : pending.message;
 
-      debugRT('BROADCAST dice:roll_chat', { messageId: data.messageId, campaignId: data.campaignId, total: finalRoll.total, physicsOverride: !!data.roll });
+      debugRT('BROADCAST dice:roll_chat', {
+        messageId: data.messageId,
+        campaignId: data.campaignId,
+        total: finalRoll.total,
+        physicsOverride: !!data.roll,
+      });
       io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL_CHAT, {
         message: finalMessage,
         roll: finalRoll,
@@ -1185,7 +1206,12 @@ export function registerSocketHandlers(
   socket.on(EV.MAP_CHANGE, (payload) => {
     guard(socket, async () => {
       const data = mapChangePayloadSchema.parse(payload);
-      debugRT('RECV map:change', { campaignId: data.campaignId, newMapId: data.mapId, userId, socketId: socket.id });
+      debugRT('RECV map:change', {
+        campaignId: data.campaignId,
+        newMapId: data.mapId,
+        userId,
+        socketId: socket.id,
+      });
 
       // Only the campaign DM may change the active map
       await assertCampaignDm(userId, data.campaignId);
@@ -1203,10 +1229,7 @@ export function registerSocketHandlers(
         }
 
         if (map.campaignId !== data.campaignId) {
-          throw new SocketAuthError(
-            'MAP_NOT_IN_CAMPAIGN',
-            'Map does not belong to this campaign',
-          );
+          throw new SocketAuthError('MAP_NOT_IN_CAMPAIGN', 'Map does not belong to this campaign');
         }
       }
 
@@ -1218,7 +1241,12 @@ export function registerSocketHandlers(
 
       // Broadcast to all sockets in the campaign room (including sender)
       const mapChangeRecipients = await io.in(campaignRoom(data.campaignId)).fetchSockets();
-      debugRT('BROADCAST map:change', { campaignId: data.campaignId, newMapId: data.mapId, recipientCount: mapChangeRecipients.length, recipientSocketIds: mapChangeRecipients.map(s => s.id) });
+      debugRT('BROADCAST map:change', {
+        campaignId: data.campaignId,
+        newMapId: data.mapId,
+        recipientCount: mapChangeRecipients.length,
+        recipientSocketIds: mapChangeRecipients.map((s) => s.id),
+      });
       io.to(campaignRoom(data.campaignId)).emit(EV.MAP_CHANGE, {
         campaignId: data.campaignId,
         mapId: data.mapId,

@@ -9,6 +9,8 @@
 //   Font Awesome icons — https://fontawesome.com — CC BY 4.0
 // ---------------------------------------------------------------------------
 
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { IconType } from 'react-icons';
 import type { TokenType } from '@nomenomen/shared';
 import type { CreatureSizeValue } from './DmTokenPanel';
@@ -475,4 +477,53 @@ export const ALL_PRESETS: TokenPreset[] = [...CREATURE_PRESETS, ...OBJECT_PRESET
 /** Look up a preset by ID. */
 export function getPresetById(id: string): TokenPreset | undefined {
   return ALL_PRESETS.find((p) => p.id === id);
+}
+
+// ── SVG data-URL helpers ───────────────────────────────────────────────────
+//
+// Convert a react-icons component to a `data:image/svg+xml;base64,...` URL
+// that PixiJS can load as a texture via Assets.load().
+// The resulting string is passed as `imageUrl` when creating tokens so the
+// canvas sprite reflects the same icon shown in the Token Bar.
+
+/**
+ * Render a react-icons component to an SVG data URL.
+ *
+ * The icon is placed on a transparent background, sized to `size` pixels,
+ * with the icon centred and scaled to fill the available area.
+ *
+ * We wrap the icon in a plain <svg> container with an explicit viewBox so
+ * PixiJS receives a self-contained SVG with deterministic dimensions.
+ */
+export function presetToImageUrl(preset: TokenPreset, size = 64): string {
+  // Render the icon SVG element to a string.
+  // react-icons renders its own <svg> element, so we get the raw SVG markup.
+  const innerSvg = renderToStaticMarkup(
+    createElement(preset.icon, { color: preset.iconColor, size }),
+  );
+
+  // Extract only the inner content of the <svg> element (the <path> / <g> children)
+  // and re-wrap in a container with an explicit size and viewBox.
+  // This avoids nested <svg> issues in some PixiJS/browser combinations.
+  const pathsMatch = innerSvg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/);
+  const inner = pathsMatch ? pathsMatch[1] : innerSvg;
+
+  // Extract viewBox from the inner SVG so we preserve the icon's coordinate system
+  const viewBoxMatch = innerSvg.match(/viewBox="([^"]+)"/);
+  const viewBox = viewBoxMatch ? viewBoxMatch[1] : `0 0 ${size} ${size}`;
+
+  const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">${inner}</svg>`;
+
+  // Base64-encode and return as a data URL
+  const b64 = btoa(unescape(encodeURIComponent(wrapped)));
+  return `data:image/svg+xml;base64,${b64}`;
+}
+
+/**
+ * Look up a preset by ID and return its SVG data URL, or null if not found.
+ */
+export function getPresetImageUrl(presetId: string, size = 64): string | null {
+  const preset = getPresetById(presetId);
+  if (!preset) return null;
+  return presetToImageUrl(preset, size);
 }

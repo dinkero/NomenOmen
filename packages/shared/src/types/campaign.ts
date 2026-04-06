@@ -38,6 +38,8 @@ export interface CampaignPlayer {
   username?: string;
   /** Joined from the characters table when fetching player lists. */
   characterName?: string | null;
+  /** Character portrait URL (joined from characters table). Null when no portrait set. */
+  portraitUrl?: string | null;
 }
 
 // ── CRUD DTOs ──────────────────────────────────────────────────────────────
