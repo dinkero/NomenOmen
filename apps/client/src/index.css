@@ -1,45 +1,528 @@
+/* ── Google Fonts — must precede all other @import rules ─────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap');
+
 @import 'tailwindcss';
 
 /* --------------------------------------------------------------------------
-   BALDUR — Global styles (Milestone 1)
-   Tailwind CSS 4 uses @import instead of @tailwind directives.
+   BALDUR — Fantasy Theme Global Styles
+   A minimalistic dark fantasy aesthetic with glowing accents and animations.
    -------------------------------------------------------------------------- */
 
-/* ── 3D Dice canvas sizing ───────────────────────────────────────────────────
-   @3d-dice/dice-box appends a <canvas class="dice-box-canvas"> inside the
-   container div.  Without explicit CSS the canvas defaults to 300×150 px and
-   its canvas.width / canvas.height attributes are set to 0 by the library's
-   world.onscreen.js during init (because no width/height are passed to it).
-   This rule makes the canvas fill its fixed-position parent so that
-   clientWidth × clientHeight match the viewport, allowing the library's
-   resize() to size the WebGL buffer correctly on the next window resize or
-   after the manual synthetic resize dispatch in Dice3DOverlay.
-   ────────────────────────────────────────────────────────────────────────── */
+/* ── 3D Dice canvas sizing ─────────────────────────────────────────────── */
 .dice-box-canvas {
   display: block;
   width: 100% !important;
   height: 100% !important;
 }
 
-/* Custom base layer overrides */
+/* ── CSS Custom Properties ─────────────────────────────────────────────── */
 @layer base {
   :root {
-    --color-bg: #0f1117;
-    --color-surface: #1a1d28;
-    --color-surface-alt: #242836;
-    --color-border: #2e3345;
-    --color-text: #e8e6e3;
-    --color-text-muted: #9ca3af;
-    --color-primary: #7c3aed;
-    --color-primary-hover: #6d28d9;
-    --color-danger: #ef4444;
-    --color-danger-hover: #dc2626;
-    --color-success: #22c55e;
+    /* Core background palette — deep void */
+    --color-bg: #080b12;
+    --color-surface: #0e1320;
+    --color-surface-alt: #141928;
+    --color-surface-raised: #1a2035;
+
+    /* Borders — subtle luminous edges */
+    --color-border: #1e2840;
+    --color-border-glow: #3d4f7a;
+
+    /* Text */
+    --color-text: #e8e4d9;
+    --color-text-muted: #7a8599;
+    --color-text-dim: #4a5568;
+
+    /* Primary — arcane violet */
+    --color-primary: #7c5cbf;
+    --color-primary-hover: #9370db;
+    --color-primary-glow: rgba(124, 92, 191, 0.4);
+    --color-primary-subtle: rgba(124, 92, 191, 0.1);
+
+    /* Accent — mystic gold */
+    --color-gold: #c9a84c;
+    --color-gold-hover: #e2bc5e;
+    --color-gold-glow: rgba(201, 168, 76, 0.3);
+    --color-gold-subtle: rgba(201, 168, 76, 0.08);
+
+    /* Status */
+    --color-danger: #e05252;
+    --color-danger-hover: #c73e3e;
+    --color-success: #3db87a;
+    --color-warning: #e0a030;
+
+    /* Font families */
+    --font-display: 'Cinzel', 'Georgia', serif;
+    --font-body: 'Crimson Text', 'Georgia', serif;
+    --font-ui: 'Inter', system-ui, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 
   body {
     background-color: var(--color-bg);
     color: var(--color-text);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-glow);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-primary);
+  }
+}
+
+/* ── Fantasy Typography ─────────────────────────────────────────────────── */
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+}
+
+.font-body-fantasy {
+  font-family: var(--font-body);
+}
+
+/* ── Keyframe Animations ────────────────────────────────────────────────── */
+@keyframes float-up {
+  0% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(-18px) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.6;
+  }
+}
+
+@keyframes drift {
+  0% {
+    transform: translateX(0) translateY(0);
+  }
+  33% {
+    transform: translateX(8px) translateY(-12px);
+  }
+  66% {
+    transform: translateX(-6px) translateY(-8px);
+  }
+  100% {
+    transform: translateX(0) translateY(0);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 8px var(--color-primary-glow),
+      0 0 20px transparent;
+  }
+  50% {
+    box-shadow:
+      0 0 16px var(--color-primary-glow),
+      0 0 40px var(--color-primary-glow);
+  }
+}
+
+@keyframes pulse-gold {
+  0%,
+  100% {
+    box-shadow: 0 0 8px var(--color-gold-glow);
+  }
+  50% {
+    box-shadow:
+      0 0 20px var(--color-gold-glow),
+      0 0 40px rgba(201, 168, 76, 0.15);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes rune-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes border-glow-pulse {
+  0%,
+  100% {
+    border-color: var(--color-border);
+  }
+  50% {
+    border-color: var(--color-border-glow);
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ── Animation Utility Classes ──────────────────────────────────────────── */
+.animate-float-up {
+  animation: float-up 4s ease-in-out infinite;
+}
+.animate-drift {
+  animation: drift 8s ease-in-out infinite;
+}
+.animate-pulse-glow {
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+.animate-pulse-gold {
+  animation: pulse-gold 3s ease-in-out infinite;
+}
+.animate-shimmer {
+  animation: shimmer 3s linear infinite;
+}
+.animate-rune-spin {
+  animation: rune-spin 12s linear infinite;
+}
+.animate-fade-in-up {
+  animation: fade-in-up 0.5s ease-out both;
+}
+.animate-fade-in {
+  animation: fade-in 0.4s ease-out both;
+}
+.animate-twinkle {
+  animation: twinkle 2s ease-in-out infinite;
+}
+.animate-border-pulse {
+  animation: border-glow-pulse 3s ease-in-out infinite;
+}
+.animate-slide-in-left {
+  animation: slide-in-left 0.4s ease-out both;
+}
+
+/* Stagger delays */
+.delay-100 {
+  animation-delay: 0.1s;
+}
+.delay-200 {
+  animation-delay: 0.2s;
+}
+.delay-300 {
+  animation-delay: 0.3s;
+}
+.delay-400 {
+  animation-delay: 0.4s;
+}
+.delay-500 {
+  animation-delay: 0.5s;
+}
+.delay-700 {
+  animation-delay: 0.7s;
+}
+.delay-1000 {
+  animation-delay: 1s;
+}
+.delay-1500 {
+  animation-delay: 1.5s;
+}
+.delay-2000 {
+  animation-delay: 2s;
+}
+.delay-2500 {
+  animation-delay: 2.5s;
+}
+.delay-3000 {
+  animation-delay: 3s;
+}
+
+/* ── Fantasy Card Component ─────────────────────────────────────────────── */
+.fantasy-card {
+  background: linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.2s ease;
+}
+
+.fantasy-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(124, 92, 191, 0.03) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.fantasy-card:hover {
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 20px rgba(124, 92, 191, 0.15),
+    0 4px 24px rgba(0, 0, 0, 0.4);
+  transform: translateY(-1px);
+}
+
+/* ── Fantasy Button ─────────────────────────────────────────────────────── */
+.btn-fantasy {
+  background: linear-gradient(135deg, var(--color-primary) 0%, #5a3fa0 100%);
+  border: 1px solid rgba(124, 92, 191, 0.6);
+  color: #e8e4d9;
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-fantasy::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  transition: left 0.4s ease;
+}
+
+.btn-fantasy:hover::after {
+  left: 100%;
+}
+
+.btn-fantasy:hover {
+  background: linear-gradient(135deg, var(--color-primary-hover) 0%, var(--color-primary) 100%);
+  box-shadow: 0 0 16px var(--color-primary-glow);
+  border-color: var(--color-primary-hover);
+}
+
+.btn-fantasy-ghost {
+  background: transparent;
+  border: 1px solid var(--color-border-glow);
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  font-size: 0.8rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.btn-fantasy-ghost:hover {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+  box-shadow: 0 0 12px var(--color-gold-glow);
+}
+
+/* ── Gold Shimmer Text ──────────────────────────────────────────────────── */
+.text-shimmer-gold {
+  background: linear-gradient(
+    90deg,
+    var(--color-gold),
+    #f0d87a,
+    var(--color-gold),
+    #b8903a,
+    var(--color-gold)
+  );
+  background-size: 300% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 4s linear infinite;
+}
+
+/* ── Divider with center ornament ───────────────────────────────────────── */
+.fantasy-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-text-dim);
+  font-size: 0.65rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-family: var(--font-display);
+}
+
+.fantasy-divider::before,
+.fantasy-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-border-glow), transparent);
+}
+
+/* ── Input styling ──────────────────────────────────────────────────────── */
+.fantasy-input {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  width: 100%;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+  outline: none;
+  font-size: 0.9rem;
+}
+
+.fantasy-input:focus {
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 0 3px var(--color-primary-subtle),
+    0 0 8px var(--color-primary-glow);
+}
+
+.fantasy-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+/* ── Status badge ───────────────────────────────────────────────────────── */
+.badge-active {
+  background: rgba(61, 184, 122, 0.12);
+  color: #3db87a;
+  border: 1px solid rgba(61, 184, 122, 0.3);
+}
+.badge-paused {
+  background: rgba(224, 160, 48, 0.12);
+  color: #e0a030;
+  border: 1px solid rgba(224, 160, 48, 0.3);
+}
+.badge-ended {
+  background: rgba(74, 85, 104, 0.2);
+  color: #7a8599;
+  border: 1px solid rgba(74, 85, 104, 0.3);
+}
+
+/* ── Star particle field ────────────────────────────────────────────────── */
+.star-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.star {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: white;
+  animation: twinkle ease-in-out infinite;
+}
+
+/* ── Rune/glyph decoration ──────────────────────────────────────────────── */
+.rune-circle {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid var(--color-primary-glow);
+  animation: rune-spin linear infinite;
+  pointer-events: none;
+}
+
+/* ── Fantasy nav link ───────────────────────────────────────────────────── */
+.nav-fantasy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  transition: all 0.2s ease;
+  position: relative;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.nav-fantasy:hover {
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+.nav-fantasy.active {
+  color: var(--color-primary-hover);
+  background: var(--color-primary-subtle);
+}
+
+.nav-fantasy.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  background: var(--color-primary-hover);
+  border-radius: 0 2px 2px 0;
+  box-shadow: 0 0 8px var(--color-primary-glow);
 }

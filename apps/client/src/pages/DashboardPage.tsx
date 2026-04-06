@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// DashboardPage — campaigns + characters overview — Milestone 1
+// DashboardPage — campaigns + characters overview — Fantasy themed
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -11,6 +11,51 @@ import { CharacterList } from '../components/character/CharacterList';
 import { CreateCampaignDialog } from '../components/campaign/CreateCampaignDialog';
 import { JoinCampaignDialog } from '../components/campaign/JoinCampaignDialog';
 
+function SectionHeader({
+  title,
+  rune,
+  children,
+}: {
+  title: string;
+  rune: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: '1rem',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+        <span
+          style={{
+            fontSize: '12px',
+            color: 'var(--color-gold)',
+            animation: 'twinkle 2.5s ease-in-out infinite',
+          }}
+        >
+          {rune}
+        </span>
+        <h2
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: '1.05rem',
+            fontWeight: 600,
+            letterSpacing: '0.08em',
+            color: 'var(--color-text)',
+          }}
+        >
+          {title}
+        </h2>
+      </div>
+      {children && <div style={{ display: 'flex', gap: '0.5rem' }}>{children}</div>}
+    </div>
+  );
+}
+
 export function DashboardPage() {
   const campaignsQuery = useCampaigns();
   const charactersQuery = useCharacters();
@@ -18,87 +63,177 @@ export function DashboardPage() {
   const [showJoin, setShowJoin] = useState(false);
 
   return (
-    <div className="space-y-8">
-      {/* ── Campaigns ─────────────────────────────────────────────────── */}
-      <section>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Campaigns</h2>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setShowJoin(true)}
-              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
-            >
-              Join Campaign
-            </button>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)]"
-            >
-              New Campaign
-            </button>
-          </div>
-        </div>
+    <div style={{ maxWidth: '64rem', margin: '0 auto' }}>
+      {/* Page heading */}
+      <div className="animate-fade-in-up" style={{ marginBottom: '2rem' }}>
+        <h1
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: '1.6rem',
+            fontWeight: 700,
+            letterSpacing: '0.1em',
+            marginBottom: '0.25rem',
+          }}
+          className="text-shimmer-gold"
+        >
+          The Adventurer's Hall
+        </h1>
+        <p
+          style={{
+            fontSize: '0.82rem',
+            color: 'var(--color-text-dim)',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.08em',
+          }}
+        >
+          Your campaigns and champions await
+        </p>
+      </div>
+
+      {/* Divider */}
+      <div className="fantasy-divider animate-fade-in" style={{ marginBottom: '2rem' }}>
+        ✦ ✦ ✦
+      </div>
+
+      {/* ── Campaigns ───────────────────────────────────────────────── */}
+      <section className="animate-fade-in-up delay-100" style={{ marginBottom: '2.5rem' }}>
+        <SectionHeader title="Campaigns" rune="◈">
+          <button
+            onClick={() => setShowJoin(true)}
+            className="btn-fantasy-ghost"
+            style={{ fontSize: '0.75rem', padding: '0.35rem 0.875rem' }}
+          >
+            Join Campaign
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="btn-fantasy"
+            style={{ fontSize: '0.75rem', padding: '0.35rem 0.875rem' }}
+          >
+            New Campaign
+          </button>
+        </SectionHeader>
 
         {campaignsQuery.isLoading && (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Loading campaigns…
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1rem 0' }}>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--color-primary-hover)',
+                animation: 'rune-spin 2s linear infinite',
+              }}
+            >
+              ◈
+            </span>
+            <span
+              style={{
+                fontSize: '0.82rem',
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.06em',
+              }}
+            >
+              Consulting the ancient scrolls…
+            </span>
+          </div>
         )}
         {campaignsQuery.error && (
-          <p className="text-sm text-red-400">
-            Failed to load campaigns.
+          <p
+            style={{
+              fontSize: '0.82rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
+            ✕ The scrolls are sealed. Failed to load campaigns.
           </p>
         )}
-        {campaignsQuery.data && (
-          <CampaignList campaigns={campaignsQuery.data.campaigns} />
-        )}
+        {campaignsQuery.data && <CampaignList campaigns={campaignsQuery.data.campaigns} />}
       </section>
 
-      {/* ── Characters ────────────────────────────────────────────────── */}
-      <section>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Characters</h2>
-          <div className="flex gap-2">
-            <Link
-              to="/characters/import"
-              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
-              title="Import character from D&D Beyond or HeroDiary PDF"
-            >
-              📄 Import Character
-            </Link>
-            <Link
-              to="/characters/new"
-              className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)]"
-            >
-              New Character
-            </Link>
-          </div>
-        </div>
+      {/* Ornamental section separator */}
+      <div
+        aria-hidden
+        style={{
+          height: '1px',
+          background: 'linear-gradient(90deg, transparent, var(--color-border), transparent)',
+          marginBottom: '2.5rem',
+        }}
+      />
+
+      {/* ── Characters ──────────────────────────────────────────────── */}
+      <section className="animate-fade-in-up delay-200">
+        <SectionHeader title="Champions" rune="✦">
+          <Link
+            to="/characters/import"
+            className="btn-fantasy-ghost"
+            style={{
+              fontSize: '0.75rem',
+              padding: '0.35rem 0.875rem',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+            }}
+          >
+            Import
+          </Link>
+          <Link
+            to="/characters/new"
+            className="btn-fantasy"
+            style={{
+              fontSize: '0.75rem',
+              padding: '0.35rem 0.875rem',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+            }}
+          >
+            New Champion
+          </Link>
+        </SectionHeader>
 
         {charactersQuery.isLoading && (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Loading characters…
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1rem 0' }}>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--color-primary-hover)',
+                animation: 'rune-spin 2s linear infinite',
+              }}
+            >
+              ✦
+            </span>
+            <span
+              style={{
+                fontSize: '0.82rem',
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.06em',
+              }}
+            >
+              Summoning champions…
+            </span>
+          </div>
         )}
         {charactersQuery.error && (
-          <p className="text-sm text-red-400">
-            Failed to load characters.
+          <p
+            style={{
+              fontSize: '0.82rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
+            ✕ The summoning failed. Could not load characters.
           </p>
         )}
-        {charactersQuery.data && (
-          <CharacterList characters={charactersQuery.data.characters} />
-        )}
+        {charactersQuery.data && <CharacterList characters={charactersQuery.data.characters} />}
       </section>
 
       {/* Dialogs */}
-      <CreateCampaignDialog
-        open={showCreate}
-        onClose={() => setShowCreate(false)}
-      />
-      <JoinCampaignDialog
-        open={showJoin}
-        onClose={() => setShowJoin(false)}
-      />
+      <CreateCampaignDialog open={showCreate} onClose={() => setShowCreate(false)} />
+      <JoinCampaignDialog open={showJoin} onClose={() => setShowJoin(false)} />
     </div>
   );
 }
