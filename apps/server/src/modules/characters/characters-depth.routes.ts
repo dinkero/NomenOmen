@@ -19,7 +19,7 @@ import {
   updateItemSchema,
   addProficiencySchema,
   upsertSkillsSchema,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 import * as depthService from './characters-depth.service.js';
 

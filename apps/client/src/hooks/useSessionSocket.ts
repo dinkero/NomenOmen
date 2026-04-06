@@ -60,7 +60,7 @@ import type {
   CampaignPlayersUpdatePayload,
   PresenceUpdatePayload,
   WsErrorPayload,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
 function debugSessionSocket(stage: string, details: Record<string, unknown>): void {
@@ -69,7 +69,7 @@ function debugSessionSocket(stage: string, details: Record<string, unknown>): vo
 }
 
 // Re-export WS_EVENTS for consumers.
-export { WS_EVENTS } from '@baldur/shared';
+export { WS_EVENTS } from '@nomenomen/shared';
 
 type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 

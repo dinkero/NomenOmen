@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# docker-compose.yml — Full-stack BALDUR deployment
+# docker-compose.yml — Full-stack NomenOmen deployment
 # ---------------------------------------------------------------------------
 # Usage:  docker compose up --build
 #
@@ -11,18 +11,18 @@ services:
   # ── PostgreSQL 16 ────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: baldur-postgres
+    container_name: nomenomen-postgres
     restart: unless-stopped
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-baldur}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-baldur_dev}
-      POSTGRES_DB: ${POSTGRES_DB:-baldur}
+      POSTGRES_USER: ${POSTGRES_USER:-nomenomen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nomenomen_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-nomenomen}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-baldur} -d ${POSTGRES_DB:-baldur}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nomenomen} -d ${POSTGRES_DB:-nomenomen}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -31,7 +31,7 @@ services:
   # ── Redis 7 ──────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: baldur-redis
+    container_name: nomenomen-redis
     restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -47,7 +47,7 @@ services:
   # ── MinIO (S3-compatible file storage) ───────────────────────────────────
   minio:
     image: minio/minio:latest
-    container_name: baldur-minio
+    container_name: nomenomen-minio
     restart: unless-stopped
     ports:
       - "${MINIO_PORT:-9000}:9000"
@@ -70,7 +70,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.server
-    container_name: baldur-server
+    container_name: nomenomen-server
     restart: unless-stopped
     ports:
       - "${PORT:-3001}:3001"
@@ -78,7 +78,7 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      DATABASE_URL: postgres://${POSTGRES_USER:-baldur}:${POSTGRES_PASSWORD:-baldur_dev}@postgres:5432/${POSTGRES_DB:-baldur}
+      DATABASE_URL: postgres://${POSTGRES_USER:-nomenomen}:${POSTGRES_PASSWORD:-nomenomen_dev}@postgres:5432/${POSTGRES_DB:-nomenomen}
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       JWT_ACCESS_EXPIRY: ${JWT_ACCESS_EXPIRY:-15m}
@@ -103,7 +103,7 @@ services:
       dockerfile: docker/Dockerfile.client
       args:
         VITE_API_URL: /api/v1
-    container_name: baldur-client
+    container_name: nomenomen-client
     restart: unless-stopped
     ports:
       - "${CLIENT_PORT:-3000}:80"

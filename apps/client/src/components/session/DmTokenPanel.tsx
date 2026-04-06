@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback } from 'react';
-import type { CampaignPlayer, TokenType, CreateTokenInput } from '@baldur/shared';
+import type { CampaignPlayer, TokenType, CreateTokenInput } from '@nomenomen/shared';
 import type { CanvasToken } from '../map/types';
 
 // ── D&D 5e creature-size presets ───────────────────────────────────────────

@@ -32,7 +32,7 @@ Provide the answer in the following table:
 | **Cell Size** | `cell_px` px |
 | **Offset X** | `offset_x` px (if grid does not start at left edge) |
 | **Offset Y** | `offset_y` px (if grid does not start at top edge) |
-| **BALDUR Grid Settings** | Set gridCellPx=`cell_px`, gridOffsetX=`offset_x`, gridOffsetY=`offset_y` |
+| **NomenOmen Grid Settings** | Set gridCellPx=`cell_px`, gridOffsetX=`offset_x`, gridOffsetY=`offset_y` |
 
 ## Additional Instructions
 
@@ -43,7 +43,7 @@ Provide the answer in the following table:
 
 ---
 
-## Usage in BALDUR
+## Usage in NomenOmen
 
 After obtaining these values, the DM enters the session and opens **Grid Settings** (⊞ button in the DM toolbar):
 
@@ -67,4 +67,4 @@ For a 2800×2100 pixel map with a 40×30 grid and 15px left margin, 10px top mar
 | Cell Size | 70 px |
 | Offset X | 15 px |
 | Offset Y | 10 px |
-| BALDUR Grid Settings | gridCellPx=70, gridOffsetX=15, gridOffsetY=10 |
+| NomenOmen Grid Settings | gridCellPx=70, gridOffsetX=15, gridOffsetY=10 |

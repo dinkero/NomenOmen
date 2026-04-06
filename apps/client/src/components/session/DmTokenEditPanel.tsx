@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { UpdateTokenInput } from '@baldur/shared';
+import type { UpdateTokenInput } from '@nomenomen/shared';
 import type { CanvasToken } from '../map/types';
 import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
 

@@ -23,7 +23,7 @@ import {
   NotFoundError,
 } from '../../utils/errors.js';
 
-import type { User, AuthResponse, RefreshResponse, MeResponse } from '@baldur/shared';
+import type { User, AuthResponse, RefreshResponse, MeResponse } from '@nomenomen/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

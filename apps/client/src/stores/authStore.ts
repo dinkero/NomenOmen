@@ -46,7 +46,7 @@ export const useAuthStore = create<AuthState>()(
       setHydrated: (hydrated) => set({ hydrated }),
     }),
     {
-      name: 'baldur-auth',
+      name: 'nomenomen-auth',
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,

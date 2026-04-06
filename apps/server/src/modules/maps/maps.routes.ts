@@ -22,7 +22,7 @@ import {
   createTerrainZoneSchema,
   updateTerrainZoneSchema,
   WS_EVENTS,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import { env } from '../../config/index.js';
 import { getIO } from '../realtime/realtime.server.js';
 import { mapRoom } from '../realtime/realtime.types.js';

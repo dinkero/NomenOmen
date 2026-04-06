@@ -201,7 +201,7 @@ export function LoginPage() {
                 textTransform: 'uppercase',
               }}
             >
-              Sign in to BALDUR
+              Sign in to NomenOmen
             </p>
           </div>
 

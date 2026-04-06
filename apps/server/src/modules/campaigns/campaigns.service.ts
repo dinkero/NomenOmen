@@ -41,7 +41,7 @@ import type {
   TransferDmInput,
   SetActiveMapInput,
   AssignCharacterInput,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

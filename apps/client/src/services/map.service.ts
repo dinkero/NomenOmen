@@ -15,7 +15,7 @@ import type {
   UpdateMapInput,
   CreateTokenInput,
   UpdateTokenInput,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── Maps ──────────────────────────────────────────────────────────────────
 

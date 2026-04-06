@@ -1,6 +1,6 @@
 # 3D Dice Implementation Plan
 
-> **Goal:** Add Owlbear-Rodeo-style 3D dice rolling to BALDUR sessions — dice
+> **Goal:** Add Owlbear-Rodeo-style 3D dice rolling to NomenOmen sessions — dice
 > physically tumble on a shared overlay, land on the server-authoritative result,
 > and the final total flows into the existing chat/roll log.
 

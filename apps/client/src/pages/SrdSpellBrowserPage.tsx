@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { SPELL_SCHOOLS, CLASS_NAMES } from '@baldur/shared';
+import { SPELL_SCHOOLS, CLASS_NAMES } from '@nomenomen/shared';
 import type { SrdSpell } from '../types';
 import { useSrdSpells } from '../hooks/useSrd';
 

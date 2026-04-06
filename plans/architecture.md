@@ -1,4 +1,4 @@
-# BALDUR — D&D 5e (2024) Virtual Tabletop Platform
+# NomenOmen — D&D 5e (2024) Virtual Tabletop Platform
 
 ## Architecture Document
 
@@ -36,7 +36,7 @@
 
 ## 1. Vision & Goals
 
-**BALDUR** is a fully-featured, real-time multiplayer D&D 5e (2024 revision) Virtual Tabletop platform. It enables a Dungeon Master and players to run complete campaigns entirely within the browser.
+**NomenOmen** is a fully-featured, real-time multiplayer D&D 5e (2024 revision) Virtual Tabletop platform. It enables a Dungeon Master and players to run complete campaigns entirely within the browser.
 
 ### Core Capabilities
 
@@ -1902,7 +1902,7 @@ sequenceDiagram
 ### 13.1 Storage Structure
 
 ```
-baldur-storage/
+nomenomen-storage/
   maps/
     {campaignId}/
       {mapId}/
@@ -1936,7 +1936,7 @@ All uploaded images are processed via Sharp:
 ## 14. Project Structure
 
 ```
-baldur/
+nomenomen/
 ├── apps/
 │   ├── client/                         # React SPA
 │   │   ├── src/
@@ -2689,7 +2689,7 @@ The admin panel is accessible only to users with the `admin` role. It provides s
 **Admin Dashboard Layout:**
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ 🔧 BALDUR ADMIN                    │ admin@baldur.io │ Logout │
+│ 🔧 NomenOmen ADMIN                    │ admin@nomenomen.io │ Logout │
 ├───────────┬──────────────────────────────────────────────────┤
 │           │                                                  │
 │ SIDEBAR   │  SYSTEM OVERVIEW                                 │
@@ -2845,8 +2845,8 @@ The admin panel is accessible only to users with the `admin` role. It provides s
 # Prerequisites: Node.js 22+, Docker, pnpm
 
 # 1. Clone repository
-git clone https://github.com/your-org/baldur.git
-cd baldur
+git clone https://github.com/your-org/nomenomen.git
+cd nomenomen
 
 # 2. Install dependencies
 pnpm install
@@ -2908,7 +2908,7 @@ Migration files are versioned in `apps/server/src/db/migrations/` and committed 
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ 🎮 BALDUR │ Lost Mines of Phandelver │ Session 12 │ Round 3   │ 🔊🔇 ⚙️ 📖 👤 │
+│ 🎮 NomenOmen │ Lost Mines of Phandelver │ Session 12 │ Round 3   │ 🔊🔇 ⚙️ 📖 👤 │
 ├────────────┼───────────────────────────────────────────────────┼─────────────────┤
 │ INITIATIVE │                                                   │ RIGHT PANEL     │
 │ ─────────  │              MAP VIEWPORT                         │ (Collapsible)   │
@@ -4087,7 +4087,7 @@ graph TB
 
 ### 16.3 Why Azure Container Apps
 
-**Azure Container Apps (ACA)** is the ideal compute choice for BALDUR because:
+**Azure Container Apps (ACA)** is the ideal compute choice for NomenOmen because:
 
 1. **WebSocket Support** — ACA natively supports WebSocket connections (required for Socket.io), unlike Azure App Service which has limitations
 2. **Scale to Zero** — In Consumption plan, scales down to zero when idle (cost saving for hobby/small deployments)
@@ -4102,7 +4102,7 @@ graph TB
 Replace MinIO with Azure Blob Storage in production:
 
 ```
-baldur-storage (Azure Storage Account)
+nomenomen-storage (Azure Storage Account)
 ├── maps (Container)
 │   └── {campaignId}/{mapId}/background.webp
 ├── tokens (Container)

@@ -1,4 +1,4 @@
-# BALDUR — Milestone 2: Character Depth — Implementation Plan
+# NomenOmen — Milestone 2: Character Depth — Implementation Plan
 
 > **Goal:** Complete character sheet with all D&D 5e features: skills, proficiencies, spells, inventory, equipment, currency, class features, resources, attacks, level-up wizard, and PDF import from D&D Beyond.
 
@@ -151,7 +151,7 @@ flowchart TB
 | Action | File | Details |
 |--------|------|---------|
 | Modify | `apps/server/src/modules/characters/characters.service.ts` | Extend `getCharacter` to JOIN and return all sub-entities (skills, proficiencies, currencies, resources, spells, spell slots, items, features, attacks); update `toCharacterDetailDto` |
-| Modify | `apps/client/src/types/index.ts` | Re-export new character sub-entity types from `@baldur/shared` |
+| Modify | `apps/client/src/types/index.ts` | Re-export new character sub-entity types from `@nomenomen/shared` |
 
 ---
 
@@ -517,7 +517,7 @@ flowchart LR
 
 ## Integration Points
 
-1. **Shared → Backend:** All Zod schemas in `@baldur/shared` are used server-side for request validation. All TypeScript types are used for service function signatures and DTOs.
+1. **Shared → Backend:** All Zod schemas in `@nomenomen/shared` are used server-side for request validation. All TypeScript types are used for service function signatures and DTOs.
 
 2. **Shared → Frontend:** The same Zod schemas can optionally be used client-side for form validation. All types are re-exported through `apps/client/src/types/index.ts`.
 

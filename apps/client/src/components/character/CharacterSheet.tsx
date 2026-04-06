@@ -13,7 +13,7 @@ import {
   CURRENCY_ABBREVIATIONS,
   abilityModifier,
   skillBonus,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import type {
   Character,
   CharacterAbilityScores,

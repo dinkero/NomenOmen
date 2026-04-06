@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
-import { createCampaignSchema } from '@baldur/shared';
+import { createCampaignSchema } from '@nomenomen/shared';
 import { useCreateCampaign } from '../../hooks/useCampaigns';
 import { ApiRequestError } from '../../services/api';
 

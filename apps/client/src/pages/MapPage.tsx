@@ -85,7 +85,7 @@ import type {
   AddItemInput,
   UpdateItemInput,
   UpdateCurrenciesInput,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
   SessionTopBar,

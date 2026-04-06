@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // SRD Reference Data Seed Script — Milestone 2
 // ---------------------------------------------------------------------------
-// Run via:  pnpm --filter @baldur/server db:seed
+// Run via:  pnpm --filter @nomenomen/server db:seed
 // Or:       dotenv -e ../../.env -- tsx src/db/seed/seed.ts
 // ---------------------------------------------------------------------------
 

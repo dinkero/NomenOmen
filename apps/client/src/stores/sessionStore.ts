@@ -23,7 +23,7 @@ import type {
   MapStatePayload,
   PresenceEntry,
   CampaignPlayer,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
 // ── State shape ─────────────────────────────────────────────────────────────

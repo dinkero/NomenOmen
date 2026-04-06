@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// @baldur/client — entry point — Milestone 1
+// @nomenomen/client — entry point — Milestone 1
 // ---------------------------------------------------------------------------
 
 import { StrictMode } from 'react';

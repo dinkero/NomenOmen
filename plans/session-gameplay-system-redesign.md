@@ -8,7 +8,7 @@
 
 ## 1 Executive Summary
 
-This document consolidates user requirements for the BALDUR session/gameplay system into a single actionable specification. It identifies gaps between existing plans, current implementation state, and the target UX — then defines a phased implementation path.
+This document consolidates user requirements for the NomenOmen session/gameplay system into a single actionable specification. It identifies gaps between existing plans, current implementation state, and the target UX — then defines a phased implementation path.
 
 **Key User Requirements:**
 

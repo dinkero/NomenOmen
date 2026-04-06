@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useEffect, useCallback } from 'react';
-import type { GameMap } from '@baldur/shared';
+import type { GameMap } from '@nomenomen/shared';
 
 export interface GridPreviewState {
   gridCellPx: number;

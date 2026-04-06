@@ -29,7 +29,7 @@ import {
   applyLongRest,
   applyShortRest,
   recoverHitDiceAfterLongRest,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 import type {
   CharacterSpell,
@@ -58,15 +58,15 @@ import type {
   UpsertSkillsInput,
   SpeedMap,
   CharacterSource,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── Types used for re-exports from milestone 1 service ────────────────────
-import type { CharacterDetailResponse } from '@baldur/shared';
+import type { CharacterDetailResponse } from '@nomenomen/shared';
 import type {
   Character,
   CharacterAbilityScores,
   CharacterClass,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── DTO mappers ────────────────────────────────────────────────────────────
 

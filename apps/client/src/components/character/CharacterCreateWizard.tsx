@@ -19,7 +19,7 @@ import {
   SKILL_NAMES,
   SKILL_ABILITY,
   abilityModifier,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 import type { AbilityScoreMap } from '../../types';
 import { useCreateCharacter } from '../../hooks/useCharacters';
 import { useSrdBackgrounds } from '../../hooks/useSrd';

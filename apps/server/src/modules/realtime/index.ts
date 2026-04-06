@@ -3,4 +3,4 @@
 // ---------------------------------------------------------------------------
 
 export { initRealtimeServer, getIO, closeRealtimeServer } from './realtime.server.js';
-export type { BaldurIO, BaldurSocket } from './realtime.types.js';
+export type { NomenOmenIO, NomenOmenSocket } from './realtime.types.js';
