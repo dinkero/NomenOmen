@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// LoginForm — Milestone 1
+// LoginForm — Fantasy-styled auth form
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -11,9 +11,7 @@ export function LoginForm() {
   const { login, isLoggingIn, loginError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [validationErrors, setValidationErrors] = useState<
-    Record<string, string>
-  >({});
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,15 +43,35 @@ export function LoginForm() {
         : null;
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {serverMessage && (
-        <div className="rounded-md bg-red-900/50 px-4 py-3 text-sm text-red-300">
-          {serverMessage}
+        <div
+          style={{
+            padding: '0.625rem 0.875rem',
+            borderRadius: '6px',
+            background: 'rgba(224,82,82,0.1)',
+            border: '1px solid rgba(224,82,82,0.25)',
+            fontSize: '0.78rem',
+            color: '#e05252',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.03em',
+          }}
+        >
+          ✕ {serverMessage}
         </div>
       )}
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="login-email" className="text-sm font-medium">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+        <label
+          htmlFor="login-email"
+          style={{
+            fontSize: '0.72rem',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+          }}
+        >
           Email
         </label>
         <input
@@ -61,17 +79,34 @@ export function LoginForm() {
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]"
+          className="fantasy-input"
           placeholder="you@example.com"
           required
         />
         {validationErrors['email'] && (
-          <p className="text-xs text-red-400">{validationErrors['email']}</p>
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
+            {validationErrors['email']}
+          </p>
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="login-password" className="text-sm font-medium">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+        <label
+          htmlFor="login-password"
+          style={{
+            fontSize: '0.72rem',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+          }}
+        >
           Password
         </label>
         <input
@@ -79,12 +114,18 @@ export function LoginForm() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]"
+          className="fantasy-input"
           placeholder="••••••••"
           required
         />
         {validationErrors['password'] && (
-          <p className="text-xs text-red-400">
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
             {validationErrors['password']}
           </p>
         )}
@@ -93,9 +134,16 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={isLoggingIn}
-        className="mt-2 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)] disabled:opacity-50"
+        className="btn-fantasy"
+        style={{
+          marginTop: '0.5rem',
+          width: '100%',
+          padding: '0.625rem 1rem',
+          opacity: isLoggingIn ? 0.6 : 1,
+          cursor: isLoggingIn ? 'not-allowed' : 'pointer',
+        }}
       >
-        {isLoggingIn ? 'Signing in…' : 'Sign In'}
+        {isLoggingIn ? '✦ Entering…' : 'Enter the Realm'}
       </button>
     </form>
   );

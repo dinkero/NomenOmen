@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// CampaignCard — card display for a single campaign — Milestone 1
+// CampaignCard — fantasy-styled campaign card
 // ---------------------------------------------------------------------------
 
 import { Link } from 'react-router';
@@ -10,33 +10,113 @@ interface CampaignCardProps {
   campaign: Campaign;
 }
 
+const statusConfig = {
+  active: { cls: 'badge-active', icon: '◉' },
+  paused: { cls: 'badge-paused', icon: '◎' },
+  ended: { cls: 'badge-ended', icon: '○' },
+} as const;
+
 export function CampaignCard({ campaign }: CampaignCardProps) {
+  const status = statusConfig[campaign.status as keyof typeof statusConfig] ?? statusConfig.ended;
+
   return (
     <Link
       to={`/campaigns/${campaign.id}`}
-      className="block rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 transition hover:border-[var(--color-primary)]"
+      className="fantasy-card"
+      style={{
+        display: 'block',
+        padding: '1rem 1.125rem',
+        textDecoration: 'none',
+        color: 'inherit',
+      }}
     >
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-base font-semibold">{campaign.name}</h3>
+      {/* Top row */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          marginBottom: '0.5rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+          <span
+            style={{
+              fontSize: '10px',
+              color: 'var(--color-gold)',
+              flexShrink: 0,
+              animation: 'twinkle 3s ease-in-out infinite',
+            }}
+          >
+            ◈
+          </span>
+          <h3
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.95rem',
+              fontWeight: 600,
+              letterSpacing: '0.05em',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {campaign.name}
+          </h3>
+        </div>
         <span
-          className={`rounded px-2 py-0.5 text-xs font-medium ${
-            campaign.status === 'active'
-              ? 'bg-green-900/50 text-green-300'
-              : campaign.status === 'paused'
-                ? 'bg-yellow-900/50 text-yellow-300'
-                : 'bg-gray-700/50 text-gray-300'
-          }`}
+          className={status.cls}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.25rem',
+            padding: '0.2rem 0.5rem',
+            borderRadius: '4px',
+            fontSize: '0.68rem',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.08em',
+            flexShrink: 0,
+            marginLeft: '0.5rem',
+          }}
         >
+          <span style={{ fontSize: '8px' }}>{status.icon}</span>
           {capitalize(campaign.status)}
         </span>
       </div>
+
+      {/* Description */}
       {campaign.description && (
-        <p className="mb-2 line-clamp-2 text-sm text-[var(--color-text-muted)]">
+        <p
+          style={{
+            marginBottom: '0.625rem',
+            fontSize: '0.82rem',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-body)',
+            lineHeight: 1.5,
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+          }}
+        >
           {campaign.description}
         </p>
       )}
-      <div className="text-xs text-[var(--color-text-muted)]">
-        Created {formatDate(campaign.createdAt)}
+
+      {/* Footer */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.375rem',
+          fontSize: '0.7rem',
+          color: 'var(--color-text-dim)',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.04em',
+        }}
+      >
+        <span style={{ fontSize: '8px' }}>⟡</span>
+        <span>Established {formatDate(campaign.createdAt)}</span>
       </div>
     </Link>
   );

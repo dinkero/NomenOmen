@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// RegisterForm — Milestone 1
+// RegisterForm — Fantasy-styled registration form
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -7,14 +7,20 @@ import { registerSchema } from '@baldur/shared';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiRequestError } from '../../services/api';
 
+const fieldLabel: React.CSSProperties = {
+  fontSize: '0.72rem',
+  fontFamily: 'var(--font-display)',
+  letterSpacing: '0.1em',
+  textTransform: 'uppercase',
+  color: 'var(--color-text-muted)',
+};
+
 export function RegisterForm() {
   const { register, isRegistering, registerError } = useAuth();
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [validationErrors, setValidationErrors] = useState<
-    Record<string, string>
-  >({});
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,15 +52,25 @@ export function RegisterForm() {
         : null;
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {serverMessage && (
-        <div className="rounded-md bg-red-900/50 px-4 py-3 text-sm text-red-300">
-          {serverMessage}
+        <div
+          style={{
+            padding: '0.625rem 0.875rem',
+            borderRadius: '6px',
+            background: 'rgba(224,82,82,0.1)',
+            border: '1px solid rgba(224,82,82,0.25)',
+            fontSize: '0.78rem',
+            color: '#e05252',
+            fontFamily: 'var(--font-display)',
+          }}
+        >
+          ✕ {serverMessage}
         </div>
       )}
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="register-email" className="text-sm font-medium">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+        <label htmlFor="register-email" style={fieldLabel}>
           Email
         </label>
         <input
@@ -62,50 +78,70 @@ export function RegisterForm() {
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]"
+          className="fantasy-input"
           placeholder="you@example.com"
           required
         />
         {validationErrors['email'] && (
-          <p className="text-xs text-red-400">{validationErrors['email']}</p>
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
+            {validationErrors['email']}
+          </p>
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="register-username" className="text-sm font-medium">
-          Username
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+        <label htmlFor="register-username" style={fieldLabel}>
+          Adventurer Name
         </label>
         <input
           id="register-username"
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]"
-          placeholder="Your display name"
+          className="fantasy-input"
+          placeholder="Your hero's name"
           required
         />
         {validationErrors['username'] && (
-          <p className="text-xs text-red-400">
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
             {validationErrors['username']}
           </p>
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="register-password" className="text-sm font-medium">
-          Password
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+        <label htmlFor="register-password" style={fieldLabel}>
+          Secret Word
         </label>
         <input
           id="register-password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]"
+          className="fantasy-input"
           placeholder="Min 8 characters"
           required
         />
         {validationErrors['password'] && (
-          <p className="text-xs text-red-400">
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
             {validationErrors['password']}
           </p>
         )}
@@ -114,9 +150,16 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={isRegistering}
-        className="mt-2 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)] disabled:opacity-50"
+        className="btn-fantasy"
+        style={{
+          marginTop: '0.5rem',
+          width: '100%',
+          padding: '0.625rem 1rem',
+          opacity: isRegistering ? 0.6 : 1,
+          cursor: isRegistering ? 'not-allowed' : 'pointer',
+        }}
       >
-        {isRegistering ? 'Creating account…' : 'Create Account'}
+        {isRegistering ? '✦ Forging your legend…' : 'Begin the Journey'}
       </button>
     </form>
   );
