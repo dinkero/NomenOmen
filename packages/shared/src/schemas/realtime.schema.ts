@@ -3,17 +3,18 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod';
-import { pointSchema, mapTokenEntitySchema, fogRegionEntitySchema, wallEntitySchema, lightSourceEntitySchema, terrainZoneEntitySchema } from './map.schema.js';
+import {
+  pointSchema,
+  mapTokenEntitySchema,
+  fogRegionEntitySchema,
+  wallEntitySchema,
+  lightSourceEntitySchema,
+  terrainZoneEntitySchema,
+} from './map.schema.js';
 
 // ── Enum schemas ───────────────────────────────────────────────────────────
 
-export const chatMessageTypeSchema = z.enum([
-  'text',
-  'dice_roll',
-  'emote',
-  'system',
-  'whisper',
-]);
+export const chatMessageTypeSchema = z.enum(['text', 'dice_roll', 'emote', 'system', 'whisper']);
 
 // ── Dice schemas ───────────────────────────────────────────────────────────
 
@@ -92,10 +93,7 @@ export const chatMessagePayloadSchema = z.object({
   campaignId: z.string().uuid(),
   mapId: z.string().uuid().nullable(),
   type: chatMessageTypeSchema,
-  content: z
-    .string()
-    .min(1, 'Message content is required')
-    .max(2000, 'Message is too long'),
+  content: z.string().min(1, 'Message content is required').max(2000, 'Message is too long'),
   whisperTo: z.array(z.string().uuid()).max(10).optional(),
   /** Client-generated correlation ID for optimistic dedup. Max 64 chars to limit abuse. */
   pendingId: z.string().max(64).optional(),
@@ -253,6 +251,21 @@ export const wsErrorPayloadSchema = z.object({
 export const mapChangePayloadSchema = z.object({
   campaignId: z.string().uuid(),
   mapId: z.string().uuid().nullable(),
+});
+
+// ── Initiative schemas ────────────────────────────────────────────────────
+
+export const initiativeEntryPayloadSchema = z.object({
+  tokenId: z.string().uuid(),
+  label: z.string(),
+  initiative: z.number().int(),
+  isActive: z.boolean(),
+  isPlayer: z.boolean(),
+});
+
+export const initiativeSetPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  entries: z.array(initiativeEntryPayloadSchema),
 });
 
 export const campaignPlayersUpdatePayloadSchema = z.object({

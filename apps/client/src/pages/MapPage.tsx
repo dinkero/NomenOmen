@@ -87,6 +87,7 @@ import type {
   AddItemInput,
   UpdateItemInput,
   UpdateCurrenciesInput,
+  InitiativeEntryPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -382,10 +383,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // It also handles mapId transitions: when activeMapId changes (from store),
   // the hook's secondary effect emits map:leave / map:join automatically.
 
-  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange } = useSessionSocket({
-    campaignId,
-    mapId: activeMapId,
-  });
+  const { emitTokenMove, emitChatMessage, emitDiceRoll, emitMapChange, emitInitiativeSet } =
+    useSessionSocket({
+      campaignId,
+      mapId: activeMapId,
+    });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
   //
@@ -419,6 +421,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const walls = useSessionStore((s) => s.walls);
   const lightSources = useSessionStore((s) => s.lightSources);
   const terrainZones = useSessionStore((s) => s.terrainZones);
+  const rtInitiative = useSessionStore((s) => s.rtInitiative);
   const storeAddToken = useSessionStore((s) => s.addToken);
 
   // Seed sessionStore.rtTokens from HTTP data the first time it arrives
@@ -743,43 +746,107 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   // ── Initiative turn management ────────────────────────────────────────────
   //
-  // `initiative` from useSessionData is recomputed whenever `tokens` changes.
-  // We maintain `initiativeList` as a local copy for client-side turn advancement
-  // (Next Turn button). When `initiative` changes (new tokens added/removed),
-  // we sync the local list — but preserve active-turn state by matching IDs.
+  // Source of truth: `rtInitiative` from sessionStore (populated by the
+  // server's initiative:update broadcast).
+  //
+  // When rtInitiative is empty (no broadcast yet), we fall back to the locally
+  // derived `initiative` list from useSessionData so the panel is populated
+  // as soon as tokens exist.
+  //
+  // All DM mutations (roll, next-turn, manual override) build a new ordered
+  // list and immediately emit it via initiative:set. The server broadcasts it
+  // back as initiative:update to ALL clients — so every connected player sees
+  // the same state. The DM's own view updates via the store, not from local
+  // state, so the round-trip is the single source of truth.
+  //
+  // Helper: convert InitiativeEntry[] (local UI type) → InitiativeEntryPayload[]
+  // (shared wire type) for emission.
 
-  const [initiativeList, setInitiativeList] = useState<InitiativeEntry[]>(initiative);
+  function toPayload(entries: InitiativeEntry[]): InitiativeEntryPayload[] {
+    return entries.map((e) => ({
+      tokenId: e.id,
+      label: e.name,
+      initiative: e.initiative,
+      isActive: e.isActive,
+      isPlayer: e.isPlayer,
+    }));
+  }
 
-  // Sync initiative list when server tokens change (new join / token added)
-  useEffect(() => {
-    if (initiative.length === 0) {
-      setInitiativeList([]);
-      return;
-    }
-    setInitiativeList((prev) => {
-      // If the set of IDs changed, rebuild from new initiative data
-      const prevIds = new Set(prev.map((e) => e.id));
-      const newIds = new Set(initiative.map((e) => e.id));
-      const sameIds = prevIds.size === newIds.size && [...prevIds].every((id) => newIds.has(id));
-      if (sameIds) return prev; // IDs unchanged — keep local active state
-
-      // IDs changed: rebuild, carrying forward active mark if the active entry still exists
-      const activeId = prev.find((e) => e.isActive)?.id;
-      return initiative.map((e) => ({
-        ...e,
-        isActive: activeId ? e.id === activeId : e.isActive,
-      }));
+  // Helper: convert InitiativeEntryPayload[] → InitiativeEntry[] by merging
+  // with the current `initiative` derived list to restore HP/color/portrait.
+  function fromPayload(
+    payloadEntries: InitiativeEntryPayload[],
+    derived: InitiativeEntry[],
+  ): InitiativeEntry[] {
+    const byId = new Map(derived.map((e) => [e.id, e]));
+    return payloadEntries.map((p) => {
+      const base = byId.get(p.tokenId);
+      return {
+        id: p.tokenId,
+        name: p.label,
+        initiative: p.initiative,
+        isActive: p.isActive,
+        isPlayer: p.isPlayer,
+        hpCurrent: base?.hpCurrent ?? 0,
+        hpMax: base?.hpMax ?? 0,
+        ac: base?.ac ?? 10,
+        portraitUrl: base?.portraitUrl ?? null,
+        conditions: base?.conditions ?? [],
+        color: base?.color,
+      };
     });
-  }, [initiative]);
+  }
+
+  // The displayed list: prefer the broadcast store state when available.
+  const initiativeList: InitiativeEntry[] =
+    rtInitiative.length > 0 ? fromPayload(rtInitiative, initiative) : initiative;
 
   const handleNextTurn = useCallback(() => {
-    setInitiativeList((prev) => {
-      if (prev.length === 0) return prev;
-      const activeIdx = prev.findIndex((e) => e.isActive);
-      const nextIdx = (activeIdx + 1) % prev.length;
-      return prev.map((e, i) => ({ ...e, isActive: i === nextIdx }));
-    });
-  }, []);
+    const current =
+      useSessionStore.getState().rtInitiative.length > 0
+        ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
+        : initiative;
+    if (current.length === 0) return;
+    const activeIdx = current.findIndex((e) => e.isActive);
+    const nextIdx = (activeIdx + 1) % current.length;
+    const next = current.map((e, i) => ({ ...e, isActive: i === nextIdx }));
+    emitInitiativeSet(toPayload(next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitInitiativeSet, initiative]);
+
+  /** Roll a d20 for every NPC entry, keep player values unchanged, re-sort, broadcast. */
+  const handleRollInitiative = useCallback(() => {
+    const current =
+      useSessionStore.getState().rtInitiative.length > 0
+        ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
+        : initiative;
+    const rolled = current.map((e) =>
+      e.isPlayer ? e : { ...e, initiative: Math.floor(Math.random() * 20) + 1 },
+    );
+    const sorted = [...rolled]
+      .sort((a, b) => b.initiative - a.initiative)
+      .map((e, i) => ({ ...e, isActive: i === 0 }));
+    emitInitiativeSet(toPayload(sorted));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emitInitiativeSet, initiative]);
+
+  /** DM override: set a specific entry's initiative, re-sort, broadcast. */
+  const handleSetInitiative = useCallback(
+    (id: string, value: number) => {
+      const current =
+        useSessionStore.getState().rtInitiative.length > 0
+          ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
+          : initiative;
+      const activeId = current.find((e) => e.isActive)?.id;
+      const updated = current.map((e) => (e.id === id ? { ...e, initiative: value } : e));
+      const sorted = [...updated]
+        .sort((a, b) => b.initiative - a.initiative)
+        .map((e) => ({ ...e, isActive: e.id === activeId }));
+      emitInitiativeSet(toPayload(sorted));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [emitInitiativeSet, initiative],
+  );
 
   // ── Overlay panel visibility ──────────────────────────────────────────────
   //
@@ -1365,6 +1432,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           selectedMemberId={selectedPartyMemberId}
           onSelectMember={handleSelectPartyMember}
           onNextTurn={handleNextTurn}
+          onRollInitiative={session.isDm ? handleRollInitiative : undefined}
+          onSetInitiative={session.isDm ? handleSetInitiative : undefined}
           isDm={session.isDm}
           onClose={() => handleClosePanel('party')}
         />

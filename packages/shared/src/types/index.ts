@@ -2,7 +2,6 @@
 // Types barrel — re-exports all domain types for Milestones 1-4
 // ---------------------------------------------------------------------------
 
-
 export type {
   User,
   JwtPayload,
@@ -139,6 +138,9 @@ export type {
   WsErrorPayload,
   ServerToClientEvents,
   ClientToServerEvents,
+  InitiativeEntryPayload,
+  InitiativeSetPayload,
+  InitiativeUpdatePayload,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';

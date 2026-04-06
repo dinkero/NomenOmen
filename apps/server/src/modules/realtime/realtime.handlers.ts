@@ -45,6 +45,7 @@ import {
   diceResultPayloadSchema,
   cursorMovePayloadSchema,
   mapChangePayloadSchema,
+  initiativeSetPayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
@@ -1251,6 +1252,33 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
       io.to(campaignRoom(data.campaignId)).emit(EV.MAP_CHANGE, {
         campaignId: data.campaignId,
         mapId: data.mapId,
+      });
+    });
+  });
+
+  // ── initiative:set ─────────────────────────────────────────────────────────
+  // DM-only: receives the full initiative order and broadcasts it to all
+  // clients in the map room as initiative:update.
+  // No DB persistence — initiative is a session-only concept.
+  socket.on(EV.INITIATIVE_SET, (payload) => {
+    guard(socket, async () => {
+      const data = initiativeSetPayloadSchema.parse(payload);
+      debugRT('RECV initiative:set', {
+        mapId: data.mapId,
+        entryCount: data.entries.length,
+        userId,
+        socketId: socket.id,
+      });
+
+      await assertMapDm(userId, data.mapId);
+
+      debugRT('BROADCAST initiative:update', {
+        mapId: data.mapId,
+        entryCount: data.entries.length,
+      });
+      io.to(mapRoom(data.mapId)).emit(EV.INITIATIVE_UPDATE, {
+        mapId: data.mapId,
+        entries: data.entries,
       });
     });
   });

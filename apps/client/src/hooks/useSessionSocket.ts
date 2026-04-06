@@ -60,6 +60,8 @@ import type {
   CampaignPlayersUpdatePayload,
   PresenceUpdatePayload,
   WsErrorPayload,
+  InitiativeUpdatePayload,
+  InitiativeEntryPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -134,8 +136,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
   const campaignIdRef = useRef(campaignId);
   const mapIdRef = useRef(mapId);
 
-  useEffect(() => { campaignIdRef.current = campaignId; }, [campaignId]);
-  useEffect(() => { mapIdRef.current = mapId; }, [mapId]);
+  useEffect(() => {
+    campaignIdRef.current = campaignId;
+  }, [campaignId]);
+  useEffect(() => {
+    mapIdRef.current = mapId;
+  }, [mapId]);
 
   // ── Stable store accessor refs ────────────────────────────────────────────
   // We use store action refs so the event handlers can call them without
@@ -249,22 +255,42 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     };
 
     const handleTokenMove = (payload: TokenMovePayload) => {
-      debugSessionSocket('RECV token:move', { tokenId: payload.tokenId, x: payload.x, y: payload.y, mapId: payload.mapId, socketId: socket.id });
+      debugSessionSocket('RECV token:move', {
+        tokenId: payload.tokenId,
+        x: payload.x,
+        y: payload.y,
+        mapId: payload.mapId,
+        socketId: socket.id,
+      });
       useSessionStore.getState().patchTokenPosition(payload.tokenId, payload.x, payload.y);
     };
 
     const handleTokenCreate = (payload: TokenCreatePayload) => {
-      debugSessionSocket('RECV token:create', { tokenId: payload.token.id, label: payload.token.label, mapId: payload.mapId, socketId: socket.id });
+      debugSessionSocket('RECV token:create', {
+        tokenId: payload.token.id,
+        label: payload.token.label,
+        mapId: payload.mapId,
+        socketId: socket.id,
+      });
       useSessionStore.getState().addToken(payload.token);
     };
 
     const handleTokenUpdate = (payload: TokenUpdatePayload) => {
-      debugSessionSocket('RECV token:update', { tokenId: payload.tokenId, changedKeys: Object.keys(payload.changes), mapId: payload.mapId, socketId: socket.id });
+      debugSessionSocket('RECV token:update', {
+        tokenId: payload.tokenId,
+        changedKeys: Object.keys(payload.changes),
+        mapId: payload.mapId,
+        socketId: socket.id,
+      });
       useSessionStore.getState().patchToken(payload.tokenId, payload.changes);
     };
 
     const handleTokenDelete = (payload: TokenDeletePayload) => {
-      debugSessionSocket('RECV token:delete', { tokenId: payload.tokenId, mapId: payload.mapId, socketId: socket.id });
+      debugSessionSocket('RECV token:delete', {
+        tokenId: payload.tokenId,
+        mapId: payload.mapId,
+        socketId: socket.id,
+      });
       useSessionStore.getState().removeToken(payload.tokenId);
     };
 
@@ -370,7 +396,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     // via dice:result, which triggers the server to broadcast dice:roll_chat to
     // everyone in the campaign room.
     const handleDiceRollAck = (payload: DiceRollAckPayload) => {
-      debugSessionSocket('RECV dice:roll_ack', { messageId: payload.messageId, expression: payload.roll.expression, total: payload.roll.total, socketId: socket.id });
+      debugSessionSocket('RECV dice:roll_ack', {
+        messageId: payload.messageId,
+        expression: payload.roll.expression,
+        total: payload.roll.total,
+        socketId: socket.id,
+      });
       const { roll, messageId, rollerUsername, campaignId: ackCampaignId } = payload;
       const dice3dState = useDice3DStore.getState();
 
@@ -409,7 +440,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     // Sent by the server after the roller emits dice:result (or auto-timeout).
     // Both the roller and spectators receive this and add it to the chat log.
     const handleDiceRollChat = (payload: DiceRollChatBroadcast) => {
-      debugSessionSocket('RECV dice:roll_chat', { messageId: payload.message.id, roller: payload.message.username, total: payload.roll.total, socketId: socket.id });
+      debugSessionSocket('RECV dice:roll_chat', {
+        messageId: payload.message.id,
+        roller: payload.message.username,
+        total: payload.roll.total,
+        socketId: socket.id,
+      });
       const { message, roll } = payload;
 
       const rolls = roll.dice.flatMap((g) => g.results);
@@ -495,6 +531,14 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       useSessionStore.getState().setSocketError(payload.code);
     };
 
+    const handleInitiativeUpdate = (payload: InitiativeUpdatePayload) => {
+      debugSessionSocket('RECV initiative:update', {
+        mapId: payload.mapId,
+        count: payload.entries.length,
+      });
+      useSessionStore.getState().setRtInitiative(payload.entries);
+    };
+
     // ── Register handlers ──────────────────────────────────────────────────
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -522,6 +566,7 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     socket.on('campaign:players_update', handlePlayersUpdate);
     socket.on('presence:update', handlePresenceUpdate);
     socket.on('error', handleError);
+    socket.on('initiative:update', handleInitiativeUpdate);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -574,6 +619,7 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       socket.off('campaign:players_update', handlePlayersUpdate);
       socket.off('presence:update', handlePresenceUpdate);
       socket.off('error', handleError);
+      socket.off('initiative:update', handleInitiativeUpdate);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
@@ -587,7 +633,9 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
           // StrictMode re-mount happened — skip leave to avoid the race where
           // campaign:leave arrives at the server after the re-mount's campaign:join.
           if (import.meta.env.DEV) {
-            console.debug('[useSessionSocket] cleanup deferred — re-mounted, skipping campaign:leave');
+            console.debug(
+              '[useSessionSocket] cleanup deferred — re-mounted, skipping campaign:leave',
+            );
           }
           return;
         }
@@ -650,9 +698,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
             ...(physicsRoll ? { roll: physicsRoll } : {}),
           });
         } else if (import.meta.env.DEV) {
-          console.warn('[useSessionSocket] animation complete but socket not connected — dice:result not sent', {
-            messageId: state.pendingMessageId,
-          });
+          console.warn(
+            '[useSessionSocket] animation complete but socket not connected — dice:result not sent',
+            {
+              messageId: state.pendingMessageId,
+            },
+          );
         }
       }
     });
@@ -689,7 +740,11 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
     }
 
     if (prevMapId && prevMapId !== mapId) {
-      debugSessionSocket('mapId transition — leave old', { prevMapId, newMapId: mapId, socketId: socket.id });
+      debugSessionSocket('mapId transition — leave old', {
+        prevMapId,
+        newMapId: mapId,
+        socketId: socket.id,
+      });
       socket.emit('map:leave', { mapId: prevMapId });
       useSessionStore.getState().clearMapState();
     }
@@ -698,24 +753,33 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       debugSessionSocket('mapId transition — join new', { mapId, socketId: socket.id });
       socket.emit('map:join', { mapId });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapId]);
 
   // ── Emit helpers ──────────────────────────────────────────────────────────
 
   /** Move a token — optimistic update then socket emit. */
-  const emitTokenMove = useCallback(
-    (tokenId: string, x: number, y: number) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) {
-        debugSessionSocket('EMIT token:move BLOCKED', { tokenId, x, y, connected: !!socket?.connected, mapId: mapIdRef.current });
-        return;
-      }
-      debugSessionSocket('EMIT token:move', { tokenId, x, y, mapId: mapIdRef.current, socketId: socket.id });
-      socket.emit('token:move', { mapId: mapIdRef.current, tokenId, x, y });
-    },
-    [],
-  );
+  const emitTokenMove = useCallback((tokenId: string, x: number, y: number) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) {
+      debugSessionSocket('EMIT token:move BLOCKED', {
+        tokenId,
+        x,
+        y,
+        connected: !!socket?.connected,
+        mapId: mapIdRef.current,
+      });
+      return;
+    }
+    debugSessionSocket('EMIT token:move', {
+      tokenId,
+      x,
+      y,
+      mapId: mapIdRef.current,
+      socketId: socket.id,
+    });
+    socket.emit('token:move', { mapId: mapIdRef.current, tokenId, x, y });
+  }, []);
 
   /** Send a chat message — server echoes back via chat:message. */
   const emitChatMessage = useCallback(
@@ -725,10 +789,13 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
 
       if (!socket?.connected) {
         if (import.meta.env.DEV) {
-          console.warn('[useSessionSocket] emitChatMessage: socket not connected — message dropped', {
-            connected: socket?.connected,
-            hasSocket: !!socket,
-          });
+          console.warn(
+            '[useSessionSocket] emitChatMessage: socket not connected — message dropped',
+            {
+              connected: socket?.connected,
+              hasSocket: !!socket,
+            },
+          );
         }
         return;
       }
@@ -739,9 +806,12 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
       // confirms we are in the room.
       if (!campaignJoined) {
         if (import.meta.env.DEV) {
-          console.warn('[useSessionSocket] emitChatMessage: campaign join not confirmed yet — message dropped', {
-            campaignId: campaignIdRef.current,
-          });
+          console.warn(
+            '[useSessionSocket] emitChatMessage: campaign join not confirmed yet — message dropped',
+            {
+              campaignId: campaignIdRef.current,
+            },
+          );
         }
         return;
       }
@@ -771,42 +841,63 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
   );
 
   /** Roll dice — server sends private dice:roll_ack to roller; broadcasts dice:roll_chat to room after confirmation. */
-  const emitDiceRoll = useCallback(
-    (expression: string) => {
-      const socket = socketRef.current;
-      if (!socket?.connected) {
-        debugSessionSocket('EMIT dice:roll BLOCKED', { expression, connected: false });
-        return;
-      }
-      debugSessionSocket('EMIT dice:roll', { expression, campaignId: campaignIdRef.current, socketId: socket.id });
-      socket.emit('dice:roll', {
-        campaignId: campaignIdRef.current,
-        mapId: mapIdRef.current,
-        expression,
-      });
-    },
-    [],
-  );
+  const emitDiceRoll = useCallback((expression: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      debugSessionSocket('EMIT dice:roll BLOCKED', { expression, connected: false });
+      return;
+    }
+    debugSessionSocket('EMIT dice:roll', {
+      expression,
+      campaignId: campaignIdRef.current,
+      socketId: socket.id,
+    });
+    socket.emit('dice:roll', {
+      campaignId: campaignIdRef.current,
+      mapId: mapIdRef.current,
+      expression,
+    });
+  }, []);
 
   /**
    * DM changes the active map for the campaign session.
    * Server persists and broadcasts map:change to all campaign room members.
    */
-  const emitMapChange = useCallback(
-    (newMapId: string | null) => {
-      const socket = socketRef.current;
-      if (!socket?.connected) {
-        debugSessionSocket('EMIT map:change BLOCKED', { newMapId, connected: false });
-        return;
-      }
-      debugSessionSocket('EMIT map:change', { newMapId, campaignId: campaignIdRef.current, socketId: socket.id });
-      socket.emit('map:change', {
-        campaignId: campaignIdRef.current,
-        mapId: newMapId,
+  const emitMapChange = useCallback((newMapId: string | null) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      debugSessionSocket('EMIT map:change BLOCKED', { newMapId, connected: false });
+      return;
+    }
+    debugSessionSocket('EMIT map:change', {
+      newMapId,
+      campaignId: campaignIdRef.current,
+      socketId: socket.id,
+    });
+    socket.emit('map:change', {
+      campaignId: campaignIdRef.current,
+      mapId: newMapId,
+    });
+  }, []);
+
+  // ── Initiative emit helper ──────────────────────────────────────────────
+
+  /**
+   * DM broadcasts the full initiative order to all clients in the map room.
+   * Server validates DM role, then re-broadcasts as initiative:update.
+   */
+  const emitInitiativeSet = useCallback((entries: InitiativeEntryPayload[]) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) {
+      debugSessionSocket('EMIT initiative:set BLOCKED', {
+        connected: !!socket?.connected,
+        mapId: mapIdRef.current,
       });
-    },
-    [],
-  );
+      return;
+    }
+    debugSessionSocket('EMIT initiative:set', { mapId: mapIdRef.current, count: entries.length });
+    socket.emit('initiative:set', { mapId: mapIdRef.current, entries });
+  }, []);
 
   // ── Fog emit helpers ────────────────────────────────────────────────────
 
@@ -821,24 +912,18 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
   );
 
   /** DM updates a fog region property (e.g. revealed state). */
-  const emitFogUpdate = useCallback(
-    (fogRegionId: string, changes: Partial<FogRegion>) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('fog:update', { mapId: mapIdRef.current, fogRegionId, changes });
-    },
-    [],
-  );
+  const emitFogUpdate = useCallback((fogRegionId: string, changes: Partial<FogRegion>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('fog:update', { mapId: mapIdRef.current, fogRegionId, changes });
+  }, []);
 
   /** DM removes a fog region. */
-  const emitFogDelete = useCallback(
-    (fogRegionId: string) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('fog:delete', { mapId: mapIdRef.current, fogRegionId });
-    },
-    [],
-  );
+  const emitFogDelete = useCallback((fogRegionId: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('fog:delete', { mapId: mapIdRef.current, fogRegionId });
+  }, []);
 
   // ── Wall emit helpers ───────────────────────────────────────────────────
 
@@ -853,94 +938,87 @@ export function useSessionSocket({ campaignId, mapId }: UseSessionSocketOptions)
   );
 
   /** DM edits a wall (e.g. changes door state). */
-  const emitWallUpdate = useCallback(
-    (wallId: string, changes: Partial<Wall>) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('wall:update', { mapId: mapIdRef.current, wallId, changes });
-    },
-    [],
-  );
+  const emitWallUpdate = useCallback((wallId: string, changes: Partial<Wall>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('wall:update', { mapId: mapIdRef.current, wallId, changes });
+  }, []);
 
   /** DM removes a wall segment. */
-  const emitWallDelete = useCallback(
-    (wallId: string) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('wall:delete', { mapId: mapIdRef.current, wallId });
-    },
-    [],
-  );
+  const emitWallDelete = useCallback((wallId: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('wall:delete', { mapId: mapIdRef.current, wallId });
+  }, []);
 
   // ── Light emit helpers ──────────────────────────────────────────────────
 
   /** DM places a light source. */
   const emitLightCreate = useCallback(
-    (lightSource: Omit<LightSource, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+    (
+      lightSource: Omit<LightSource, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string },
+    ) => {
       const socket = socketRef.current;
       if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('light:create', { mapId: mapIdRef.current, lightSource: lightSource as LightSource });
+      socket.emit('light:create', {
+        mapId: mapIdRef.current,
+        lightSource: lightSource as LightSource,
+      });
     },
     [],
   );
 
   /** DM edits a light source. */
-  const emitLightUpdate = useCallback(
-    (lightSourceId: string, changes: Partial<LightSource>) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('light:update', { mapId: mapIdRef.current, lightSourceId, changes });
-    },
-    [],
-  );
+  const emitLightUpdate = useCallback((lightSourceId: string, changes: Partial<LightSource>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('light:update', { mapId: mapIdRef.current, lightSourceId, changes });
+  }, []);
 
   /** DM removes a light source. */
-  const emitLightDelete = useCallback(
-    (lightSourceId: string) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('light:delete', { mapId: mapIdRef.current, lightSourceId });
-    },
-    [],
-  );
+  const emitLightDelete = useCallback((lightSourceId: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('light:delete', { mapId: mapIdRef.current, lightSourceId });
+  }, []);
 
   // ── Terrain emit helpers ────────────────────────────────────────────────
 
   /** DM places a terrain zone. */
   const emitTerrainCreate = useCallback(
-    (terrainZone: Omit<TerrainZone, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+    (
+      terrainZone: Omit<TerrainZone, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string },
+    ) => {
       const socket = socketRef.current;
       if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('terrain:create', { mapId: mapIdRef.current, terrainZone: terrainZone as TerrainZone });
+      socket.emit('terrain:create', {
+        mapId: mapIdRef.current,
+        terrainZone: terrainZone as TerrainZone,
+      });
     },
     [],
   );
 
   /** DM edits a terrain zone. */
-  const emitTerrainUpdate = useCallback(
-    (terrainZoneId: string, changes: Partial<TerrainZone>) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('terrain:update', { mapId: mapIdRef.current, terrainZoneId, changes });
-    },
-    [],
-  );
+  const emitTerrainUpdate = useCallback((terrainZoneId: string, changes: Partial<TerrainZone>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('terrain:update', { mapId: mapIdRef.current, terrainZoneId, changes });
+  }, []);
 
   /** DM removes a terrain zone. */
-  const emitTerrainDelete = useCallback(
-    (terrainZoneId: string) => {
-      const socket = socketRef.current;
-      if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('terrain:delete', { mapId: mapIdRef.current, terrainZoneId });
-    },
-    [],
-  );
+  const emitTerrainDelete = useCallback((terrainZoneId: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('terrain:delete', { mapId: mapIdRef.current, terrainZoneId });
+  }, []);
 
   return {
     emitTokenMove,
     emitChatMessage,
     emitDiceRoll,
     emitMapChange,
+    emitInitiativeSet,
     // Fog
     emitFogCreate,
     emitFogUpdate,

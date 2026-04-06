@@ -163,6 +163,9 @@ export type {
   WsErrorPayload,
   ServerToClientEvents,
   ClientToServerEvents,
+  InitiativeEntryPayload,
+  InitiativeSetPayload,
+  InitiativeUpdatePayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -325,6 +328,8 @@ export {
   wsErrorPayloadSchema,
   mapChangePayloadSchema,
   campaignPlayersUpdatePayloadSchema,
+  initiativeEntryPayloadSchema,
+  initiativeSetPayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,

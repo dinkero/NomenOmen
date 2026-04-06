@@ -12,11 +12,7 @@ export {
   refreshResponseSchema,
   meResponseSchema,
 } from './auth.schema.js';
-export type {
-  RegisterSchema,
-  LoginSchema,
-  RefreshSchema,
-} from './auth.schema.js';
+export type { RegisterSchema, LoginSchema, RefreshSchema } from './auth.schema.js';
 
 // ── Campaign ───────────────────────────────────────────────────────────────
 export {
@@ -248,6 +244,8 @@ export {
   wsErrorPayloadSchema,
   mapChangePayloadSchema,
   campaignPlayersUpdatePayloadSchema,
+  initiativeEntryPayloadSchema,
+  initiativeSetPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,

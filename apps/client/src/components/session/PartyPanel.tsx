@@ -22,7 +22,7 @@
 //     flush with the viewport left edge.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import type { PartyMember, InitiativeEntry } from './types';
 
 // Panel content width in px — matches Tailwind w-56 (224px)
@@ -164,14 +164,42 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
 interface InitiativeRowProps {
   entry: InitiativeEntry;
   index: number;
+  isDm?: boolean;
+  onSetInitiative?: (id: string, value: number) => void;
 }
 
-function InitiativeRow({ entry, index }: InitiativeRowProps) {
+function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const hpBar = entry.isPlayer ? (
     <HpBar current={entry.hpCurrent} max={entry.hpMax} />
   ) : (
     <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
   );
+
+  function startEdit() {
+    if (!isDm || !onSetInitiative) return;
+    setDraft(String(entry.initiative));
+    setEditing(true);
+    // Focus after render
+    setTimeout(() => inputRef.current?.select(), 0);
+  }
+
+  function commitEdit() {
+    const parsed = parseInt(draft, 10);
+    if (!isNaN(parsed) && onSetInitiative) {
+      onSetInitiative(entry.id, parsed);
+    }
+    setEditing(false);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') commitEdit();
+    if (e.key === 'Escape') setEditing(false);
+  }
+
   return (
     <div
       className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition ${
@@ -219,9 +247,27 @@ function InitiativeRow({ entry, index }: InitiativeRowProps) {
           >
             {entry.name}
           </span>
-          <span className="shrink-0 text-[10px] font-semibold text-amber-400">
-            {entry.initiative}
-          </span>
+
+          {/* Initiative score — click to edit when DM */}
+          {editing ? (
+            <input
+              ref={inputRef}
+              type="number"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={handleKeyDown}
+              className="w-8 shrink-0 rounded bg-[var(--color-surface-alt)] px-0.5 text-center text-[10px] font-semibold text-amber-400 outline-none ring-1 ring-amber-400"
+            />
+          ) : (
+            <span
+              className={`shrink-0 text-[10px] font-semibold text-amber-400 ${isDm && onSetInitiative ? 'cursor-pointer hover:underline' : ''}`}
+              title={isDm ? 'Click to override initiative' : undefined}
+              onClick={isDm ? startEdit : undefined}
+            >
+              {entry.initiative}
+            </span>
+          )}
         </div>
         {hpBar}
       </div>
@@ -243,6 +289,10 @@ interface PartyPanelProps {
   onSelectMember?: (id: string) => void;
   /** DM can advance the initiative turn. */
   onNextTurn?: () => void;
+  /** DM: roll initiative for all NPCs. */
+  onRollInitiative?: () => void;
+  /** DM: override a single entry's initiative value. */
+  onSetInitiative?: (id: string, value: number) => void;
   isDm?: boolean;
   /**
    * Kept for API compatibility with MapPage's handleClosePanel — not rendered
@@ -258,6 +308,8 @@ export function PartyPanel({
   selectedMemberId,
   onSelectMember,
   onNextTurn,
+  onRollInitiative,
+  onSetInitiative,
   isDm = false,
   onClose: _onClose,
 }: PartyPanelProps) {
@@ -352,14 +404,27 @@ export function PartyPanel({
               <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
                 Initiative
               </span>
-              {isDm && onNextTurn && initiative.length > 0 && (
-                <button
-                  onClick={onNextTurn}
-                  title="Next turn"
-                  className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
-                >
-                  Next ▶
-                </button>
+              {isDm && (
+                <div className="flex items-center gap-1">
+                  {onRollInitiative && (
+                    <button
+                      onClick={onRollInitiative}
+                      title="Roll initiative for all NPCs"
+                      className="rounded border border-amber-500 border-opacity-60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400 transition hover:bg-amber-500 hover:bg-opacity-10"
+                    >
+                      Roll
+                    </button>
+                  )}
+                  {onNextTurn && initiative.length > 0 && (
+                    <button
+                      onClick={onNextTurn}
+                      title="Next turn"
+                      className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                    >
+                      Next ▶
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -371,7 +436,13 @@ export function PartyPanel({
               ) : (
                 <div className="flex flex-col gap-0.5">
                   {initiative.map((entry, idx) => (
-                    <InitiativeRow key={entry.id} entry={entry} index={idx} />
+                    <InitiativeRow
+                      key={entry.id}
+                      entry={entry}
+                      index={idx}
+                      isDm={isDm}
+                      onSetInitiative={onSetInitiative}
+                    />
                   ))}
                 </div>
               )}

@@ -23,6 +23,7 @@ import type {
   MapStatePayload,
   PresenceEntry,
   CampaignPlayer,
+  InitiativeEntryPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -68,6 +69,14 @@ export interface SessionStoreState {
   lightSources: LightSource[];
   /** Terrain zones — hydrated from map:state, updated by terrain:* events. */
   terrainZones: TerrainZone[];
+
+  // ── Initiative ───────────────────────────────────────────────────────────
+  /**
+   * Authoritative initiative order broadcast by the DM via initiative:update.
+   * Empty array = no active initiative tracker.
+   * Scoped to the current map; cleared on clearMapState().
+   */
+  rtInitiative: InitiativeEntryPayload[];
 
   // ── Chat ─────────────────────────────────────────────────────────────────
   /** Append-only chat/dice log for the current campaign session. */
@@ -169,6 +178,9 @@ export interface SessionStoreState {
   /** Remove a terrain zone from `terrain:delete`. */
   removeTerrainZone: (terrainZoneId: string) => void;
 
+  /** Replace the initiative tracker with the authoritative server broadcast. */
+  setRtInitiative: (entries: InitiativeEntryPayload[]) => void;
+
   /** Append a chat or dice-roll message (idempotent — ignores duplicate IDs). */
   addChatMessage: (msg: SessionChatMessage) => void;
 
@@ -217,6 +229,7 @@ const initialState: Omit<
   | 'addTerrainZone'
   | 'patchTerrainZone'
   | 'removeTerrainZone'
+  | 'setRtInitiative'
   | 'addChatMessage'
   | 'setSocketError'
   | 'clearMapState'
@@ -234,6 +247,7 @@ const initialState: Omit<
   walls: [],
   lightSources: [],
   terrainZones: [],
+  rtInitiative: [],
   chatMessages: [],
   lastSocketError: null,
 };
@@ -271,9 +285,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
     set((state) => {
       if (!state.rtTokens) return state;
       return {
-        rtTokens: state.rtTokens.map((t) =>
-          t.id === tokenId ? { ...t, x, y } : t,
-        ),
+        rtTokens: state.rtTokens.map((t) => (t.id === tokenId ? { ...t, x, y } : t)),
       };
     }),
 
@@ -281,9 +293,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
     set((state) => {
       if (!state.rtTokens) return state;
       return {
-        rtTokens: state.rtTokens.map((t) =>
-          t.id === tokenId ? { ...t, ...changes } : t,
-        ),
+        rtTokens: state.rtTokens.map((t) => (t.id === tokenId ? { ...t, ...changes } : t)),
       };
     }),
 
@@ -305,9 +315,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
     set((state) => {
       if (!state.rtTokens) return state;
       return {
-        rtTokens: state.rtTokens.map((t) =>
-          t.id === tokenId ? { ...t, x, y } : t,
-        ),
+        rtTokens: state.rtTokens.map((t) => (t.id === tokenId ? { ...t, x, y } : t)),
       };
     }),
 
@@ -321,9 +329,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
 
   patchFogRegion: (fogRegionId, changes) =>
     set((state) => ({
-      fogRegions: state.fogRegions.map((r) =>
-        r.id === fogRegionId ? { ...r, ...changes } : r,
-      ),
+      fogRegions: state.fogRegions.map((r) => (r.id === fogRegionId ? { ...r, ...changes } : r)),
     })),
 
   removeFogRegion: (fogRegionId) =>
@@ -341,9 +347,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
 
   patchWall: (wallId, changes) =>
     set((state) => ({
-      walls: state.walls.map((w) =>
-        w.id === wallId ? { ...w, ...changes } : w,
-      ),
+      walls: state.walls.map((w) => (w.id === wallId ? { ...w, ...changes } : w)),
     })),
 
   removeWall: (wallId) =>
@@ -391,6 +395,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       terrainZones: state.terrainZones.filter((z) => z.id !== terrainZoneId),
     })),
 
+  setRtInitiative: (entries) => set({ rtInitiative: entries }),
+
   addChatMessage: (msg) =>
     set((state) => {
       // Idempotency: server may echo to both campaign room and whisper targets
@@ -407,6 +413,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       walls: [],
       lightSources: [],
       terrainZones: [],
+      rtInitiative: [],
     }),
 
   reset: () => set({ ...initialState }),

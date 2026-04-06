@@ -123,6 +123,12 @@ export const WS_EVENTS = {
   /** Broadcast to campaign room when player list membership changes. */
   CAMPAIGN_PLAYERS_UPDATE: 'campaign:players_update',
 
+  // ── Initiative ───────────────────────────────────────────────────────
+  /** DM → server: push a new initiative order to all clients in the map room. */
+  INITIATIVE_SET: 'initiative:set',
+  /** Server → all clients in the map room: authoritative initiative state. */
+  INITIATIVE_UPDATE: 'initiative:update',
+
   // ── Ping ─────────────────────────────────────────────────────────────
   PING: 'ping',
   PONG: 'pong',
@@ -394,6 +400,34 @@ export interface CampaignPlayersUpdatePayload {
   players: CampaignPlayer[];
 }
 
+// -- Initiative payloads ----------------------------------------------------
+
+/** A single combatant entry in the initiative tracker. */
+export interface InitiativeEntryPayload {
+  /** Token ID on the map. */
+  tokenId: string;
+  /** Display label (token label). */
+  label: string;
+  /** Initiative roll result. */
+  initiative: number;
+  /** Whether this entry is the currently active turn. */
+  isActive: boolean;
+  /** Whether the token belongs to a player character. */
+  isPlayer: boolean;
+}
+
+/** Client → server: DM broadcasts the current initiative state. */
+export interface InitiativeSetPayload {
+  mapId: string;
+  entries: InitiativeEntryPayload[];
+}
+
+/** Server → all map-room clients: authoritative initiative state. */
+export interface InitiativeUpdatePayload {
+  mapId: string;
+  entries: InitiativeEntryPayload[];
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -429,6 +463,7 @@ export interface ServerToClientEvents {
   [WS_EVENTS.PRESENCE_UPDATE]: (payload: PresenceUpdatePayload) => void;
   [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
   [WS_EVENTS.CAMPAIGN_PLAYERS_UPDATE]: (payload: CampaignPlayersUpdatePayload) => void;
+  [WS_EVENTS.INITIATIVE_UPDATE]: (payload: InitiativeUpdatePayload) => void;
   [WS_EVENTS.PONG]: () => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
@@ -465,5 +500,6 @@ export interface ClientToServerEvents {
    * Server persists the change and broadcasts MAP_CHANGE to the campaign room.
    */
   [WS_EVENTS.MAP_CHANGE]: (payload: MapChangePayload) => void;
+  [WS_EVENTS.INITIATIVE_SET]: (payload: InitiativeSetPayload) => void;
   [WS_EVENTS.PING]: () => void;
 }
