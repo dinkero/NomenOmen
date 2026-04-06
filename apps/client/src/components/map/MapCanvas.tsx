@@ -50,8 +50,12 @@ export function MapCanvas({
   // This avoids stale-closure bugs after map re-initialisation or React re-renders.
   const onTokenMoveRef = useRef(onTokenMove);
   const onTokenSelectRef = useRef(onTokenSelect);
-  useEffect(() => { onTokenMoveRef.current = onTokenMove; }, [onTokenMove]);
-  useEffect(() => { onTokenSelectRef.current = onTokenSelect; }, [onTokenSelect]);
+  useEffect(() => {
+    onTokenMoveRef.current = onTokenMove;
+  }, [onTokenMove]);
+  useEffect(() => {
+    onTokenSelectRef.current = onTokenSelect;
+  }, [onTokenSelect]);
 
   // Pan state
   const panState = useRef({
@@ -98,18 +102,23 @@ export function MapCanvas({
         worldRef.current = world;
 
         // ── Background image ─────────────────────────────────────────────────
+        // The sprite is sized to the image's native pixel dimensions so it is
+        // never stretched.  The grid overlay sits on top at its own spacing.
         if (map.imageUrl) {
           Assets.load(map.imageUrl)
             .then((texture) => {
               if (destroyed) return;
               const sprite = new Sprite(texture);
-              sprite.width = map.gridWidth * map.gridCellPx;
-              sprite.height = map.gridHeight * map.gridCellPx;
+              // Keep native texture dimensions — no stretching
+              sprite.width = texture.width;
+              sprite.height = texture.height;
               sprite.zIndex = 0;
               world.addChild(sprite);
               bgSpriteRef.current = sprite;
             })
-            .catch(() => { /* no background — fine */ });
+            .catch(() => {
+              /* no background — fine */
+            });
         }
 
         // ── Grid layer ────────────────────────────────────────────────────────
@@ -152,10 +161,10 @@ export function MapCanvas({
         tokenLayerRef.current = tokenLayer;
         tokenLayer.sync(tokens);
 
-        // ── Centre view initially ─────────────────────────────────────────────
+        // ── Centre view — fit the entire map into the viewport ──────────────
         const mapPixelW = map.gridWidth * map.gridCellPx;
         const mapPixelH = map.gridHeight * map.gridCellPx;
-        const fitScale = Math.min(w / mapPixelW, h / mapPixelH, 1);
+        const fitScale = Math.min(w / mapPixelW, h / mapPixelH);
         world.scale.set(fitScale);
         world.x = (w - mapPixelW * fitScale) / 2;
         world.y = (h - mapPixelH * fitScale) / 2;
@@ -259,20 +268,29 @@ export function MapCanvas({
     }
 
     if (map.imageUrl) {
-      // Add cache-busting for same-origin /uploads/ URLs to defeat browser cache
-      // after re-upload of the same map image slot.
       const url = map.imageUrl;
       Assets.load(url)
         .then((texture) => {
-          if (!worldRef.current) return;
+          if (!worldRef.current || !appRef.current) return;
           const sprite = new Sprite(texture);
-          sprite.width = map.gridWidth * map.gridCellPx;
-          sprite.height = map.gridHeight * map.gridCellPx;
+          // Keep native texture dimensions — no stretching
+          sprite.width = texture.width;
+          sprite.height = texture.height;
           sprite.zIndex = 0;
           worldRef.current.addChild(sprite);
           bgSpriteRef.current = sprite;
+
+          // Fit the view to the new image so the entire map is visible
+          const vw = appRef.current.screen.width;
+          const vh = appRef.current.screen.height;
+          const fitScale = Math.min(vw / texture.width, vh / texture.height);
+          worldRef.current.scale.set(fitScale);
+          worldRef.current.x = (vw - texture.width * fitScale) / 2;
+          worldRef.current.y = (vh - texture.height * fitScale) / 2;
         })
-        .catch(() => { /* no background — fine */ });
+        .catch(() => {
+          /* no background — fine */
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.imageUrl]);
@@ -300,7 +318,11 @@ export function MapCanvas({
 
     // Re-sync tokens so positions are recalculated with the new grid params
     tokenLayerRef.current.sync(tokens);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    // NOTE: The background sprite keeps its native texture dimensions and is
+    // never resized when grid settings change.  Only the grid overlay and
+    // token snap positions change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.gridCellPx, map.gridOffsetX, map.gridOffsetY, map.gridWidth, map.gridHeight]);
 
   // ── Sync tokens when props change (without reinitialising PixiJS) ────────
@@ -343,7 +365,6 @@ export function MapCanvas({
       style={canvasStyle}
       onContextMenu={handleContextMenu}
       aria-label={`VTT map canvas: ${map.name}`}
-    >
-    </div>
+    ></div>
   );
 }

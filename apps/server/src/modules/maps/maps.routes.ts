@@ -28,7 +28,13 @@ import { getIO } from '../realtime/realtime.server.js';
 import { mapRoom } from '../realtime/realtime.types.js';
 
 import * as mapsService from './maps.service.js';
-import { analyzeGridFromImage } from './grid-detection.js';
+import {
+  analyzeGridFromImage,
+  parseGridFromFilename,
+  computeFallbackGrid,
+  getImageDimensions,
+  type GridDetectionResult,
+} from './grid-detection.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -194,40 +200,98 @@ export default async function mapsRoutes(app: FastifyInstance) {
     // Persist the relative URL to the map record
     const relativeUrl = `/uploads/maps/${filename}`;
 
-    // Run auto grid detection (non-blocking — failures are swallowed so the
-    // upload always succeeds even when detection cannot run).
-    let gridDetection: {
-      confidence: 'high' | 'medium' | 'low';
-      cellPx: number;
-      offsetX: number;
-      offsetY: number;
-    } | null = null;
+    // ── Three-tier grid detection cascade ──────────────────────────────────
+    // Tier 1: filename  — parse NNxNN from the original client filename
+    // Tier 2: detection — autocorrelation on pixel darkness projections
+    // Tier 3: fallback  — 70 px cells, scaled up for very large images
+    //
+    // All tiers are non-blocking — any failure is swallowed so the upload
+    // always succeeds.  The result (including all 5 grid fields) is always
+    // written to the map record, ensuring the image is never stretched.
+
+    let gridResult: GridDetectionResult | null = null;
 
     try {
-      const detected = await analyzeGridFromImage(filePath);
-      if (detected && detected.confidence !== 'low') {
-        gridDetection = {
-          confidence: detected.confidence,
-          cellPx: detected.cellPx,
-          offsetX: detected.offsetX,
-          offsetY: detected.offsetY,
-        };
+      // Get image dimensions first — needed by tier-1 and tier-3
+      const dims = await getImageDimensions(filePath);
+
+      // Tier 1: parse NNxNN from the original client filename
+      if (dims) {
+        gridResult = parseGridFromFilename(data.filename, dims.width, dims.height);
+        if (gridResult) {
+          request.log.info(
+            {
+              filename: data.filename,
+              cellPx: gridResult.cellPx,
+              cellCountX: gridResult.cellCountX,
+              cellCountY: gridResult.cellCountY,
+            },
+            'grid-detection: tier-1 filename',
+          );
+        }
+      }
+
+      // Tier 2: autocorrelation — only when filename tier didn't fire
+      if (!gridResult) {
+        const detected = await analyzeGridFromImage(filePath);
+        if (detected && detected.confidence !== 'low') {
+          gridResult = detected;
+          request.log.info(
+            {
+              confidence: detected.confidence,
+              cellPx: detected.cellPx,
+              cellCountX: detected.cellCountX,
+              cellCountY: detected.cellCountY,
+            },
+            'grid-detection: tier-2 autocorrelation',
+          );
+        }
+      }
+
+      // Tier 3: fallback — always fires when tiers 1–2 produced nothing
+      if (!gridResult && dims) {
+        gridResult = computeFallbackGrid(dims);
+        request.log.info(
+          {
+            cellPx: gridResult.cellPx,
+            cellCountX: gridResult.cellCountX,
+            cellCountY: gridResult.cellCountY,
+          },
+          'grid-detection: tier-3 fallback',
+        );
       }
     } catch (err) {
       // Detection is best-effort; never block the upload response
-      request.log.warn({ err }, 'grid-detection failed — skipping');
+      request.log.warn({ err }, 'grid-detection failed — using no grid update');
     }
 
+    // Always persist all 5 grid fields (imageUrl + grid params) so the image
+    // is displayed at its correct aspect ratio, never stretched.
     const result = await mapsService.updateMap(userId, mapId, {
       imageUrl: relativeUrl,
-      ...(gridDetection
+      ...(gridResult
         ? {
-            gridCellPx: gridDetection.cellPx,
-            gridOffsetX: gridDetection.offsetX,
-            gridOffsetY: gridDetection.offsetY,
+            gridCellPx: gridResult.cellPx,
+            gridOffsetX: gridResult.offsetX,
+            gridOffsetY: gridResult.offsetY,
+            gridWidth: gridResult.cellCountX,
+            gridHeight: gridResult.cellCountY,
           }
         : {}),
     });
+
+    // Expose grid detection metadata to the client for toast/feedback
+    const gridDetection = gridResult
+      ? {
+          source: gridResult.source,
+          confidence: gridResult.confidence,
+          cellPx: gridResult.cellPx,
+          offsetX: gridResult.offsetX,
+          offsetY: gridResult.offsetY,
+          cellCountX: gridResult.cellCountX,
+          cellCountY: gridResult.cellCountY,
+        }
+      : null;
 
     return reply.send({ ...result, gridDetection });
   });

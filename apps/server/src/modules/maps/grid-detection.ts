@@ -3,7 +3,12 @@
  *
  * Server-side automatic grid-parameter detection for RPG battle maps.
  *
- * Algorithm:
+ * Three detection methods tried in priority order:
+ *   1. Filename parsing  — "tavern_40x22.jpg" → 40 columns × 22 rows
+ *   2. Autocorrelation   — frequency analysis of pixel darkness projections
+ *   3. Fallback          — 70px cells, scaled up if image is very large
+ *
+ * Autocorrelation algorithm:
  *   1. Decode image to raw greyscale pixels via `sharp`.
  *   2. Crop the centre 60% to exclude decorative borders.
  *   3. Build two 1-D projection arrays:
@@ -24,6 +29,9 @@ import sharp from 'sharp';
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
+/** How the grid parameters were determined. */
+export type GridDetectionSource = 'filename' | 'detection' | 'fallback';
+
 export interface GridDetectionResult {
   cellPx: number;
   offsetX: number;
@@ -32,6 +40,14 @@ export interface GridDetectionResult {
   cellCountY: number;
   confidence: 'high' | 'medium' | 'low';
   score: number;
+  /** Which method produced this result. */
+  source: GridDetectionSource;
+}
+
+/** Raw image dimensions in pixels. */
+export interface ImageDimensions {
+  width: number;
+  height: number;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -40,7 +56,7 @@ export interface GridDetectionResult {
 const MAX_ANALYSIS_PX = 2000;
 
 /** Smallest grid cell we will attempt to detect (px in analysis space). */
-const MIN_CELL_PX = 30;
+const MIN_CELL_PX = 15;
 
 /** Largest grid cell we will attempt to detect (px in analysis space). */
 const MAX_CELL_PX = 300;
@@ -111,39 +127,96 @@ export async function analyzeGridFromImage(filePath: string): Promise<GridDetect
     }
   }
 
-  // ── Step 4: Autocorrelation to find dominant period ────────────────────────
-  const {
-    period: rawCellW,
-    peakScore: scoreX,
-    phase: phaseX,
-  } = autocorrelationPeak(colSum, MIN_CELL_PX, MAX_CELL_PX);
-  const {
-    period: rawCellH,
-    peakScore: scoreY,
-    phase: phaseY,
-  } = autocorrelationPeak(rowSum, MIN_CELL_PX, MAX_CELL_PX);
+  // ── Step 4: Autocorrelation — collect ALL peaks per axis ─────────────────
+  const colPeaks = autocorrelationPeaks(colSum, MIN_CELL_PX, MAX_CELL_PX);
+  const rowPeaks = autocorrelationPeaks(rowSum, MIN_CELL_PX, MAX_CELL_PX);
 
-  if (rawCellW === null || rawCellH === null) return null;
+  if (colPeaks.length === 0 || rowPeaks.length === 0) return null;
 
-  const combinedScore = (scoreX + scoreY) / 2;
+  // ── Step 5: Harmonic-aware cross-axis consensus ────────────────────────────
+  //
+  // For each candidate lag in one axis, score it by:
+  //   a) its own autocorrelation score
+  //   b) whether harmonics (2×, 3×) also appear as peaks (fundamental test)
+  //   c) whether the other axis has a similar lag
+  //
+  // This prevents picking a harmonic (e.g. lag=33) when the true fundamental
+  // (lag=40) has strong harmonic support in both axes.
+
+  interface ScoredCandidate {
+    lag: number;
+    score: number;
+  }
+  const candidates: ScoredCandidate[] = [];
+
+  for (const cp of colPeaks) {
+    // Find matching row peak within ±3px
+    const rp = rowPeaks.find((r) => Math.abs(r.lag - cp.lag) <= 3);
+    if (!rp) continue; // no cross-axis match — skip
+
+    // Harmonic support: check if 2× and 3× multiples appear in the col peaks
+    let harmonicBonus = 0;
+    for (const mult of [2, 3]) {
+      const target = cp.lag * mult;
+      const colH = colPeaks.find((p) => Math.abs(p.lag - target) <= 3);
+      const rowH = rowPeaks.find((p) => Math.abs(p.lag - target) <= 3);
+      if (colH) harmonicBonus += colH.score * 0.3;
+      if (rowH) harmonicBonus += rowH.score * 0.3;
+    }
+
+    const combinedBase = (cp.score + rp.score) / 2;
+    candidates.push({ lag: cp.lag, score: combinedBase + harmonicBonus });
+  }
+
+  if (candidates.length === 0) {
+    // Fallback: just use the best single-axis peak from each axis
+    const best = colPeaks[0]!;
+    const bestRow = rowPeaks[0]!;
+    const combined = (best.score + bestRow.score) / 2;
+    if (combined < MED_THRESHOLD) return null;
+    candidates.push({ lag: Math.round((best.lag + bestRow.lag) / 2), score: combined });
+  }
+
+  // Sort by score descending and pick the best
+  candidates.sort((a, b) => b.score - a.score);
+  const winner = candidates[0]!;
+  const rawCellPx = winner.lag;
+  const combinedScore = winner.score;
+
   if (combinedScore < MED_THRESHOLD) return null;
 
-  // ── Step 5: Average cell size for square grids ─────────────────────────────
-  const rawCellPx = (rawCellW + rawCellH) / 2;
-
   // ── Step 6: Snap to nearest VTT-standard size ──────────────────────────────
-  //   But work in *original* pixel space for the final output.
   const rawCellPxOriginal = rawCellPx / scale;
   const snappedCellPx = snapToStandard(rawCellPxOriginal);
 
-  // ── Step 7: Compute offsets in original pixel space ────────────────────────
-  //   Phase is the position of the first peak in analysis space; scale back.
-  //   Offset = (phase + cropX0_in_orig) mod cellPx, clamped to [0, cellPx)
-  const phaseXOrig = phaseX / scale + cropX0 / scale;
-  const phaseYOrig = phaseY / scale + cropY0 / scale;
+  // ── Step 7: Brute-force offset search on full-image projection ─────────────
+  //
+  // For each candidate offset [0, cellPx), compute the average darkness at
+  // every grid-line column/row.  The offset producing the highest average
+  // means grid lines are sitting on the darkest pixels — i.e. correct alignment.
 
-  const offsetX = Math.round(((phaseXOrig % snappedCellPx) + snappedCellPx) % snappedCellPx);
-  const offsetY = Math.round(((phaseYOrig % snappedCellPx) + snappedCellPx) % snappedCellPx);
+  // Build full-image projections (not cropped) for offset search
+  const fullColSum = new Float64Array(W);
+  const fullRowSum = new Float64Array(H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const darkness = 1 - data[y * W + x]! / 255;
+      fullColSum[x]! += darkness;
+      fullRowSum[y]! += darkness;
+    }
+  }
+
+  const cellPxInAnalysis = Math.round(snappedCellPx * scale);
+  const offsetX = findBestOffset(fullColSum, cellPxInAnalysis);
+  const offsetY = findBestOffset(fullRowSum, cellPxInAnalysis);
+
+  // Scale offsets back to original pixel space
+  const offsetXOrig = Math.round(offsetX / scale);
+  const offsetYOrig = Math.round(offsetY / scale);
+
+  // Clamp to [0, snappedCellPx)
+  const finalOffsetX = ((offsetXOrig % snappedCellPx) + snappedCellPx) % snappedCellPx;
+  const finalOffsetY = ((offsetYOrig % snappedCellPx) + snappedCellPx) % snappedCellPx;
 
   // ── Step 8: Cell counts ────────────────────────────────────────────────────
   const cellCountX = Math.round(origW / snappedCellPx);
@@ -155,28 +228,140 @@ export async function analyzeGridFromImage(filePath: string): Promise<GridDetect
 
   return {
     cellPx: snappedCellPx,
-    offsetX,
-    offsetY,
+    offsetX: finalOffsetX,
+    offsetY: finalOffsetY,
     cellCountX,
     cellCountY,
     confidence,
     score: combinedScore,
+    source: 'detection' as GridDetectionSource,
+  };
+}
+
+// ─── Additional public helpers ───────────────────────────────────────────────
+
+/**
+ * Return the raw pixel dimensions of an image file without full decoding.
+ * Returns null when sharp cannot read the file.
+ */
+export async function getImageDimensions(filePath: string): Promise<ImageDimensions | null> {
+  try {
+    const meta = await sharp(filePath).metadata();
+    const w = meta.width;
+    const h = meta.height;
+    if (!w || !h) return null;
+    return { width: w, height: h };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parse grid cell counts embedded in a filename and compute a full
+ * GridDetectionResult when the dimensions are plausible.
+ *
+ * Recognises patterns like:
+ *   tavern_40x22.jpg   →  40 columns × 22 rows
+ *   dungeon-30X20.png  →  30 columns × 20 rows
+ *   map_15x15_v2.webp  →  15 columns × 15 rows
+ *
+ * Validation:
+ *   - Cell width and height derived from image dimensions must agree within 20%
+ *     (ensures the parsed numbers are actually a square-cell grid, not a
+ *     coincidental NN×NN substring in the filename).
+ *   - Grid counts must be in [2, 200].
+ *
+ * Returns null when no valid grid pattern is found.
+ */
+export function parseGridFromFilename(
+  filename: string,
+  imageWidth: number,
+  imageHeight: number,
+): GridDetectionResult | null {
+  // Match a standalone WxH token — must be preceded by a non-digit boundary
+  // and followed by a non-digit (or end of string / extension dot).
+  const match = /(?:^|[^0-9])(\d{1,4})[xX](\d{1,4})(?:[^0-9]|$)/.exec(filename);
+  if (!match) return null;
+
+  const cellCountX = parseInt(match[1]!, 10);
+  const cellCountY = parseInt(match[2]!, 10);
+
+  // Sanity check — grids smaller than 2×2 or larger than 200×200 are nonsensical
+  if (cellCountX < 2 || cellCountY < 2 || cellCountX > 200 || cellCountY > 200) return null;
+
+  // Compute implied cell sizes in each axis
+  const cellW = imageWidth / cellCountX;
+  const cellH = imageHeight / cellCountY;
+
+  // Reject if the implied cells are wildly non-square (>20% difference)
+  // — this filters out coincidental NN×NN strings that don't represent a grid.
+  const ratio = Math.max(cellW, cellH) / Math.min(cellW, cellH);
+  if (ratio > 1.2) return null;
+
+  // Average to get a single cell size and snap to standard
+  const cellPx = snapToStandard((cellW + cellH) / 2);
+
+  return {
+    cellPx,
+    offsetX: 0,
+    offsetY: 0,
+    cellCountX,
+    cellCountY,
+    confidence: 'high',
+    score: 1,
+    source: 'filename' as GridDetectionSource,
+  };
+}
+
+/**
+ * Compute a fallback grid when neither filename parsing nor autocorrelation
+ * produced a result.
+ *
+ * Strategy:
+ *  1. Use 70 px cells (a typical VTT default).
+ *  2. If that would produce more than MAX_CELLS cells on either axis, scale
+ *     the cell size up so the count stays reasonable.
+ *
+ * Always returns a non-null result.
+ */
+const FALLBACK_CELL_PX = 70;
+const MAX_CELLS = 100;
+
+export function computeFallbackGrid(dims: ImageDimensions): GridDetectionResult {
+  let cellPx = FALLBACK_CELL_PX;
+
+  // Scale up if image is very large
+  const maxCellsByWidth = Math.ceil(dims.width / MAX_CELLS);
+  const maxCellsByHeight = Math.ceil(dims.height / MAX_CELLS);
+  if (maxCellsByWidth > cellPx || maxCellsByHeight > cellPx) {
+    cellPx = Math.max(maxCellsByWidth, maxCellsByHeight);
+    // Snap to nearest standard size
+    cellPx = snapToStandard(cellPx);
+  }
+
+  return {
+    cellPx,
+    offsetX: 0,
+    offsetY: 0,
+    cellCountX: Math.ceil(dims.width / cellPx),
+    cellCountY: Math.ceil(dims.height / cellPx),
+    confidence: 'low',
+    score: 0,
+    source: 'fallback' as GridDetectionSource,
   };
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
- * Compute the normalised autocorrelation of `signal` and return the lag of
- * the first dominant peak within [minLag, maxLag].
- *
- * Returns null for period/phase when no clear peak is found.
+ * Compute the normalised autocorrelation of `signal` and return ALL local
+ * maxima (peaks) within [minLag, maxLag], sorted by score descending.
  */
-function autocorrelationPeak(
+function autocorrelationPeaks(
   signal: Float64Array,
   minLag: number,
   maxLag: number,
-): { period: number | null; peakScore: number; phase: number } {
+): { lag: number; score: number }[] {
   const N = signal.length;
 
   // Subtract mean to centre the signal
@@ -190,7 +375,7 @@ function autocorrelationPeak(
   // Normalisation constant: autocorrelation at lag 0
   let norm = 0;
   for (let i = 0; i < N; i++) norm += centred[i]! * centred[i]!;
-  if (norm < 1e-12) return { period: null, peakScore: 0, phase: 0 };
+  if (norm < 1e-12) return [];
 
   // Build autocorrelation array for lags [minLag, maxLag]
   const clampedMax = Math.min(maxLag, N - 1);
@@ -203,43 +388,53 @@ function autocorrelationPeak(
     acorr[lag] = sum / norm;
   }
 
-  // Find the first local maximum that exceeds its neighbours
-  let bestLag = 0;
-  let bestVal = -Infinity;
+  // Collect all local maxima
+  const peaks: { lag: number; score: number }[] = [];
   for (let lag = minLag + 1; lag < clampedMax; lag++) {
-    if (acorr[lag]! > acorr[lag - 1]! && acorr[lag]! > acorr[lag + 1]! && acorr[lag]! > bestVal) {
-      bestLag = lag;
-      bestVal = acorr[lag]!;
+    if (acorr[lag]! > acorr[lag - 1]! && acorr[lag]! > acorr[lag + 1]! && acorr[lag]! > 0) {
+      peaks.push({ lag, score: acorr[lag]! });
     }
   }
 
-  if (bestVal <= 0 || bestLag < minLag) {
-    return { period: null, peakScore: 0, phase: 0 };
-  }
-
-  // Phase: find the first peak in the *original* signal within one period
-  const phase = findFirstPeak(signal, bestLag);
-
-  return { period: bestLag, peakScore: bestVal, phase };
+  // Sort by score descending
+  peaks.sort((a, b) => b.score - a.score);
+  return peaks;
 }
 
 /**
- * Find the position of the first local maximum in `signal` whose value
- * is at least half the global maximum, within the first `period` samples.
+ * Brute-force search for the best grid offset on a 1-D projection.
+ *
+ * For each candidate offset [0, cellPx), sums the projection values at every
+ * grid-line position (offset, offset + cellPx, offset + 2*cellPx, …) using
+ * a 3-pixel-wide window.  The offset producing the highest total means grid
+ * lines land on the darkest columns/rows — i.e. correct alignment.
  */
-function findFirstPeak(signal: Float64Array, period: number): number {
-  const end = Math.min(period, signal.length - 1);
-  let best = -1;
-  let bestVal = -Infinity;
-  for (let i = 1; i < end; i++) {
-    if (signal[i]! > signal[i - 1]! && signal[i]! > (signal[i + 1] ?? 0)) {
-      if (signal[i]! > bestVal) {
-        bestVal = signal[i]!;
-        best = i;
+function findBestOffset(projection: Float64Array, cellPx: number): number {
+  const N = projection.length;
+  let bestOff = 0;
+  let bestSum = -Infinity;
+
+  for (let off = 0; off < cellPx; off++) {
+    let lineSum = 0;
+    let count = 0;
+    for (let pos = off; pos < N; pos += cellPx) {
+      // Sum a 3px window centred on the grid-line position
+      for (let d = -1; d <= 1; d++) {
+        const idx = pos + d;
+        if (idx >= 0 && idx < N) {
+          lineSum += projection[idx]!;
+          count++;
+        }
       }
     }
+    const avg = count > 0 ? lineSum / count : 0;
+    if (avg > bestSum) {
+      bestSum = avg;
+      bestOff = off;
+    }
   }
-  return best < 0 ? 0 : best;
+
+  return bestOff;
 }
 
 /**

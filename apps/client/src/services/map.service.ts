@@ -109,14 +109,21 @@ export async function moveToken(
 // ── Map image upload (multipart) ──────────────────────────────────────────
 
 export interface GridDetectionInfo {
+  /** Which detection tier produced this result. */
+  source: 'filename' | 'detection' | 'fallback';
+  /** Autocorrelation confidence level (always 'high' for filename/fallback sources). */
   confidence: 'high' | 'medium' | 'low';
   cellPx: number;
   offsetX: number;
   offsetY: number;
+  /** Number of grid columns. */
+  cellCountX: number;
+  /** Number of grid rows. */
+  cellCountY: number;
 }
 
 export interface UploadMapImageResponse extends MapResponse {
-  /** Present when the server detected a grid (confidence high or medium). */
+  /** Always present after upload — encodes the three-tier detection result. */
   gridDetection?: GridDetectionInfo;
 }
 

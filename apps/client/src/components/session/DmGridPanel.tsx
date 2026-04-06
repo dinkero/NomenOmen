@@ -228,9 +228,26 @@ export function DmGridPanel({
         />
       </div>
 
-      {/* Info: current persisted values */}
-      <div className="mb-3 rounded bg-[var(--color-bg)] px-2 py-1 text-[10px] text-[var(--color-text-muted)]">
-        Saved: cell={map.gridCellPx}px · offset=({map.gridOffsetX ?? 0}, {map.gridOffsetY ?? 0})
+      {/* Map dimensions info */}
+      <div className="mb-3 rounded bg-[var(--color-bg)] px-2 py-1.5 text-[10px] text-[var(--color-text-muted)] space-y-0.5">
+        <div className="flex justify-between">
+          <span>Grid</span>
+          <span className="font-mono text-[var(--color-text)]">
+            {map.gridWidth} × {map.gridHeight} cells
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>Preview size</span>
+          <span className="font-mono text-[var(--color-text)]">
+            {map.gridWidth * cellPx} × {map.gridHeight * cellPx} px
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>Saved</span>
+          <span className="font-mono text-[var(--color-text)]">
+            {map.gridCellPx}px · ({map.gridOffsetX ?? 0}, {map.gridOffsetY ?? 0})
+          </span>
+        </div>
       </div>
 
       {/* Action buttons */}

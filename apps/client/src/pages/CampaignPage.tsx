@@ -260,19 +260,33 @@ export function CampaignPage() {
       {
         onSuccess: (data) => {
           const gd = data.gridDetection;
-          if (gd && gd.confidence !== 'low') {
-            setGridNotice({
-              message: `Grid auto-detected (${gd.cellPx}px cells). Fine-tune in Grid Settings if needed.`,
-              type: 'success',
-            });
+          if (gd) {
+            const dims = `${gd.cellCountX}×${gd.cellCountY} cells at ${gd.cellPx}px`;
+            if (gd.source === 'filename') {
+              setGridNotice({
+                message: `Grid read from filename: ${dims}. Fine-tune in Grid Settings if needed.`,
+                type: 'success',
+              });
+            } else if (gd.source === 'detection') {
+              setGridNotice({
+                message: `Grid auto-detected: ${dims}. Fine-tune in Grid Settings if needed.`,
+                type: 'success',
+              });
+            } else {
+              // fallback — no grid lines found, reasonable defaults applied
+              setGridNotice({
+                message: `No grid lines detected — set to ${dims}. Open Grid Settings to adjust.`,
+                type: 'info',
+              });
+            }
           } else {
             setGridNotice({
-              message: 'Grid lines not detected — open Grid Settings to align manually.',
+              message: 'Grid not determined — open Grid Settings to align manually.',
               type: 'info',
             });
           }
-          // Auto-dismiss after 6 seconds
-          setTimeout(() => setGridNotice(null), 6000);
+          // Auto-dismiss after 8 seconds
+          setTimeout(() => setGridNotice(null), 8000);
         },
         onSettled: () => setUploadingMapId(null),
       },
