@@ -37,6 +37,7 @@ export function MapCanvas({
   onTokenSelect,
   width,
   height,
+  gridOpacity,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -44,6 +45,8 @@ export function MapCanvas({
   const gridLayerRef = useRef<GridLayer | null>(null);
   const tokenLayerRef = useRef<TokenLayer | null>(null);
   const bgSpriteRef = useRef<Sprite | null>(null);
+  /** Native image pixel dimensions — used to clip the grid to the image bounds. */
+  const imgDimsRef = useRef<{ w: number; h: number } | null>(null);
 
   // Stable callback refs — the TokenLayer closure captures these refs so it
   // always calls the *latest* callback even if the prop identity changes.
@@ -115,6 +118,13 @@ export function MapCanvas({
               sprite.zIndex = 0;
               world.addChild(sprite);
               bgSpriteRef.current = sprite;
+              imgDimsRef.current = { w: texture.width, h: texture.height };
+
+              // Update grid clip to match the actual image dimensions
+              gridLayerRef.current?.refresh({
+                clipWidth: texture.width,
+                clipHeight: texture.height,
+              });
             })
             .catch(() => {
               /* no background — fine */
@@ -128,6 +138,8 @@ export function MapCanvas({
           cellPx: map.gridCellPx,
           offsetX: map.gridOffsetX ?? 0,
           offsetY: map.gridOffsetY ?? 0,
+          ...(gridOpacity !== undefined ? { alpha: gridOpacity } : {}),
+          // clipWidth/clipHeight will be set once the image loads
         });
         gridLayer.zIndex = 10;
         world.addChild(gridLayer);
@@ -250,6 +262,7 @@ export function MapCanvas({
       gridLayerRef.current = null;
       tokenLayerRef.current = null;
       bgSpriteRef.current = null;
+      imgDimsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.id]); // Re-init when map changes
@@ -265,28 +278,39 @@ export function MapCanvas({
       world.removeChild(bgSpriteRef.current);
       bgSpriteRef.current.destroy();
       bgSpriteRef.current = null;
+      imgDimsRef.current = null;
     }
 
     if (map.imageUrl) {
       const url = map.imageUrl;
       Assets.load(url)
         .then((texture) => {
-          if (!worldRef.current || !appRef.current) return;
+          const world = worldRef.current;
+          const pixi = appRef.current;
+          if (!world || !pixi) return;
+
           const sprite = new Sprite(texture);
           // Keep native texture dimensions — no stretching
           sprite.width = texture.width;
           sprite.height = texture.height;
           sprite.zIndex = 0;
-          worldRef.current.addChild(sprite);
+          world.addChild(sprite);
           bgSpriteRef.current = sprite;
+          imgDimsRef.current = { w: texture.width, h: texture.height };
+
+          // Clip the grid to the image bounds
+          gridLayerRef.current?.refresh({
+            clipWidth: texture.width,
+            clipHeight: texture.height,
+          });
 
           // Fit the view to the new image so the entire map is visible
-          const vw = appRef.current.screen.width;
-          const vh = appRef.current.screen.height;
+          const vw = pixi.screen.width;
+          const vh = pixi.screen.height;
           const fitScale = Math.min(vw / texture.width, vh / texture.height);
-          worldRef.current.scale.set(fitScale);
-          worldRef.current.x = (vw - texture.width * fitScale) / 2;
-          worldRef.current.y = (vh - texture.height * fitScale) / 2;
+          world.scale.set(fitScale);
+          world.x = (vw - texture.width * fitScale) / 2;
+          world.y = (vh - texture.height * fitScale) / 2;
         })
         .catch(() => {
           /* no background — fine */
@@ -306,6 +330,11 @@ export function MapCanvas({
       cellPx: map.gridCellPx,
       offsetX: map.gridOffsetX ?? 0,
       offsetY: map.gridOffsetY ?? 0,
+      ...(gridOpacity !== undefined ? { alpha: gridOpacity } : {}),
+      // Preserve clip to the image bounds (set when the image loaded)
+      ...(imgDimsRef.current
+        ? { clipWidth: imgDimsRef.current.w, clipHeight: imgDimsRef.current.h }
+        : {}),
     });
 
     tokenLayerRef.current.updateGrid({
@@ -323,7 +352,14 @@ export function MapCanvas({
     // never resized when grid settings change.  Only the grid overlay and
     // token snap positions change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.gridCellPx, map.gridOffsetX, map.gridOffsetY, map.gridWidth, map.gridHeight]);
+  }, [
+    map.gridCellPx,
+    map.gridOffsetX,
+    map.gridOffsetY,
+    map.gridWidth,
+    map.gridHeight,
+    gridOpacity,
+  ]);
 
   // ── Sync tokens when props change (without reinitialising PixiJS) ────────
 

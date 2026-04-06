@@ -49,7 +49,14 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMapDetail, useUpdateToken, useMaps, useCreateToken, useDeleteToken, useUpdateMap } from '../hooks/useMaps';
+import {
+  useMapDetail,
+  useUpdateToken,
+  useMaps,
+  useCreateToken,
+  useDeleteToken,
+  useUpdateMap,
+} from '../hooks/useMaps';
 import { useSessionSocket } from '../hooks/useSessionSocket';
 import { useSessionStore } from '../stores/sessionStore';
 import { useAuthStore } from '../stores/authStore';
@@ -94,7 +101,12 @@ import {
   GameplayHud,
 } from '../components/session';
 import { Dice3DOverlay } from '../components/dice3d';
-import type { DmTool, InitiativeEntry, GridPreviewState, OverlayPanelId } from '../components/session';
+import type {
+  DmTool,
+  InitiativeEntry,
+  GridPreviewState,
+  OverlayPanelId,
+} from '../components/session';
 import { useChatWidgetStore } from '../stores/chatWidgetStore';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -296,12 +308,7 @@ interface MapPageCoreProps {
   username: string;
 }
 
-function MapPageCore({
-  campaignId,
-  urlMapId,
-  userId,
-  username,
-}: MapPageCoreProps) {
+function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProps) {
   // ── Campaign HTTP data ────────────────────────────────────────────────────
 
   const campaignQuery = useCampaign(campaignId);
@@ -332,7 +339,7 @@ function MapPageCore({
       resetSessionStore();
       useChatWidgetStore.getState().reset();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Seed the store from the HTTP campaign query on initial load.
@@ -349,7 +356,7 @@ function MapPageCore({
       // that may have arrived between render and effect execution.
       setStoreActiveMapId(campaignActiveMapId);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlMapId, campaignActiveMapId]);
 
   // Seed sessionStore.players from the HTTP campaign query (initial hydration).
@@ -359,7 +366,7 @@ function MapPageCore({
     if (httpPlayers && httpPlayers.length > 0 && useSessionStore.getState().players.length === 0) {
       setStorePlayers(httpPlayers);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [httpPlayers]);
 
   // The effective active map ID:
@@ -420,7 +427,7 @@ function MapPageCore({
       // Insert each HTTP token into the store (addToken is idempotent)
       data.tokens.forEach((t) => storeAddToken(t));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.tokens]);
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
@@ -468,7 +475,11 @@ function MapPageCore({
   const handleDmMapChange = useCallback(
     (newMapId: string | null) => {
       if (import.meta.env.DEV) {
-        console.debug('[MapPage] handleDmMapChange', { newMapId, prevActiveMapId: activeMapId, campaignId });
+        console.debug('[MapPage] handleDmMapChange', {
+          newMapId,
+          prevActiveMapId: activeMapId,
+          campaignId,
+        });
       }
       // Optimistic local update — store update drives activeMapId reactively
       setStoreActiveMapId(newMapId);
@@ -506,17 +517,19 @@ function MapPageCore({
   // The campaign query is already cached, so this re-use does NOT trigger an
   // additional network request.
 
-  const myPlayer = !isDm && userId
-    ? (campaignQuery.data?.players ?? []).find((p) => p.userId === userId)
-    : undefined;
+  const myPlayer =
+    !isDm && userId
+      ? (campaignQuery.data?.players ?? []).find((p) => p.userId === userId)
+      : undefined;
   const myCharacterId = myPlayer?.characterId ?? null;
 
-  const playerToken = !session.isDm && myCharacterId
-    ? tokens.find((t) => t.characterId === myCharacterId)
-    : !session.isDm && userId
-      // Fallback: first character token (handles case where character wasn't assigned)
-      ? tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
-      : undefined;
+  const playerToken =
+    !session.isDm && myCharacterId
+      ? tokens.find((t) => t.characterId === myCharacterId)
+      : !session.isDm && userId
+        ? // Fallback: first character token (handles case where character wasn't assigned)
+          tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
+        : undefined;
   const playerTokenId = playerToken?.id;
 
   // ── Canvas interaction handlers ───────────────────────────────────────────
@@ -571,7 +584,11 @@ function MapPageCore({
   const handleUpdateToken = useCallback(
     (tokenId: string, input: UpdateTokenInput) => {
       if (import.meta.env.DEV) {
-        console.debug('[MapPage] handleUpdateToken', { tokenId, changedKeys: Object.keys(input), activeMapId });
+        console.debug('[MapPage] handleUpdateToken', {
+          tokenId,
+          changedKeys: Object.keys(input),
+          activeMapId,
+        });
       }
       // 1. Optimistic update directly in sessionStore
       patchToken(tokenId, input as Partial<MapToken>);
@@ -584,7 +601,7 @@ function MapPageCore({
 
   // Derive the selected token object for the edit panel
   const selectedToken = selectedTokenId
-    ? tokens.find((t) => t.id === selectedTokenId) ?? null
+    ? (tokens.find((t) => t.id === selectedTokenId) ?? null)
     : null;
 
   // ── DM toolbar ────────────────────────────────────────────────────────────
@@ -604,6 +621,8 @@ function MapPageCore({
 
   const gridPanelOpen = activeTool === 'grid';
   const [gridPreview, setGridPreview] = useState<GridPreviewState | null>(null);
+  // Grid opacity persists across panel open/close for the session (not saved to DB).
+  const [sessionGridOpacity, setSessionGridOpacity] = useState<number | undefined>(undefined);
 
   // When the DM switches away from the 'grid' tool, clear the preview so the
   // canvas reverts to persisted values without requiring an explicit Cancel.
@@ -613,15 +632,17 @@ function MapPageCore({
     }
   }, [activeTool]);
 
-  const handleToolChange = useCallback((tool: DmTool) => {
-    // Selecting 'grid' again while open closes the panel (toggle behaviour)
-    if (tool === 'grid' && activeTool === 'grid') {
-      setActiveTool('select');
-    } else {
-      setActiveTool(tool);
-    }
-  }, [activeTool]);
-
+  const handleToolChange = useCallback(
+    (tool: DmTool) => {
+      // Selecting 'grid' again while open closes the panel (toggle behaviour)
+      if (tool === 'grid' && activeTool === 'grid') {
+        setActiveTool('select');
+      } else {
+        setActiveTool(tool);
+      }
+    },
+    [activeTool],
+  );
 
   const handleGridPreview = useCallback((values: GridPreviewState) => {
     setGridPreview(values);
@@ -629,6 +650,10 @@ function MapPageCore({
 
   const handleGridApply = useCallback(
     (values: GridPreviewState) => {
+      // Preserve opacity for the session (it's not persisted to DB)
+      if (values.gridOpacity !== undefined) {
+        setSessionGridOpacity(values.gridOpacity);
+      }
       updateMapMutation.mutate(
         {
           gridCellPx: values.gridCellPx,
@@ -671,8 +696,7 @@ function MapPageCore({
       // If the set of IDs changed, rebuild from new initiative data
       const prevIds = new Set(prev.map((e) => e.id));
       const newIds = new Set(initiative.map((e) => e.id));
-      const sameIds =
-        prevIds.size === newIds.size && [...prevIds].every((id) => newIds.has(id));
+      const sameIds = prevIds.size === newIds.size && [...prevIds].every((id) => newIds.has(id));
       if (sameIds) return prev; // IDs unchanged — keep local active state
 
       // IDs changed: rebuild, carrying forward active mark if the active entry still exists
@@ -705,22 +729,25 @@ function MapPageCore({
     () => new Set<OverlayPanelId>(['party']),
   );
 
-  const handleTogglePanel = useCallback((id: OverlayPanelId) => {
-    // 'grid' dock button maps to the DmToolbar grid tool — toggle it separately
-    if (id === 'grid') {
-      handleToolChange('grid');
-      return;
-    }
-    setOpenPanels((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
+  const handleTogglePanel = useCallback(
+    (id: OverlayPanelId) => {
+      // 'grid' dock button maps to the DmToolbar grid tool — toggle it separately
+      if (id === 'grid') {
+        handleToolChange('grid');
+        return;
       }
-      return next;
-    });
-  }, [handleToolChange]);
+      setOpenPanels((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return next;
+      });
+    },
+    [handleToolChange],
+  );
 
   const handleClosePanel = useCallback((id: OverlayPanelId) => {
     setOpenPanels((prev) => {
@@ -767,7 +794,7 @@ function MapPageCore({
     if (!isDm && myCharacterId && activeCharacterId === null) {
       setActiveCharacterId(myCharacterId);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDm, myCharacterId]);
 
   // React to canvas token selection changes.
@@ -817,7 +844,7 @@ function MapPageCore({
         });
       }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTokenId]);
 
   const characterQuery = useFullCharacter(activeCharacterId ?? '');
@@ -870,9 +897,7 @@ function MapPageCore({
       patchCharacterCache((old) => ({
         ...old,
         spellSlots: old.spellSlots.map((s) =>
-          s.slotLevel === slotLevel
-            ? { ...s, used: Math.min(s.total, Math.max(0, newUsed)) }
-            : s,
+          s.slotLevel === slotLevel ? { ...s, used: Math.min(s.total, Math.max(0, newUsed)) } : s,
         ),
       }));
 
@@ -902,9 +927,7 @@ function MapPageCore({
       patchCharacterCache((old) => ({
         ...old,
         resources: old.resources.map((r) =>
-          r.id === resourceId
-            ? { ...r, current: Math.min(r.max, Math.max(0, newCurrent)) }
-            : r,
+          r.id === resourceId ? { ...r, current: Math.min(r.max, Math.max(0, newCurrent)) } : r,
         ),
       }));
 
@@ -938,9 +961,7 @@ function MapPageCore({
         patchCharacterCache((old) => ({
           ...old,
           spellSlots: old.spellSlots.map((s) =>
-            s.slotLevel === slotLevel && s.used < s.total
-              ? { ...s, used: s.used + 1 }
-              : s,
+            s.slotLevel === slotLevel && s.used < s.total ? { ...s, used: s.used + 1 } : s,
           ),
         }));
       }
@@ -1168,15 +1189,13 @@ function MapPageCore({
   const isDev = import.meta.env.DEV;
 
   // If the DM has an unsaved grid preview, overlay those values for real-time canvas feedback.
-  const effectiveMap = gridPreview
-    ? { ...map, ...gridPreview }
-    : map;
+  const effectiveMap = gridPreview ? { ...map, ...gridPreview } : map;
+  // Grid opacity: use preview value while panel is open, otherwise session value
+  const effectiveGridOpacity = gridPreview?.gridOpacity ?? sessionGridOpacity;
 
   // Players only see visible tokens; DM sees all tokens (invisible ones rendered
   // at reduced opacity inside TokenSprite).
-  const canvasTokens = session.isDm
-    ? tokens
-    : tokens.filter((t) => t.visible !== false);
+  const canvasTokens = session.isDm ? tokens : tokens.filter((t) => t.visible !== false);
 
   return (
     <div
@@ -1195,6 +1214,7 @@ function MapPageCore({
         onTokenMove={handleCanvasTokenMove}
         onTokenSelect={handleTokenSelect}
         debug={isDev}
+        gridOpacity={effectiveGridOpacity}
         fogRegions={fogRegions}
         walls={walls}
         lightSources={lightSources}
@@ -1203,11 +1223,7 @@ function MapPageCore({
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
       {session.isDm && (
-        <SessionTopBar
-          session={session}
-          maps={maps}
-          onMapChange={handleDmMapChange}
-        />
+        <SessionTopBar session={session} maps={maps} onMapChange={handleDmMapChange} />
       )}
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────
@@ -1249,6 +1265,7 @@ function MapPageCore({
               onApply={handleGridApply}
               onCancel={handleGridCancel}
               isSaving={updateMapMutation.isPending}
+              initialOpacity={sessionGridOpacity}
             />
           )}
         </>
@@ -1289,7 +1306,10 @@ function MapPageCore({
           title="Maps"
           icon="🗺"
           width={240}
-          defaultPosition={{ x: Math.max(20, (typeof window !== 'undefined' ? window.innerWidth : 800) / 2 - 120), y: 60 }}
+          defaultPosition={{
+            x: Math.max(20, (typeof window !== 'undefined' ? window.innerWidth : 800) / 2 - 120),
+            y: 60,
+          }}
           onClose={() => handleClosePanel('maps')}
         >
           <div className="flex flex-col gap-2 p-3">
@@ -1310,7 +1330,8 @@ function MapPageCore({
                       : 'border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
                   }`}
                 >
-                  {m.id === session.mapId && '▶ '}{m.name}
+                  {m.id === session.mapId && '▶ '}
+                  {m.name}
                 </button>
               ))
             )}
@@ -1330,38 +1351,43 @@ function MapPageCore({
       />
 
       {/* ── Token info overlay — shown for the selected token (z-20) ──── */}
-      {selectedTokenId && (() => {
-        const tok = tokens.find((t) => t.id === selectedTokenId);
-        return tok ? (
-          <div className="absolute bottom-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-95 px-4 py-2 text-xs shadow-xl">
-            <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
-            {session.isDm && (
-              <span className="ml-2 text-[var(--color-text-muted)]">
-                ({tok.x}, {tok.y})
-              </span>
-            )}
-            {tok.hp && (
-              <span className="ml-2 text-green-400">
-                HP {tok.hp.current}/{tok.hp.max}
-              </span>
-            )}
-          </div>
-        ) : null;
-      })()}
+      {selectedTokenId &&
+        (() => {
+          const tok = tokens.find((t) => t.id === selectedTokenId);
+          return tok ? (
+            <div className="absolute bottom-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-95 px-4 py-2 text-xs shadow-xl">
+              <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
+              {session.isDm && (
+                <span className="ml-2 text-[var(--color-text-muted)]">
+                  ({tok.x}, {tok.y})
+                </span>
+              )}
+              {tok.hp && (
+                <span className="ml-2 text-green-400">
+                  HP {tok.hp.current}/{tok.hp.max}
+                </span>
+              )}
+            </div>
+          ) : null;
+        })()}
 
       {/* ── Map info bar — bottom-right corner (z-10) — DM diagnostic only ─── */}
       {session.isDm && (
         <div className="absolute bottom-14 right-3 z-10 flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 py-1.5 text-[10px] text-[var(--color-text-muted)]">
           <span className="font-medium text-amber-400 opacity-70">DM</span>
-          <span>{effectiveMap.gridWidth}×{effectiveMap.gridHeight}</span>
+          <span>
+            {effectiveMap.gridWidth}×{effectiveMap.gridHeight}
+          </span>
           <span>cell {effectiveMap.gridCellPx}px</span>
-          {(effectiveMap.gridOffsetX || effectiveMap.gridOffsetY) ? (
-            <span>offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})</span>
+          {effectiveMap.gridOffsetX || effectiveMap.gridOffsetY ? (
+            <span>
+              offset ({effectiveMap.gridOffsetX},{effectiveMap.gridOffsetY})
+            </span>
           ) : null}
-          <span>{tokens.length} token{tokens.length !== 1 ? 's' : ''}</span>
-          {gridPanelOpen && (
-            <span className="text-amber-400">● Grid editing</span>
-          )}
+          <span>
+            {tokens.length} token{tokens.length !== 1 ? 's' : ''}
+          </span>
+          {gridPanelOpen && <span className="text-amber-400">● Grid editing</span>}
         </div>
       )}
 
@@ -1381,11 +1407,7 @@ function MapPageCore({
         srdSpellMap={srdSpellMap}
         isDm={session.isDm}
         isLoading={characterQuery.isLoading && !!activeCharacterId}
-        onClose={
-          session.isDm
-            ? () => setActiveCharacterId(null)
-            : undefined
-        }
+        onClose={session.isDm ? () => setActiveCharacterId(null) : undefined}
         onSpellSlotChange={isOwnCharacter ? handleSpellSlotChange : undefined}
         onResourceChange={isOwnCharacter ? handleResourceChange : undefined}
         onCastSpell={isOwnCharacter ? handleCastSpell : undefined}

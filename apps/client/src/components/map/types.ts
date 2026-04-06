@@ -45,6 +45,8 @@ export interface MapCanvasProps {
   height?: number;
   /** Show the debug overlay (fps, tile coords). */
   debug?: boolean;
+  /** Grid line opacity override (0–1). When omitted, uses GridLayer default (0.45). */
+  gridOpacity?: number;
 
   // ── Map subsystem state (Phase 5 — realtime-wired, rendering pending) ──
 

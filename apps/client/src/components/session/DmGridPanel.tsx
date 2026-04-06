@@ -18,6 +18,8 @@ export interface GridPreviewState {
   gridCellPx: number;
   gridOffsetX: number;
   gridOffsetY: number;
+  /** Grid line opacity, 0–1 (client-side only, not persisted). */
+  gridOpacity?: number;
 }
 
 export interface DmGridPanelProps {
@@ -31,6 +33,8 @@ export interface DmGridPanelProps {
   onCancel: () => void;
   /** Whether the apply mutation is in progress. */
   isSaving?: boolean;
+  /** Initial grid opacity (from session state). Defaults to 0.45. */
+  initialOpacity?: number;
 }
 
 /** Clamp and parse a string input to an integer within [min, max]. */
@@ -40,16 +44,21 @@ function clampInt(raw: string, min: number, max: number, fallback: number): numb
   return Math.max(min, Math.min(max, n));
 }
 
+const DEFAULT_GRID_OPACITY = 0.45;
+
 export function DmGridPanel({
   map,
   onPreview,
   onApply,
   onCancel,
   isSaving = false,
+  initialOpacity,
 }: DmGridPanelProps) {
   const [cellPx, setCellPx] = useState(map.gridCellPx);
   const [offsetX, setOffsetX] = useState(map.gridOffsetX ?? 0);
   const [offsetY, setOffsetY] = useState(map.gridOffsetY ?? 0);
+  const [opacity, setOpacity] = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
+  const [savedOpacity] = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
 
   // Re-seed when the map prop changes (e.g. after a successful save or external change)
   useEffect(() => {
@@ -60,25 +69,37 @@ export function DmGridPanel({
 
   // Notify parent of preview changes whenever local values change
   useEffect(() => {
-    onPreview({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY });
-  }, [cellPx, offsetX, offsetY, onPreview]);
+    onPreview({
+      gridCellPx: cellPx,
+      gridOffsetX: offsetX,
+      gridOffsetY: offsetY,
+      gridOpacity: opacity,
+    });
+  }, [cellPx, offsetX, offsetY, opacity, onPreview]);
 
   const handleApply = useCallback(() => {
-    onApply({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY });
-  }, [cellPx, offsetX, offsetY, onApply]);
+    onApply({
+      gridCellPx: cellPx,
+      gridOffsetX: offsetX,
+      gridOffsetY: offsetY,
+      gridOpacity: opacity,
+    });
+  }, [cellPx, offsetX, offsetY, opacity, onApply]);
 
   const handleCancel = useCallback(() => {
     // Revert local state to persisted map values
     setCellPx(map.gridCellPx);
     setOffsetX(map.gridOffsetX ?? 0);
     setOffsetY(map.gridOffsetY ?? 0);
+    setOpacity(savedOpacity);
     onCancel();
-  }, [map, onCancel]);
+  }, [map, savedOpacity, onCancel]);
 
   const isDirty =
     cellPx !== map.gridCellPx ||
     offsetX !== (map.gridOffsetX ?? 0) ||
-    offsetY !== (map.gridOffsetY ?? 0);
+    offsetY !== (map.gridOffsetY ?? 0) ||
+    opacity !== savedOpacity;
 
   const inputClass =
     'w-20 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-right text-sm text-[var(--color-text)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary)]';
@@ -225,6 +246,21 @@ export function DmGridPanel({
           value={offsetY}
           onChange={(e) => setOffsetY(parseInt(e.target.value, 10))}
           className="mt-1 w-full accent-[var(--color-primary)]"
+        />
+      </div>
+
+      {/* Grid Opacity */}
+      <div className="mb-3">
+        <label className="mb-1 block text-[11px] text-[var(--color-text-muted)]">
+          Grid Opacity &mdash; {Math.round(opacity * 100)}%
+        </label>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(opacity * 100)}
+          onChange={(e) => setOpacity(parseInt(e.target.value, 10) / 100)}
+          className="w-full accent-[var(--color-primary)]"
         />
       </div>
 

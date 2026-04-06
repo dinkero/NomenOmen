@@ -2,21 +2,28 @@
 // GridLayer — draws the square grid overlay using PixiJS Graphics API v8
 // Supports grid offset (offsetX / offsetY) so the grid can be aligned to
 // pre-drawn map art by shifting the origin away from (0, 0).
+//
+// When clipWidth / clipHeight are provided the grid is masked to a rectangle
+// of that size so grid lines never extend beyond the background image.
 // ---------------------------------------------------------------------------
 
 import { Container, Graphics } from 'pixi.js';
 
 export interface GridLayerOptions {
-  gridWidth: number;   // cells
-  gridHeight: number;  // cells
-  cellPx: number;      // pixels per cell
-  color?: number;      // line colour (default 0x444466)
-  alpha?: number;      // line alpha (default 0.45)
-  lineWidth?: number;  // line width in px (default 1)
+  gridWidth: number; // cells
+  gridHeight: number; // cells
+  cellPx: number; // pixels per cell
+  color?: number; // line colour (default 0x444466)
+  alpha?: number; // line alpha (default 0.45)
+  lineWidth?: number; // line width in px (default 1)
   /** Horizontal pixel offset of the grid origin (default 0). */
   offsetX?: number;
   /** Vertical pixel offset of the grid origin (default 0). */
   offsetY?: number;
+  /** If set, the grid is masked to this width in pixels (typically image width). */
+  clipWidth?: number;
+  /** If set, the grid is masked to this height in pixels (typically image height). */
+  clipHeight?: number;
 }
 
 /**
@@ -26,6 +33,7 @@ export interface GridLayerOptions {
  */
 export class GridLayer extends Container {
   private _g: Graphics;
+  private _mask: Graphics;
   private _opts: Required<GridLayerOptions>;
 
   constructor(opts: GridLayerOptions) {
@@ -36,10 +44,14 @@ export class GridLayer extends Container {
       lineWidth: 1,
       offsetX: 0,
       offsetY: 0,
+      clipWidth: 0,
+      clipHeight: 0,
       ...opts,
     };
     this._g = new Graphics();
+    this._mask = new Graphics();
     this.addChild(this._g);
+    this.addChild(this._mask);
     this._draw();
   }
 
@@ -52,13 +64,28 @@ export class GridLayer extends Container {
   }
 
   private _draw() {
-    const { gridWidth, gridHeight, cellPx, color, alpha, lineWidth, offsetX, offsetY } =
-      this._opts;
+    const {
+      gridWidth,
+      gridHeight,
+      cellPx,
+      color,
+      alpha,
+      lineWidth,
+      offsetX,
+      offsetY,
+      clipWidth,
+      clipHeight,
+    } = this._opts;
     const g = this._g;
     g.clear();
 
     const totalW = gridWidth * cellPx;
     const totalH = gridHeight * cellPx;
+
+    // Use clip dimensions as the drawing area when available, otherwise use
+    // the computed grid area.  This ensures lines never extend past the image.
+    const drawW = clipWidth > 0 ? clipWidth : totalW;
+    const drawH = clipHeight > 0 ? clipHeight : totalH;
 
     // Normalise offset to [0, cellPx) so it stays within one cell
     const ox = ((offsetX % cellPx) + cellPx) % cellPx;
@@ -67,24 +94,34 @@ export class GridLayer extends Container {
     g.setStrokeStyle({ width: lineWidth, color, alpha });
 
     // Vertical lines — start one column before the origin so a partial column
-    // at x < ox is also drawn, then continue until we cover totalW.
-    for (let col = -1; col <= gridWidth; col++) {
+    // at x < ox is also drawn, then continue until we cover drawW.
+    const maxCol = Math.ceil(drawW / cellPx) + 1;
+    for (let col = -1; col <= maxCol; col++) {
       const x = ox + col * cellPx;
-      if (x < -cellPx || x > totalW + cellPx) continue;
-      const clampedX = Math.max(0, Math.min(totalW, x));
-      g.moveTo(clampedX, 0);
-      g.lineTo(clampedX, totalH);
+      if (x < 0 || x > drawW) continue;
+      g.moveTo(x, 0);
+      g.lineTo(x, drawH);
     }
 
     // Horizontal lines — same approach for rows.
-    for (let row = -1; row <= gridHeight; row++) {
+    const maxRow = Math.ceil(drawH / cellPx) + 1;
+    for (let row = -1; row <= maxRow; row++) {
       const y = oy + row * cellPx;
-      if (y < -cellPx || y > totalH + cellPx) continue;
-      const clampedY = Math.max(0, Math.min(totalH, y));
-      g.moveTo(0, clampedY);
-      g.lineTo(totalW, clampedY);
+      if (y < 0 || y > drawH) continue;
+      g.moveTo(0, y);
+      g.lineTo(drawW, y);
     }
 
     g.stroke();
+
+    // Apply rectangular mask so the grid is clipped to the image bounds
+    const m = this._mask;
+    m.clear();
+    if (clipWidth > 0 && clipHeight > 0) {
+      m.rect(0, 0, clipWidth, clipHeight).fill({ color: 0xffffff });
+      this._g.mask = m;
+    } else {
+      this._g.mask = null;
+    }
   }
 }
