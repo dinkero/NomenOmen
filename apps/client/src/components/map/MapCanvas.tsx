@@ -6,9 +6,20 @@
 //    <canvas (PixiJS)>
 //      Stage
 //        └─ worldContainer  (pan/zoom applied here)
-//             ├─ backgroundSprite
-//             ├─ gridLayer
-//             └─ tokenLayer
+//             ├─ backgroundSprite   zIndex=0
+//             ├─ gridLayer          zIndex=10
+//             ├─ lightLayer         zIndex=25
+//             ├─ fogLayer           zIndex=30
+//             ├─ tokenLayer         zIndex=20
+//             └─ wallLayer          zIndex=40  (DM only)
+//
+// DM Drawing tools:
+//   'fog'   → left-click to add polygon vertices; double-click/Enter to close;
+//             Escape to cancel; right-click existing region to toggle revealed.
+//   'wall'  → left-click to start/chain wall segments; right-click or Escape
+//             to finish chain; right-click existing wall to toggle door state.
+//   'light' → left-click to place a light source at the pointer; right-click
+//             existing light to delete it.
 // ---------------------------------------------------------------------------
 
 import { useEffect, useRef, useCallback } from 'react';
@@ -22,13 +33,55 @@ import {
 } from 'pixi.js';
 import { GridLayer } from './GridLayer';
 import { TokenLayer } from './TokenLayer';
+import { FogLayer } from './FogLayer';
+import { WallLayer } from './WallLayer';
+import { LightLayer } from './LightLayer';
 import { snapToGrid, pixelToGrid } from './gridUtils';
-import type { MapCanvasProps } from './types';
+import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions } from './types';
 import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
+import type { Point, FogShape, WallType, DoorState } from '@nomenomen/shared';
 
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 4.0;
 const ZOOM_SPEED = 0.001;
+
+// Default tool options — used when parent doesn't pass them
+const DEFAULT_FOG_OPTS: FogToolOptions = {
+  shape: 'polygon',
+  revealOnDraw: false,
+};
+
+const DEFAULT_WALL_OPTS: WallToolOptions = {
+  wallType: 'wall',
+  doorState: 'closed',
+  blocksVision: true,
+  blocksMovement: true,
+};
+
+const DEFAULT_LIGHT_OPTS: LightToolOptions = {
+  brightRadius: 4,
+  dimRadius: 8,
+  color: '#ffa040',
+  intensity: 1,
+};
+
+// ── Drawing state types ──────────────────────────────────────────────────
+
+interface FogDrawState {
+  active: boolean;
+  points: Point[]; // World-pixel polygon vertices collected so far
+  cursorPt: Point | null;
+}
+
+interface WallDrawState {
+  active: boolean;
+  points: Point[]; // Chain of endpoints; each adjacent pair is one wall segment
+  cursorPt: Point | null;
+}
+
+interface LightDrawState {
+  cursorPt: Point | null;
+}
 
 export function MapCanvas({
   map,
@@ -41,19 +94,27 @@ export function MapCanvas({
   width,
   height,
   gridOpacity,
+  fogRegions = [],
+  walls = [],
+  lightSources = [],
+  activeTool = 'select',
+  fogToolOptions,
+  wallToolOptions,
+  lightToolOptions,
+  drawingCallbacks,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const worldRef = useRef<Container | null>(null);
   const gridLayerRef = useRef<GridLayer | null>(null);
   const tokenLayerRef = useRef<TokenLayer | null>(null);
+  const fogLayerRef = useRef<FogLayer | null>(null);
+  const wallLayerRef = useRef<WallLayer | null>(null);
+  const lightLayerRef = useRef<LightLayer | null>(null);
   const bgSpriteRef = useRef<Sprite | null>(null);
-  /** Native image pixel dimensions — used to clip the grid to the image bounds. */
   const imgDimsRef = useRef<{ w: number; h: number } | null>(null);
 
-  // Stable callback refs — the TokenLayer closure captures these refs so it
-  // always calls the *latest* callback even if the prop identity changes.
-  // This avoids stale-closure bugs after map re-initialisation or React re-renders.
+  // Stable callback refs
   const onTokenMoveRef = useRef(onTokenMove);
   const onTokenSelectRef = useRef(onTokenSelect);
   const onTokenDropRef = useRef(onTokenDrop);
@@ -67,12 +128,39 @@ export function MapCanvas({
     onTokenDropRef.current = onTokenDrop;
   }, [onTokenDrop]);
 
+  // Drawing callbacks ref
+  const drawingCbRef = useRef(drawingCallbacks);
+  useEffect(() => {
+    drawingCbRef.current = drawingCallbacks;
+  }, [drawingCallbacks]);
+
+  // Active tool ref — keeps drawing handlers up-to-date without re-running the main effect
+  const activeToolRef = useRef(activeTool);
+  useEffect(() => {
+    activeToolRef.current = activeTool;
+  }, [activeTool]);
+
+  // Tool options refs
+  const fogOptsRef = useRef<FogToolOptions>(fogToolOptions ?? DEFAULT_FOG_OPTS);
+  const wallOptsRef = useRef<WallToolOptions>(wallToolOptions ?? DEFAULT_WALL_OPTS);
+  const lightOptsRef = useRef<LightToolOptions>(lightToolOptions ?? DEFAULT_LIGHT_OPTS);
+  useEffect(() => {
+    fogOptsRef.current = fogToolOptions ?? DEFAULT_FOG_OPTS;
+  }, [fogToolOptions]);
+  useEffect(() => {
+    wallOptsRef.current = wallToolOptions ?? DEFAULT_WALL_OPTS;
+  }, [wallToolOptions]);
+  useEffect(() => {
+    lightOptsRef.current = lightToolOptions ?? DEFAULT_LIGHT_OPTS;
+  }, [lightToolOptions]);
+
   // Pan state
-  const panState = useRef({
-    panning: false,
-    lastX: 0,
-    lastY: 0,
-  });
+  const panState = useRef({ panning: false, lastX: 0, lastY: 0 });
+
+  // Drawing state refs — mutable without re-rendering
+  const fogDraw = useRef<FogDrawState>({ active: false, points: [], cursorPt: null });
+  const wallDraw = useRef<WallDrawState>({ active: false, points: [], cursorPt: null });
+  const lightDraw = useRef<LightDrawState>({ cursorPt: null });
 
   // ── PixiJS app initialisation ────────────────────────────────────────────
 
@@ -84,7 +172,6 @@ export function MapCanvas({
     const h = height ?? (el.clientHeight || 600);
 
     const app = new Application();
-
     let destroyed = false;
 
     app
@@ -105,40 +192,35 @@ export function MapCanvas({
         el.appendChild(app.canvas as HTMLCanvasElement);
         appRef.current = app;
 
-        // ── World container (holds everything) ──────────────────────────────
+        // ── World container ─────────────────────────────────────────────────
         const world = new Container();
         world.sortableChildren = true;
         app.stage.addChild(world);
         worldRef.current = world;
 
         // ── Background image ─────────────────────────────────────────────────
-        // The sprite is sized to the image's native pixel dimensions so it is
-        // never stretched.  The grid overlay sits on top at its own spacing.
         if (map.imageUrl) {
           Assets.load(map.imageUrl)
             .then((texture) => {
               if (destroyed) return;
               const sprite = new Sprite(texture);
-              // Keep native texture dimensions — no stretching
               sprite.width = texture.width;
               sprite.height = texture.height;
               sprite.zIndex = 0;
               world.addChild(sprite);
               bgSpriteRef.current = sprite;
               imgDimsRef.current = { w: texture.width, h: texture.height };
-
-              // Update grid clip to match the actual image dimensions
               gridLayerRef.current?.refresh({
                 clipWidth: texture.width,
                 clipHeight: texture.height,
               });
             })
             .catch(() => {
-              /* no background — fine */
+              /* no background */
             });
         }
 
-        // ── Grid layer ────────────────────────────────────────────────────────
+        // ── Grid layer (zIndex 10) ────────────────────────────────────────────
         const gridLayer = new GridLayer({
           gridWidth: map.gridWidth,
           gridHeight: map.gridHeight,
@@ -146,13 +228,12 @@ export function MapCanvas({
           offsetX: map.gridOffsetX ?? 0,
           offsetY: map.gridOffsetY ?? 0,
           ...(gridOpacity !== undefined ? { alpha: gridOpacity } : {}),
-          // clipWidth/clipHeight will be set once the image loads
         });
         gridLayer.zIndex = 10;
         world.addChild(gridLayer);
         gridLayerRef.current = gridLayer;
 
-        // ── Token layer ───────────────────────────────────────────────────────
+        // ── Token layer (zIndex 20) ───────────────────────────────────────────
         const tokenLayer = new TokenLayer({
           cellPx: map.gridCellPx,
           gridWidth: map.gridWidth,
@@ -161,18 +242,9 @@ export function MapCanvas({
           gridOffsetY: map.gridOffsetY ?? 0,
           playerTokenId,
           isDm,
-          // Use stable refs so the TokenLayer always dispatches to the latest
-          // callback without recreating the whole layer on each render.
           onTokenMove: (tokenId, x, y) => onTokenMoveRef.current?.(tokenId, x, y),
           onTokenSelect: (id) => onTokenSelectRef.current?.(id),
-          // Supply live world-container transform so drag math stays correct
-          // after any pan/zoom change.
-          getWorldTransform: () => ({
-            x: world.x,
-            y: world.y,
-            scaleX: world.scale.x,
-          }),
-          // Supply the canvas DOM element for bounding-rect lookups.
+          getWorldTransform: () => ({ x: world.x, y: world.y, scaleX: world.scale.x }),
           getCanvasEl: () => app.canvas as HTMLCanvasElement,
         });
         tokenLayer.zIndex = 20;
@@ -180,7 +252,29 @@ export function MapCanvas({
         tokenLayerRef.current = tokenLayer;
         tokenLayer.sync(tokens);
 
-        // ── Centre view — fit the entire map into the viewport ──────────────
+        // ── Light layer (zIndex 25 — below fog, above tokens) ─────────────────
+        const lightLayer = new LightLayer({ cellPx: map.gridCellPx });
+        lightLayer.zIndex = 25;
+        world.addChild(lightLayer);
+        lightLayerRef.current = lightLayer;
+        lightLayer.sync(lightSources);
+
+        // ── Fog layer (zIndex 30) ─────────────────────────────────────────────
+        const fogLayer = new FogLayer({ isDm });
+        fogLayer.zIndex = 30;
+        world.addChild(fogLayer);
+        fogLayerRef.current = fogLayer;
+        fogLayer.sync(fogRegions);
+
+        // ── Wall layer (zIndex 40 — DM only, rendered always, alpha 0 for players)
+        const wallLayer = new WallLayer();
+        wallLayer.zIndex = 40;
+        wallLayer.alpha = isDm ? 1 : 0; // Players don't see walls
+        world.addChild(wallLayer);
+        wallLayerRef.current = wallLayer;
+        wallLayer.sync(walls);
+
+        // ── Centre view ───────────────────────────────────────────────────────
         const mapPixelW = map.gridWidth * map.gridCellPx;
         const mapPixelH = map.gridHeight * map.gridCellPx;
         const fitScale = Math.min(w / mapPixelW, h / mapPixelH);
@@ -188,7 +282,7 @@ export function MapCanvas({
         world.x = (w - mapPixelW * fitScale) / 2;
         world.y = (h - mapPixelH * fitScale) / 2;
 
-        // ── Pan / zoom event listeners ────────────────────────────────────────
+        // ── Stage event listeners ─────────────────────────────────────────────
         app.stage.eventMode = 'static';
         app.stage.hitArea = app.screen;
 
@@ -199,50 +293,232 @@ export function MapCanvas({
         app.stage.on('wheel', _onWheel as (e: FederatedWheelEvent) => void);
       });
 
-    // ── Pointer event handlers (defined as closures so they can reference world) ──
+    // ── Pointer helpers ────────────────────────────────────────────────────
+
+    /** Convert a stage (screen) pointer position to world pixel coords. */
+    function stageToWorld(sx: number, sy: number): Point {
+      const world = worldRef.current!;
+      return {
+        x: (sx - world.x) / world.scale.x,
+        y: (sy - world.y) / world.scale.y,
+      };
+    }
 
     function _onStagePointerDown(e: FederatedPointerEvent) {
-      // Middle-button or right-button → pan
-      if (e.button === 1 || e.button === 2) {
+      const tool = activeToolRef.current;
+
+      // Middle/right button always pans (regardless of tool)
+      if (e.button === 1 || (e.button === 2 && tool === 'select')) {
         panState.current.panning = true;
         panState.current.lastX = e.globalX;
         panState.current.lastY = e.globalY;
         e.preventDefault?.();
+        return;
+      }
+
+      if (e.button === 2) {
+        // Right-click in drawing tools: finish/cancel
+        _handleRightClick(e);
+        return;
+      }
+
+      if (e.button !== 0) return;
+
+      // Left click — route to the active tool
+      switch (tool) {
+        case 'fog':
+          _handleFogClick(e);
+          break;
+        case 'wall':
+          _handleWallClick(e);
+          break;
+        case 'light':
+          _handleLightClick(e);
+          break;
+        default:
+          break; // select / grid: TokenLayer handles pointer events internally
       }
     }
 
     function _onStagePointerMove(e: FederatedPointerEvent) {
-      if (!panState.current.panning || !worldRef.current) return;
-      const dx = e.globalX - panState.current.lastX;
-      const dy = e.globalY - panState.current.lastY;
-      worldRef.current.x += dx;
-      worldRef.current.y += dy;
-      panState.current.lastX = e.globalX;
-      panState.current.lastY = e.globalY;
+      if (panState.current.panning && worldRef.current) {
+        const dx = e.globalX - panState.current.lastX;
+        const dy = e.globalY - panState.current.lastY;
+        worldRef.current.x += dx;
+        worldRef.current.y += dy;
+        panState.current.lastX = e.globalX;
+        panState.current.lastY = e.globalY;
+        return;
+      }
+
+      const tool = activeToolRef.current;
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+
+      if (tool === 'fog' && fogLayerRef.current) {
+        fogDraw.current.cursorPt = worldPt;
+        const opts = fogOptsRef.current;
+        fogLayerRef.current.setDrawingPreview(opts.shape, fogDraw.current.points, worldPt);
+      } else if (tool === 'wall' && wallLayerRef.current) {
+        wallDraw.current.cursorPt = worldPt;
+        wallLayerRef.current.setDrawingPreview(wallDraw.current.points, worldPt);
+      } else if (tool === 'light' && lightLayerRef.current) {
+        lightDraw.current.cursorPt = worldPt;
+        const opts = lightOptsRef.current;
+        lightLayerRef.current.setPlacementPreview(
+          worldPt,
+          opts.brightRadius,
+          opts.dimRadius,
+          opts.color,
+        );
+      }
     }
 
     function _onStagePointerUp() {
       panState.current.panning = false;
     }
 
+    // ── Fog tool ────────────────────────────────────────────────────────────
+
+    function _handleFogClick(e: FederatedPointerEvent) {
+      if (!fogLayerRef.current || !worldRef.current) return;
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+
+      // Double-click: close polygon and commit
+      if (e.detail === 2 && fogDraw.current.points.length >= 3) {
+        _commitFog();
+        return;
+      }
+
+      fogDraw.current.active = true;
+      fogDraw.current.points = [...fogDraw.current.points, worldPt];
+      const opts = fogOptsRef.current;
+
+      // For rectangle/circle, two points is enough to commit
+      if (
+        (opts.shape === 'rectangle' || opts.shape === 'circle') &&
+        fogDraw.current.points.length === 2
+      ) {
+        _commitFog();
+      } else {
+        fogLayerRef.current.setDrawingPreview(
+          opts.shape,
+          fogDraw.current.points,
+          fogDraw.current.cursorPt,
+        );
+      }
+    }
+
+    function _commitFog() {
+      const pts = fogDraw.current.points;
+      const opts = fogOptsRef.current;
+      if (pts.length < 2) {
+        _cancelFog();
+        return;
+      }
+
+      drawingCbRef.current?.onFogCreate?.(opts.shape, pts, opts.revealOnDraw);
+      _cancelFog();
+    }
+
+    function _cancelFog() {
+      fogDraw.current = { active: false, points: [], cursorPt: null };
+      fogLayerRef.current?.clearPreview();
+    }
+
+    // ── Wall tool ───────────────────────────────────────────────────────────
+
+    function _handleWallClick(e: FederatedPointerEvent) {
+      if (!wallLayerRef.current || !worldRef.current) return;
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+
+      // Double-click: end the chain at this point (don't add duplicate)
+      if (e.detail === 2) {
+        // Emit the last segment if there are at least 2 points
+        if (wallDraw.current.points.length >= 2) {
+          _flushWallSegments();
+        }
+        _cancelWall();
+        return;
+      }
+
+      wallDraw.current.active = true;
+      wallDraw.current.points = [...wallDraw.current.points, worldPt];
+
+      // Each new point (beyond the first) creates a wall segment from prev → new
+      if (wallDraw.current.points.length >= 2) {
+        const allPts = wallDraw.current.points;
+        const prev = allPts[allPts.length - 2]!;
+        const cur = allPts[allPts.length - 1]!;
+        const opts = wallOptsRef.current;
+        drawingCbRef.current?.onWallCreate?.(prev, cur, {
+          wallType: opts.wallType,
+          doorState: opts.wallType === 'door' ? opts.doorState : null,
+          blocksVision: opts.blocksVision,
+          blocksMovement: opts.blocksMovement,
+        });
+      }
+
+      wallLayerRef.current.setDrawingPreview(wallDraw.current.points, wallDraw.current.cursorPt);
+    }
+
+    function _flushWallSegments() {
+      // All segments already emitted point-by-point in _handleWallClick
+    }
+
+    function _cancelWall() {
+      wallDraw.current = { active: false, points: [], cursorPt: null };
+      wallLayerRef.current?.clearPreview();
+    }
+
+    // ── Light tool ──────────────────────────────────────────────────────────
+
+    function _handleLightClick(e: FederatedPointerEvent) {
+      if (!lightLayerRef.current || !worldRef.current) return;
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const opts = lightOptsRef.current;
+      drawingCbRef.current?.onLightCreate?.(worldPt, opts);
+    }
+
+    // ── Right-click handling ─────────────────────────────────────────────────
+
+    function _handleRightClick(e: FederatedPointerEvent) {
+      const tool = activeToolRef.current;
+
+      if (tool === 'fog') {
+        if (fogDraw.current.points.length >= 3) {
+          _commitFog();
+        } else {
+          _cancelFog();
+        }
+        return;
+      }
+
+      if (tool === 'wall') {
+        _cancelWall();
+        return;
+      }
+
+      // Pan on right-click in non-drawing tools
+      panState.current.panning = true;
+      panState.current.lastX = e.globalX;
+      panState.current.lastY = e.globalY;
+    }
+
+    // ── Wheel ────────────────────────────────────────────────────────────────
+
     function _onWheel(e: WheelEvent) {
       if (!worldRef.current || !appRef.current) return;
       e.preventDefault();
-
       const scaleChange = -e.deltaY * ZOOM_SPEED;
       const newScale = Math.max(
         MIN_SCALE,
         Math.min(MAX_SCALE, worldRef.current.scale.x + scaleChange),
       );
-
-      // Zoom toward pointer position
       const pointer = appRef.current.renderer.events.pointer;
       const px = pointer.x;
       const py = pointer.y;
-
       const worldBefore = worldRef.current.scale.x;
       const ratio = newScale / worldBefore;
-
       worldRef.current.x = px - (px - worldRef.current.x) * ratio;
       worldRef.current.y = py - (py - worldRef.current.y) * ratio;
       worldRef.current.scale.set(newScale);
@@ -268,19 +544,52 @@ export function MapCanvas({
       worldRef.current = null;
       gridLayerRef.current = null;
       tokenLayerRef.current = null;
+      fogLayerRef.current = null;
+      wallLayerRef.current = null;
+      lightLayerRef.current = null;
       bgSpriteRef.current = null;
       imgDimsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.id]); // Re-init when map changes
+  }, [map.id]);
 
-  // ── React to imageUrl changes (without full PixiJS reinit) ───────────────
+  // ── Keyboard events — finish/cancel drawing ─────────────────────────────
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const tool = activeToolRef.current;
+      if (e.key === 'Escape') {
+        if (tool === 'fog') {
+          fogDraw.current = { active: false, points: [], cursorPt: null };
+          fogLayerRef.current?.clearPreview();
+        } else if (tool === 'wall') {
+          wallDraw.current = { active: false, points: [], cursorPt: null };
+          wallLayerRef.current?.clearPreview();
+        } else if (tool === 'light') {
+          lightDraw.current = { cursorPt: null };
+          lightLayerRef.current?.clearPreview();
+        }
+      }
+      if (e.key === 'Enter' && tool === 'fog') {
+        const pts = fogDraw.current.points;
+        const opts = fogOptsRef.current;
+        if (pts.length >= 3 || (opts.shape !== 'polygon' && pts.length >= 2)) {
+          drawingCbRef.current?.onFogCreate?.(opts.shape, pts, opts.revealOnDraw);
+        }
+        fogDraw.current = { active: false, points: [], cursorPt: null };
+        fogLayerRef.current?.clearPreview();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // ── React to imageUrl changes ────────────────────────────────────────────
 
   useEffect(() => {
     const world = worldRef.current;
     if (!world || !appRef.current) return;
 
-    // Remove old background sprite if any
     if (bgSpriteRef.current) {
       world.removeChild(bgSpriteRef.current);
       bgSpriteRef.current.destroy();
@@ -295,23 +604,14 @@ export function MapCanvas({
           const world = worldRef.current;
           const pixi = appRef.current;
           if (!world || !pixi) return;
-
           const sprite = new Sprite(texture);
-          // Keep native texture dimensions — no stretching
           sprite.width = texture.width;
           sprite.height = texture.height;
           sprite.zIndex = 0;
           world.addChild(sprite);
           bgSpriteRef.current = sprite;
           imgDimsRef.current = { w: texture.width, h: texture.height };
-
-          // Clip the grid to the image bounds
-          gridLayerRef.current?.refresh({
-            clipWidth: texture.width,
-            clipHeight: texture.height,
-          });
-
-          // Fit the view to the new image so the entire map is visible
+          gridLayerRef.current?.refresh({ clipWidth: texture.width, clipHeight: texture.height });
           const vw = pixi.screen.width;
           const vh = pixi.screen.height;
           const fitScale = Math.min(vw / texture.width, vh / texture.height);
@@ -320,13 +620,13 @@ export function MapCanvas({
           world.y = (vh - texture.height * fitScale) / 2;
         })
         .catch(() => {
-          /* no background — fine */
+          /* no background */
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.imageUrl]);
 
-  // ── React to grid setting changes (cellPx, offset) ───────────────────────
+  // ── React to grid setting changes ────────────────────────────────────────
 
   useEffect(() => {
     if (!gridLayerRef.current || !tokenLayerRef.current) return;
@@ -338,7 +638,6 @@ export function MapCanvas({
       offsetX: map.gridOffsetX ?? 0,
       offsetY: map.gridOffsetY ?? 0,
       ...(gridOpacity !== undefined ? { alpha: gridOpacity } : {}),
-      // Preserve clip to the image bounds (set when the image loaded)
       ...(imgDimsRef.current
         ? { clipWidth: imgDimsRef.current.w, clipHeight: imgDimsRef.current.h }
         : {}),
@@ -351,13 +650,10 @@ export function MapCanvas({
       gridWidth: map.gridWidth,
       gridHeight: map.gridHeight,
     });
-
-    // Re-sync tokens so positions are recalculated with the new grid params
     tokenLayerRef.current.sync(tokens);
 
-    // NOTE: The background sprite keeps its native texture dimensions and is
-    // never resized when grid settings change.  Only the grid overlay and
-    // token snap positions change.
+    lightLayerRef.current?.updateCellPx(map.gridCellPx);
+    lightLayerRef.current?.sync(lightSources, map.gridCellPx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     map.gridCellPx,
@@ -368,23 +664,75 @@ export function MapCanvas({
     gridOpacity,
   ]);
 
-  // ── Sync tokens when props change (without reinitialising PixiJS) ────────
+  // ── Sync tokens ─────────────────────────────────────────────────────────
 
   useEffect(() => {
     tokenLayerRef.current?.sync(tokens);
   }, [tokens]);
 
-  // ── Update playerTokenId / callbacks when they change ───────────────────
-
-  // (TokenLayer stores callback refs internally; for now we sync the whole layer)
   useEffect(() => {
     if (!tokenLayerRef.current) return;
     tokenLayerRef.current.updateOptions({ playerTokenId, isDm });
     tokenLayerRef.current.sync(tokens);
+    // Update wall layer visibility
+    if (wallLayerRef.current) {
+      wallLayerRef.current.alpha = isDm ? 1 : 0;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerTokenId, isDm]);
 
-  // ── Debug overlay ref callback ───────────────────────────────────────────
+  // ── Sync fog regions ─────────────────────────────────────────────────────
+
+  useEffect(() => {
+    fogLayerRef.current?.sync(fogRegions);
+  }, [fogRegions]);
+
+  // ── Sync walls ───────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    wallLayerRef.current?.sync(walls);
+  }, [walls]);
+
+  // ── Sync light sources ───────────────────────────────────────────────────
+
+  useEffect(() => {
+    lightLayerRef.current?.sync(lightSources);
+  }, [lightSources]);
+
+  // ── Tool change — clear any in-progress drawing ───────────────────────────
+
+  useEffect(() => {
+    // When tool switches away from fog/wall/light, clear in-progress drawing
+    if (activeTool !== 'fog') {
+      fogDraw.current = { active: false, points: [], cursorPt: null };
+      fogLayerRef.current?.clearPreview();
+    }
+    if (activeTool !== 'wall') {
+      wallDraw.current = { active: false, points: [], cursorPt: null };
+      wallLayerRef.current?.clearPreview();
+    }
+    if (activeTool !== 'light') {
+      lightDraw.current = { cursorPt: null };
+      lightLayerRef.current?.clearPreview();
+    }
+    // Update fog layer isDm (in case we need different rendering for tool mode)
+    // Nothing to update here — isDm covers this already
+  }, [activeTool]);
+
+  // ── Cursor style based on active tool ─────────────────────────────────────
+
+  const cursorStyle = (() => {
+    switch (activeTool) {
+      case 'fog':
+        return 'crosshair';
+      case 'wall':
+        return 'crosshair';
+      case 'light':
+        return 'cell';
+      default:
+        return 'default';
+    }
+  })();
 
   const canvasStyle: React.CSSProperties = {
     width: width ? `${width}px` : '100%',
@@ -394,18 +742,16 @@ export function MapCanvas({
     position: 'relative',
     background: '#1a1a2e',
     borderRadius: '0.5rem',
-    cursor: 'default',
+    cursor: cursorStyle,
   };
 
-  // Prevent context menu on right-click (used for pan)
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
   }, []);
 
-  // ── HTML5 drag-and-drop — accept token drops from the Token Bar ──────
+  // ── HTML5 drag-and-drop ──────────────────────────────────────────────────
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    // Only accept if the drag carries our custom MIME type
     if (e.dataTransfer.types.includes(TOKEN_DRAG_MIME)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
@@ -426,7 +772,6 @@ export function MapCanvas({
       }
       if (data.source !== 'token-bar') return;
 
-      // Convert browser client coords → world coords → grid coords
       const world = worldRef.current;
       const app = appRef.current;
       if (!world || !app) return;
@@ -435,18 +780,15 @@ export function MapCanvas({
       const rect = canvasEl.getBoundingClientRect();
       const scale = world.scale.x || 1;
 
-      // Screen → world pixel
       const worldX = (e.clientX - rect.left - world.x) / scale;
       const worldY = (e.clientY - rect.top - world.y) / scale;
 
-      // Snap to grid
       const cellPx = map.gridCellPx;
       const offsetX = map.gridOffsetX ?? 0;
       const offsetY = map.gridOffsetY ?? 0;
       const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
       const grid = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
 
-      // Clamp to map bounds
       const gx = Math.max(0, Math.min(grid.gx, map.gridWidth - (data.width ?? 1)));
       const gy = Math.max(0, Math.min(grid.gy, map.gridHeight - (data.height ?? 1)));
 
@@ -476,6 +818,6 @@ export function MapCanvas({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       aria-label={`VTT map canvas: ${map.name}`}
-    ></div>
+    />
   );
 }

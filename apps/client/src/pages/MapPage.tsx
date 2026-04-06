@@ -99,6 +99,9 @@ import {
   TokenBar,
   DmTokenEditPanel,
   DmGridPanel,
+  DmFogPanel,
+  DmWallPanel,
+  DmLightPanel,
   SessionDock,
   FloatingPanel,
   GameplayHud,
@@ -110,6 +113,13 @@ import type {
   GridPreviewState,
   OverlayPanelId,
 } from '../components/session';
+import type {
+  FogToolOptions,
+  WallToolOptions,
+  LightToolOptions,
+  DrawingCallbacks,
+} from '../components/map/types';
+import type { FogShape, WallType, DoorState, Point } from '@nomenomen/shared';
 import { useChatWidgetStore } from '../stores/chatWidgetStore';
 import { getPresetImageUrl } from '../components/session/tokenPresets';
 
@@ -396,6 +406,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitInitiativeSet,
     emitCombatStart,
     emitCombatEnd,
+    emitFogCreate,
+    emitFogUpdate,
+    emitFogDelete,
+    emitWallCreate,
+    emitLightCreate,
+    emitLightDelete,
   } = useSessionSocket({ campaignId, mapId: activeMapId });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
@@ -753,6 +769,118 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     setGridPreview(null);
     setActiveTool('select');
   }, []);
+
+  // ── Fog / Wall / Light tool options ──────────────────────────────────────
+
+  const [fogToolOptions, setFogToolOptions] = useState<FogToolOptions>({
+    shape: 'polygon',
+    revealOnDraw: false,
+  });
+
+  const [wallToolOptions, setWallToolOptions] = useState<WallToolOptions>({
+    wallType: 'wall',
+    doorState: 'closed',
+    blocksVision: true,
+    blocksMovement: true,
+  });
+
+  const [lightToolOptions, setLightToolOptions] = useState<LightToolOptions>({
+    brightRadius: 4,
+    dimRadius: 8,
+    color: '#ffa040',
+    intensity: 1,
+  });
+
+  // ── Drawing callbacks (fog/wall/light create via socket) ──────────────────
+
+  const handleFogCreate = useCallback(
+    (shape: FogShape, points: Point[], revealed: boolean) => {
+      if (!activeMapId) return;
+      emitFogCreate({ shape, points, revealed });
+    },
+    [activeMapId, emitFogCreate],
+  );
+
+  const handleWallCreate = useCallback(
+    (
+      start: Point,
+      end: Point,
+      opts: Omit<WallToolOptions, 'doorState'> & { doorState: DoorState | null },
+    ) => {
+      if (!activeMapId) return;
+      emitWallCreate({
+        wallType: opts.wallType,
+        doorState: opts.doorState,
+        start,
+        end,
+        blocksVision: opts.blocksVision,
+        blocksMovement: opts.blocksMovement,
+      });
+    },
+    [activeMapId, emitWallCreate],
+  );
+
+  const handleLightCreate = useCallback(
+    (position: Point, opts: LightToolOptions) => {
+      if (!activeMapId) return;
+      emitLightCreate({
+        tokenId: null,
+        lightType: 'bright',
+        position,
+        brightRadius: opts.brightRadius,
+        dimRadius: opts.dimRadius,
+        color: opts.color,
+        intensity: opts.intensity,
+      });
+    },
+    [activeMapId, emitLightCreate],
+  );
+
+  const handleFogToggleReveal = useCallback(
+    (fogRegionId: string, revealed: boolean) => {
+      emitFogUpdate(fogRegionId, { revealed });
+    },
+    [emitFogUpdate],
+  );
+
+  const handleLightDeleteFromCanvas = useCallback(
+    (lightSourceId: string) => {
+      emitLightDelete(lightSourceId);
+    },
+    [emitLightDelete],
+  );
+
+  const drawingCallbacks: DrawingCallbacks = {
+    onFogCreate: handleFogCreate,
+    onWallCreate: handleWallCreate,
+    onLightCreate: handleLightCreate,
+    onFogToggleReveal: handleFogToggleReveal,
+    onLightDelete: handleLightDeleteFromCanvas,
+  };
+
+  // ── Fog All / Clear All fog helpers ──────────────────────────────────────
+
+  const handleFogAll = useCallback(() => {
+    if (!activeMapId || !data?.map) return;
+    const { map: m } = data;
+    // Cover the entire map with a single rectangle fog region
+    const totalW = m.gridWidth * m.gridCellPx;
+    const totalH = m.gridHeight * m.gridCellPx;
+    emitFogCreate({
+      shape: 'rectangle',
+      points: [
+        { x: 0, y: 0 },
+        { x: totalW, y: totalH },
+      ],
+      revealed: false,
+    });
+  }, [activeMapId, data, emitFogCreate]);
+
+  const handleClearAllFog = useCallback(() => {
+    for (const region of fogRegions) {
+      emitFogDelete(region.id);
+    }
+  }, [fogRegions, emitFogDelete]);
 
   // ── Initiative turn management ────────────────────────────────────────────
   //
@@ -1450,6 +1578,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         walls={walls}
         lightSources={lightSources}
         terrainZones={terrainZones}
+        activeTool={session.isDm ? activeTool : 'select'}
+        fogToolOptions={fogToolOptions}
+        wallToolOptions={wallToolOptions}
+        lightToolOptions={lightToolOptions}
+        drawingCallbacks={session.isDm ? drawingCallbacks : undefined}
       />
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
@@ -1513,6 +1646,35 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               onCancel={handleGridCancel}
               isSaving={updateMapMutation.isPending}
               initialOpacity={sessionGridOpacity}
+            />
+          )}
+
+          {/* Fog tool panel — opens when the ☁ Fog tool is active */}
+          {activeTool === 'fog' && (
+            <DmFogPanel
+              options={fogToolOptions}
+              onChange={setFogToolOptions}
+              onFogAll={handleFogAll}
+              onClearAll={handleClearAllFog}
+              regionCount={fogRegions.length}
+            />
+          )}
+
+          {/* Wall tool panel — opens when the ▥ Wall tool is active */}
+          {activeTool === 'wall' && (
+            <DmWallPanel
+              options={wallToolOptions}
+              onChange={setWallToolOptions}
+              wallCount={walls.length}
+            />
+          )}
+
+          {/* Light tool panel — opens when the ☀ Light tool is active */}
+          {activeTool === 'light' && (
+            <DmLightPanel
+              options={lightToolOptions}
+              onChange={setLightToolOptions}
+              lightCount={lightSources.length}
             />
           )}
         </>

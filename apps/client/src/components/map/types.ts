@@ -10,7 +10,58 @@ import type {
   LightSource,
   TerrainZone,
   TokenType,
+  FogShape,
+  WallType,
+  DoorState,
+  Point,
 } from '@nomenomen/shared';
+
+import type { DmTool } from '../session/types';
+
+// ── DM drawing tool state ──────────────────────────────────────────────────
+
+/** Options for the fog drawing tool currently active in the DM toolbar. */
+export interface FogToolOptions {
+  shape: FogShape;
+  /** Whether newly drawn regions start as revealed (true) or hidden (false). */
+  revealOnDraw: boolean;
+}
+
+/** Options for the wall drawing tool currently active in the DM toolbar. */
+export interface WallToolOptions {
+  wallType: WallType;
+  doorState: DoorState;
+  blocksVision: boolean;
+  blocksMovement: boolean;
+}
+
+/** Options for the light placement tool currently active in the DM toolbar. */
+export interface LightToolOptions {
+  brightRadius: number;
+  dimRadius: number;
+  color: string;
+  intensity: number;
+}
+
+/** Callbacks fired by MapCanvas when DM drawing tools commit shapes/placements. */
+export interface DrawingCallbacks {
+  /** Called when DM finishes drawing a fog region. points are in world pixels. */
+  onFogCreate?: (shape: FogShape, points: Point[], revealed: boolean) => void;
+  /** Called when DM creates a wall segment. start/end are in world pixels. */
+  onWallCreate?: (
+    start: Point,
+    end: Point,
+    options: Omit<WallToolOptions, 'doorState'> & { doorState: DoorState | null },
+  ) => void;
+  /** Called when DM places a light source. position is in world pixels. */
+  onLightCreate?: (position: Point, options: LightToolOptions) => void;
+  /** Called when DM right-clicks an existing fog region — toggles revealed state. */
+  onFogToggleReveal?: (fogRegionId: string, revealed: boolean) => void;
+  /** Called when DM right-clicks an existing wall — toggles door state. */
+  onWallToggleDoor?: (wallId: string, newDoorState: DoorState) => void;
+  /** Called when DM right-clicks an existing light — deletes it. */
+  onLightDelete?: (lightSourceId: string) => void;
+}
 
 /** Viewport transform state (pan + zoom). */
 export interface Viewport {
@@ -78,12 +129,11 @@ export interface MapCanvasProps {
     gridY: number,
   ) => void;
 
-  // ── Map subsystem state (Phase 5 — realtime-wired, rendering pending) ──
+  // ── Map subsystem state (Phase 6 — rendered) ───────────────────────────
 
   /**
    * Fog of war regions for this map.
    * Hydrated from `map:state` on join; kept live by `fog:create/update/delete` events.
-   * Rendering implementation pending (Phase 6 canvas work).
    */
   fogRegions?: FogRegion[];
 
@@ -104,6 +154,31 @@ export interface MapCanvasProps {
    * Hydrated from `map:state` on join; kept live by `terrain:create/update/delete` events.
    */
   terrainZones?: TerrainZone[];
+
+  // ── DM drawing tool integration ─────────────────────────────────────────
+
+  /**
+   * The currently active DM tool.  Drives pointer event handling:
+   * 'select'  → normal token drag behaviour
+   * 'fog'     → click/drag to draw fog regions
+   * 'wall'    → click chain to place wall segments
+   * 'light'   → click to place light sources
+   * 'grid'    → grid panel open (no canvas interaction change)
+   * others    → ignored (no special canvas behaviour yet)
+   */
+  activeTool?: DmTool;
+
+  /** Current fog tool settings (shape, reveal mode). */
+  fogToolOptions?: FogToolOptions;
+
+  /** Current wall tool settings (type, blocks vision/movement). */
+  wallToolOptions?: WallToolOptions;
+
+  /** Current light tool settings (radii, color, intensity). */
+  lightToolOptions?: LightToolOptions;
+
+  /** Callbacks for when DM drawing operations complete. */
+  drawingCallbacks?: DrawingCallbacks;
 }
 
 /** Callback shape used by the useMapViewport hook. */
