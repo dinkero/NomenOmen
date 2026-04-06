@@ -26,7 +26,7 @@ importers:
       '@3d-dice/dice-box':
         specifier: ^1.1.4
         version: 1.1.4(babylonjs-gltf2interface@5.57.1)
-      '@baldur/shared':
+      '@nomenomen/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@radix-ui/react-dialog':
@@ -108,9 +108,6 @@ importers:
 
   apps/server:
     dependencies:
-      '@baldur/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@fastify/cookie':
         specifier: ^11.0.0
         version: 11.0.2
@@ -126,6 +123,9 @@ importers:
       '@fastify/static':
         specifier: ^9.0.0
         version: 9.0.0
+      '@nomenomen/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@socket.io/redis-adapter':
         specifier: ^8.3.0
         version: 8.3.0(socket.io-adapter@2.5.6)
