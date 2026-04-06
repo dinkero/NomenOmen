@@ -978,7 +978,17 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     (fogRegion: Omit<FogRegion, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
       const socket = socketRef.current;
       if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('fog:create', { mapId: mapIdRef.current, fogRegion: fogRegion as FogRegion });
+      const now = new Date().toISOString();
+      const full: FogRegion = {
+        id: fogRegion.id ?? crypto.randomUUID(),
+        mapId: mapIdRef.current,
+        shape: fogRegion.shape,
+        points: fogRegion.points,
+        revealed: fogRegion.revealed,
+        createdAt: now,
+        updatedAt: now,
+      };
+      socket.emit('fog:create', { mapId: mapIdRef.current, fogRegion: full });
     },
     [],
   );
@@ -1004,7 +1014,20 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     (wall: Omit<Wall, 'id' | 'mapId' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
       const socket = socketRef.current;
       if (!socket?.connected || !mapIdRef.current) return;
-      socket.emit('wall:create', { mapId: mapIdRef.current, wall: wall as Wall });
+      const now = new Date().toISOString();
+      const full: Wall = {
+        id: wall.id ?? crypto.randomUUID(),
+        mapId: mapIdRef.current,
+        wallType: wall.wallType,
+        doorState: wall.doorState,
+        start: wall.start,
+        end: wall.end,
+        blocksVision: wall.blocksVision,
+        blocksMovement: wall.blocksMovement,
+        createdAt: now,
+        updatedAt: now,
+      };
+      socket.emit('wall:create', { mapId: mapIdRef.current, wall: full });
     },
     [],
   );
@@ -1032,9 +1055,23 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     ) => {
       const socket = socketRef.current;
       if (!socket?.connected || !mapIdRef.current) return;
+      const now = new Date().toISOString();
+      const full: LightSource = {
+        id: lightSource.id ?? crypto.randomUUID(),
+        mapId: mapIdRef.current,
+        tokenId: lightSource.tokenId,
+        lightType: lightSource.lightType,
+        position: lightSource.position,
+        brightRadius: lightSource.brightRadius,
+        dimRadius: lightSource.dimRadius,
+        color: lightSource.color,
+        intensity: lightSource.intensity,
+        createdAt: now,
+        updatedAt: now,
+      };
       socket.emit('light:create', {
         mapId: mapIdRef.current,
-        lightSource: lightSource as LightSource,
+        lightSource: full,
       });
     },
     [],

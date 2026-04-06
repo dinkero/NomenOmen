@@ -863,7 +863,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleFogAll = useCallback(() => {
     if (!activeMapId || !data?.map) return;
     const { map: m } = data;
-    // Cover the entire map with a single rectangle fog region
     const totalW = m.gridWidth * m.gridCellPx;
     const totalH = m.gridHeight * m.gridCellPx;
     emitFogCreate({
