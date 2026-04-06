@@ -63,6 +63,33 @@ function HpBar({ current, max }: HpBarProps) {
   );
 }
 
+/**
+ * Five equal-width segments representing 0–100% HP in 20% steps.
+ * Each segment is filled or empty based on whether the corresponding
+ * 20% threshold is still covered by the current HP.
+ *
+ * Example: 55% HP → segments 1–2 filled (≥20%, ≥40%), segment 3 empty (< 60%)
+ */
+function SegmentedHpBar({ current, max }: HpBarProps) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, (current / max) * 100)) : 0;
+  // Segment i (1-based) is filled when pct >= i * 20
+  const filledCount = Math.ceil(pct / 20);
+  const color = hpColor(current, max);
+
+  return (
+    <div className="flex w-full gap-px">
+      {Array.from({ length: 5 }, (_, i) => (
+        <div
+          key={i}
+          className={`h-1.5 flex-1 rounded-sm transition-all ${
+            i < filledCount ? color : 'bg-[var(--color-border)]'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 interface PartyMemberRowProps {
   member: PartyMember;
   isSelected: boolean;
@@ -140,6 +167,11 @@ interface InitiativeRowProps {
 }
 
 function InitiativeRow({ entry, index }: InitiativeRowProps) {
+  const hpBar = entry.isPlayer ? (
+    <HpBar current={entry.hpCurrent} max={entry.hpMax} />
+  ) : (
+    <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
+  );
   return (
     <div
       className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition ${
@@ -157,12 +189,21 @@ function InitiativeRow({ entry, index }: InitiativeRowProps) {
       <div
         className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold"
         style={{
-          backgroundColor: entry.portraitUrl ? undefined : (entry.color ?? '#5b8dd9'),
+          backgroundColor: entry.portraitUrl
+            ? '#000000'
+            : entry.isPlayer
+              ? (entry.color ?? '#5b8dd9')
+              : '#ffffff',
           boxShadow: `0 0 0 2px ${entry.color ?? '#5b8dd9'}`,
         }}
       >
         {entry.portraitUrl ? (
-          <img src={entry.portraitUrl} alt={entry.name} className="h-full w-full object-cover" />
+          <img
+            src={entry.portraitUrl}
+            alt={entry.name}
+            className="h-full w-full object-cover"
+            style={entry.isPlayer ? undefined : { filter: 'brightness(0) invert(1)' }}
+          />
         ) : (
           <span className="text-white drop-shadow-sm">{entry.name.charAt(0).toUpperCase()}</span>
         )}
@@ -182,7 +223,7 @@ function InitiativeRow({ entry, index }: InitiativeRowProps) {
             {entry.initiative}
           </span>
         </div>
-        <HpBar current={entry.hpCurrent} max={entry.hpMax} />
+        {hpBar}
       </div>
 
       {/* Active turn indicator */}

@@ -218,6 +218,7 @@ export function useSessionData({
     };
 
     return [...tokens]
+      .filter((t) => t.tokenType !== 'object')
       .map((t): InitiativeEntry => {
         // Deterministic pseudo-initiative: use token id hash for stable order
         const pseudoInit = ((t.id.charCodeAt(0) * 7) % 20) + 1;
