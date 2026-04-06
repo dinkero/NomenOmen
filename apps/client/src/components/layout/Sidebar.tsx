@@ -104,7 +104,7 @@ export function Sidebar() {
           }}
           className="text-shimmer-gold"
         >
-          BALDUR
+          NomenOmen
         </span>
       </div>
 

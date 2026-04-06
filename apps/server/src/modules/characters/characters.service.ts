@@ -33,7 +33,7 @@ import type {
   UpdateCharacterInput,
   SpeedMap,
   CharacterSource,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

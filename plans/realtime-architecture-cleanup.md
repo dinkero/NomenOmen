@@ -470,7 +470,7 @@ flowchart LR
 
 **Files Changed:**
 - `apps/client/src/stores/sessionStore.ts` — 12 new fog/wall/light/terrain mutation actions added to interface and implementation; `initialState` Omit type updated
-- `apps/client/src/hooks/useSessionSocket.ts` — 12 new event handlers registered/deregistered; 12 new emit helpers returned; 12 new type imports from `@baldur/shared`
+- `apps/client/src/hooks/useSessionSocket.ts` — 12 new event handlers registered/deregistered; 12 new emit helpers returned; 12 new type imports from `@nomenomen/shared`
 - `apps/client/src/components/map/types.ts` — `MapCanvasProps` extended with optional `fogRegions`, `walls`, `lightSources`, `terrainZones` props; shared entity types imported
 - `apps/client/src/pages/MapPage.tsx` — 4 new store selector reads (fogRegions, walls, lightSources, terrainZones); all 4 passed to `MapCanvas` as props
 

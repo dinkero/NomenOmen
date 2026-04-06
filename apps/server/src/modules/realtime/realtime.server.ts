@@ -8,10 +8,10 @@ import Redis from 'ioredis';
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/index.js';
-import type { BaldurIO } from './realtime.types.js';
+import type { NomenOmenIO } from './realtime.types.js';
 import { registerSocketHandlers } from './realtime.handlers.js';
 
-let _io: BaldurIO | null = null;
+let _io: NomenOmenIO | null = null;
 
 /**
  * Initialise the Socket.io server, attach it to the Fastify HTTP server,
@@ -21,7 +21,7 @@ let _io: BaldurIO | null = null;
  * Must be called **after** `app.listen()` so the underlying http.Server
  * is available.
  */
-export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO> {
+export async function initRealtimeServer(app: FastifyInstance): Promise<NomenOmenIO> {
   if (_io) return _io;
 
   const config = env();
@@ -30,7 +30,7 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO
   const origins = config.CORS_ORIGIN.split(',').map((o) => o.trim());
 
   // ── Create Socket.io server ─────────────────────────────────────────────
-  const io: BaldurIO = new Server(app.server, {
+  const io: NomenOmenIO = new Server(app.server, {
     cors: {
       origin: origins,
       methods: ['GET', 'POST'],
@@ -139,7 +139,7 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<BaldurIO
  * Return the singleton Socket.io server instance.
  * Throws if {@link initRealtimeServer} has not been called yet.
  */
-export function getIO(): BaldurIO {
+export function getIO(): NomenOmenIO {
   if (!_io) {
     throw new Error('Socket.io server not initialised. Call initRealtimeServer() first.');
   }

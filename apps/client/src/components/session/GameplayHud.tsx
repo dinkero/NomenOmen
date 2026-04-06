@@ -39,7 +39,7 @@ import type {
   UpdateItemInput,
   SrdSpell,
 } from '../../types';
-import { ABILITY_NAMES, ABILITY_ABBREVIATIONS, abilityModifier } from '@baldur/shared';
+import { ABILITY_NAMES, ABILITY_ABBREVIATIONS, abilityModifier } from '@nomenomen/shared';
 import { formatModifier } from '../../utils/format';
 
 // ── Types ────────────────────────────────────────────────────────────────────

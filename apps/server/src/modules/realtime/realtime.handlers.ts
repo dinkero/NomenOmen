@@ -45,7 +45,7 @@ import {
   diceResultPayloadSchema,
   cursorMovePayloadSchema,
   mapChangePayloadSchema,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 import type {
   MapStatePayload,
@@ -67,11 +67,11 @@ import type {
   Point,
   CampaignRole,
   WS_EVENTS,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
-import { WS_EVENTS as EV } from '@baldur/shared';
+import { WS_EVENTS as EV } from '@nomenomen/shared';
 
-import type { BaldurIO, BaldurSocket } from './realtime.types.js';
+import type { NomenOmenIO, NomenOmenSocket } from './realtime.types.js';
 import { campaignRoom, mapRoom } from './realtime.types.js';
 import {
   SocketAuthError,
@@ -198,7 +198,7 @@ function debugRT(stage: string, details: Record<string, unknown>): void {
 
 // ── Error helper ────────────────────────────────────────────────────────────
 
-function emitError(socket: BaldurSocket, code: string, message: string): void {
+function emitError(socket: NomenOmenSocket, code: string, message: string): void {
   socket.emit(EV.ERROR, { code, message });
 }
 
@@ -207,7 +207,7 @@ function emitError(socket: BaldurSocket, code: string, message: string): void {
  * to the requesting socket rather than crashing the server.
  */
 function guard(
-  socket: BaldurSocket,
+  socket: NomenOmenSocket,
   fn: () => Promise<void>,
 ): void {
   fn().catch((err: unknown) => {
@@ -251,7 +251,7 @@ function guard(
  * in the socket payload, matching the HTTP campaign detail response shape.
  */
 async function broadcastCampaignPlayers(
-  io: BaldurIO,
+  io: NomenOmenIO,
   campaignId: string,
 ): Promise<void> {
   const db = getDb();
@@ -329,8 +329,8 @@ async function fetchMapState(
  * Register all event handlers for a newly connected socket.
  */
 export function registerSocketHandlers(
-  io: BaldurIO,
-  socket: BaldurSocket,
+  io: NomenOmenIO,
+  socket: NomenOmenSocket,
 ): void {
   const userId = socket.data.userId;
   const username = socket.data.username;

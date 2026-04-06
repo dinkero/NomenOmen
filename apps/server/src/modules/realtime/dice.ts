@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 // Supports expressions like: 2d6+3, 1d20, 3d8-1, d20, 1d100+0
 
-import type { DiceRollResult, DieGroup } from '@baldur/shared';
+import type { DiceRollResult, DieGroup } from '@nomenomen/shared';
 
 const DICE_EXPR_RE =
   /^(?:(\d+)d(\d+)|d(\d+))(([+-]\d+)*)$/i;

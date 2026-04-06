@@ -2,7 +2,7 @@
 // Map canvas local types — Milestones 3-4
 // ---------------------------------------------------------------------------
 
-import type { MapToken, GameMap, FogRegion, Wall, LightSource, TerrainZone } from '@baldur/shared';
+import type { MapToken, GameMap, FogRegion, Wall, LightSource, TerrainZone } from '@nomenomen/shared';
 
 /** Viewport transform state (pan + zoom). */
 export interface Viewport {

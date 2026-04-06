@@ -8,7 +8,7 @@ import { useCampaign } from './useCampaigns';
 import { useCharacter } from './useCharacters';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionStore } from '../stores/sessionStore';
-import type { PresenceEntry } from '@baldur/shared';
+import type { PresenceEntry } from '@nomenomen/shared';
 import type { CanvasToken } from '../components/map/types';
 import type { PartyMember, InitiativeEntry, SessionInfo } from '../components/session/types';
 import type { Campaign, GameMap } from '../types';

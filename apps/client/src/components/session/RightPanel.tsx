@@ -13,7 +13,7 @@ import type {
   CharacterAbilityScores,
   CharacterClass,
 } from '../../types';
-import { ABILITY_NAMES, ABILITY_LABELS, abilityModifier } from '@baldur/shared';
+import { ABILITY_NAMES, ABILITY_LABELS, abilityModifier } from '@nomenomen/shared';
 import { formatModifier } from '../../utils/format';
 
 // ── Types ────────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// @baldur/server — Entry point — Milestone 1
+// @nomenomen/server — Entry point — Milestone 1
 // ---------------------------------------------------------------------------
 
 // Load .env file BEFORE any other imports that use env vars.
@@ -47,7 +47,7 @@ async function main() {
   // Start listening
   try {
     await app.listen({ port: config.PORT, host: '0.0.0.0' });
-    app.log.info(`🎲 BALDUR server listening on http://0.0.0.0:${config.PORT}`);
+    app.log.info(`🎲 NomenOmen server listening on http://0.0.0.0:${config.PORT}`);
 
     // Initialise Socket.io AFTER listen() so app.server is bound
     await initRealtimeServer(app);

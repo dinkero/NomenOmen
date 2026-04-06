@@ -6,7 +6,7 @@ import type { Server, Socket } from 'socket.io';
 import type {
   ServerToClientEvents,
   ClientToServerEvents,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 /** Inter-server events for the Redis adapter (no custom events needed). */
 export type InterServerEvents = Record<string, never>;
@@ -20,7 +20,7 @@ export interface SocketData {
 }
 
 /** Typed Socket.io server instance. */
-export type BaldurIO = Server<
+export type NomenOmenIO = Server<
   ClientToServerEvents,
   ServerToClientEvents,
   InterServerEvents,
@@ -28,7 +28,7 @@ export type BaldurIO = Server<
 >;
 
 /** Typed individual socket. */
-export type BaldurSocket = Socket<
+export type NomenOmenSocket = Socket<
   ClientToServerEvents,
   ServerToClientEvents,
   InterServerEvents,

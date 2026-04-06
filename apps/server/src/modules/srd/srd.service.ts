@@ -30,7 +30,7 @@ import type {
   SrdClassResponse,
   SrdSpellQuerySchema,
   SrdItemQuerySchema,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── DTO mappers ────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
-import { loginSchema } from '@baldur/shared';
+import { loginSchema } from '@nomenomen/shared';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiRequestError } from '../../services/api';
 

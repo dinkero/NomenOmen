@@ -1,4 +1,4 @@
-# BALDUR — Milestone 1: Foundation Implementation Plan
+# NomenOmen — Milestone 1: Foundation Implementation Plan
 
 > **Source documents:** [architecture.md](architecture.md) · [implementation-roadmap.md](implementation-roadmap.md)  
 > **Scope:** User auth, campaign CRUD, character CRUD, monorepo scaffolding, Docker stack, basic React UI shell.  
@@ -12,7 +12,7 @@ Only the files/directories that **must exist at the end of M1** are listed.
 Directories marked with `(stub)` contain an `index.ts` barrel export but no real logic yet — they exist only to establish the package boundary for future milestones.
 
 ```
-baldur/
+nomenomen/
 ├── apps/
 │   ├── client/                              # React SPA (Vite)
 │   │   ├── src/
@@ -62,7 +62,7 @@ baldur/
 │   │   │   ├── utils/
 │   │   │   │   └── format.ts
 │   │   │   └── types/
-│   │   │       └── index.ts                 # Re-exports from @baldur/shared
+│   │   │       └── index.ts                 # Re-exports from @nomenomen/shared
 │   │   ├── public/
 │   │   ├── index.html
 │   │   ├── vite.config.ts
@@ -115,7 +115,7 @@ baldur/
 │       └── package.json
 │
 ├── packages/
-│   └── shared/                              # @baldur/shared
+│   └── shared/                              # @nomenomen/shared
 │       ├── src/
 │       │   ├── types/
 │       │   │   ├── user.ts
@@ -162,17 +162,17 @@ baldur/
 
 | Package | Path | Workspace Name |
 |---|---|---|
-| Root | `/` | `baldur` (private) |
-| Shared library | `packages/shared` | `@baldur/shared` |
-| Server app | `apps/server` | `@baldur/server` |
-| Client app | `apps/client` | `@baldur/client` |
+| Root | `/` | `nomenomen` (private) |
+| Shared library | `packages/shared` | `@nomenomen/shared` |
+| Server app | `apps/server` | `@nomenomen/server` |
+| Client app | `apps/client` | `@nomenomen/client` |
 
 ### 2.2 Root `package.json`
 
 ```jsonc
 {
   "private": true,
-  "name": "baldur",
+  "name": "nomenomen",
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
@@ -218,7 +218,7 @@ packages:
   - "packages/*"
 ```
 
-### 2.5 `@baldur/shared` Dependencies
+### 2.5 `@nomenomen/shared` Dependencies
 
 | Dependency | Version | Purpose |
 |---|---|---|
@@ -227,7 +227,7 @@ packages:
 
 No runtime framework dependencies. This package is pure TypeScript types, Zod schemas, and small utility functions.
 
-### 2.6 `@baldur/server` Dependencies
+### 2.6 `@nomenomen/server` Dependencies
 
 | Dependency | Version | Purpose |
 |---|---|---|
@@ -247,9 +247,9 @@ No runtime framework dependencies. This package is pure TypeScript types, Zod sc
 | `pino-pretty` | ^13.x | Dev log formatting (devDep) |
 | `ioredis` | ^5.x | Redis client for refresh token storage |
 | `nanoid` | ^5.x | Invite code generation |
-| `@baldur/shared` | `workspace:*` | Shared types and schemas |
+| `@nomenomen/shared` | `workspace:*` | Shared types and schemas |
 
-### 2.7 `@baldur/client` Dependencies
+### 2.7 `@nomenomen/client` Dependencies
 
 | Dependency | Version | Purpose |
 |---|---|---|
@@ -272,7 +272,7 @@ No runtime framework dependencies. This package is pure TypeScript types, Zod sc
 | `lucide-react` | ^0.400 | Icon library |
 | `vite` | ^6.x | Build tool (devDep) |
 | `@vitejs/plugin-react` | ^4.x | React plugin for Vite (devDep) |
-| `@baldur/shared` | `workspace:*` | Shared types and schemas |
+| `@nomenomen/shared` | `workspace:*` | Shared types and schemas |
 
 ---
 
@@ -488,8 +488,8 @@ flowchart TD
 5. Create directory structure: `apps/client/`, `apps/server/`, `packages/shared/`, `docker/`
 6. Create `.env.example` with all required environment variables
 
-### Phase 1 — Shared Package (`@baldur/shared`)
-1. Initialize `packages/shared/package.json` with name `@baldur/shared`
+### Phase 1 — Shared Package (`@nomenomen/shared`)
+1. Initialize `packages/shared/package.json` with name `@nomenomen/shared`
 2. Create `tsconfig.json` extending root base
 3. Implement shared types: `User`, `Campaign`, `CampaignPlayer`, `Character`, `CharacterAbilityScores`, `CharacterClass`
 4. Implement Zod schemas: `registerSchema`, `loginSchema`, `createCampaignSchema`, `joinCampaignSchema`, `createCharacterSchema`, `updateCharacterSchema`, `abilityScoresSchema`
@@ -582,7 +582,7 @@ NODE_ENV=development
 LOG_LEVEL=debug
 
 # Database
-DATABASE_URL=postgres://baldur:baldur_dev@localhost:5432/baldur
+DATABASE_URL=postgres://nomenomen:nomenomen_dev@localhost:5432/nomenomen
 
 # Redis
 REDIS_URL=redis://localhost:6379
@@ -636,4 +636,4 @@ VITE_API_URL=http://localhost:3001/api/v1
 | Client component tests | Vitest + React Testing Library | Login form, character create wizard |
 | E2E smoke test | Playwright | Register → Login → Create Campaign → Create Character |
 
-Server integration tests should use a separate `baldur_test` database, wiped between test suites via `TRUNCATE`.
+Server integration tests should use a separate `nomenomen_test` database, wiped between test suites via `TRUNCATE`.

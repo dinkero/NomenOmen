@@ -11,18 +11,18 @@ services:
   # ── PostgreSQL 16 ────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: baldur-postgres
+    container_name: nomenomen-postgres
     restart: unless-stopped
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: baldur
-      POSTGRES_PASSWORD: baldur_dev
-      POSTGRES_DB: baldur
+      POSTGRES_USER: nomenomen
+      POSTGRES_PASSWORD: nomenomen_dev
+      POSTGRES_DB: nomenomen
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U baldur -d baldur"]
+      test: ["CMD-SHELL", "pg_isready -U nomenomen -d nomenomen"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -31,7 +31,7 @@ services:
   # ── Redis 7 ──────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: baldur-redis
+    container_name: nomenomen-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -48,7 +48,7 @@ services:
   # Not consumed by M1 endpoints but included for forward-compatibility.
   minio:
     image: minio/minio:latest
-    container_name: baldur-minio
+    container_name: nomenomen-minio
     restart: unless-stopped
     ports:
       - "9000:9000"   # S3 API

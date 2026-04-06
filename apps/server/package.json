@@ -1,5 +1,5 @@
 {
-  "name": "@baldur/server",
+  "name": "@nomenomen/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "db:fix": "tsx src/db/migrations/apply-missing.ts"
   },
   "dependencies": {
-    "@baldur/shared": "workspace:*",
+    "@nomenomen/shared": "workspace:*",
     "@fastify/cookie": "^11.0.0",
     "@fastify/cors": "^10.0.0",
     "@fastify/jwt": "^9.0.0",

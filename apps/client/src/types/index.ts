@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Client-side type re-exports from @baldur/shared — Milestones 1-4
+// Client-side type re-exports from @nomenomen/shared — Milestones 1-4
 // ---------------------------------------------------------------------------
 
 export type {
@@ -116,5 +116,5 @@ export type {
   PresenceEntry,
   MapChangePayload,
   CampaignPlayersUpdatePayload,
-} from '@baldur/shared';
-export { WS_EVENTS } from '@baldur/shared';
+} from '@nomenomen/shared';
+export { WS_EVENTS } from '@nomenomen/shared';

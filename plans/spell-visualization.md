@@ -1,4 +1,4 @@
-# BALDUR — Spell Visualization & Interaction System
+# NomenOmen — Spell Visualization & Interaction System
 
 ## Architecture Supplement — How Every Spell Type Renders on the Map
 

@@ -4,7 +4,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as mapService from '../services/map.service';
-import type { CreateMapInput, UpdateMapInput, CreateTokenInput, UpdateTokenInput } from '@baldur/shared';
+import type { CreateMapInput, UpdateMapInput, CreateTokenInput, UpdateTokenInput } from '@nomenomen/shared';
 
 // ── Query key factory ─────────────────────────────────────────────────────
 

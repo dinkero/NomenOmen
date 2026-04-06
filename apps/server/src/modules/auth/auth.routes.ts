@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { registerSchema, loginSchema, refreshSchema } from '@baldur/shared';
+import { registerSchema, loginSchema, refreshSchema } from '@nomenomen/shared';
 
 import * as authService from './auth.service.js';
 

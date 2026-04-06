@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import type { FastifyInstance } from 'fastify';
-import { srdSpellQuerySchema, srdItemQuerySchema } from '@baldur/shared';
+import { srdSpellQuerySchema, srdItemQuerySchema } from '@nomenomen/shared';
 import * as srdService from './srd.service.js';
 
 interface IdParam {

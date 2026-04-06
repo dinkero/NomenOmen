@@ -10,12 +10,12 @@ import {
   transferDmSchema,
   setActiveMapSchema,
   assignCharacterSchema,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 import * as campaignsService from './campaigns.service.js';
 import { getIO } from '../realtime/realtime.server.js';
 import { campaignRoom } from '../realtime/realtime.types.js';
-import { WS_EVENTS } from '@baldur/shared';
+import { WS_EVENTS } from '@nomenomen/shared';
 
 // Route param/body types
 interface CampaignParams {

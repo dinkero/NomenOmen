@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 /** localStorage key for the user's 3D dice enabled preference */
-export const DICE_3D_ENABLED_KEY = 'baldur:dice3d:enabled';
+export const DICE_3D_ENABLED_KEY = 'nomenomen:dice3d:enabled';
 
 /**
  * Path to the static dice-box assets directory.

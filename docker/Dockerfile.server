@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# docker/Dockerfile.server — Multi-stage build for @baldur/server
+# docker/Dockerfile.server — Multi-stage build for @nomenomen/server
 # ---------------------------------------------------------------------------
 # Build context: repository root (so pnpm workspace files are accessible)
 # ---------------------------------------------------------------------------
@@ -37,8 +37,8 @@ COPY packages/shared/ packages/shared/
 COPY apps/server/ apps/server/
 
 # Build shared package first, then server
-RUN pnpm --filter @baldur/shared build && \
-    pnpm --filter @baldur/server build
+RUN pnpm --filter @nomenomen/shared build && \
+    pnpm --filter @nomenomen/server build
 
 # ── Stage 3: Production runtime ────────────────────────────────────────────
 FROM node:22-alpine AS runtime

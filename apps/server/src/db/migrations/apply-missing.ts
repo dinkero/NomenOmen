@@ -101,7 +101,7 @@ async function columnExists(tableName: string, columnName: string): Promise<bool
 }
 
 async function main() {
-  console.log('\n🔧 BALDUR — Apply Missing Migrations\n');
+  console.log('\n🔧 NomenOmen — Apply Missing Migrations\n');
 
   // Check which sentinel tables are missing
   const checks: Array<{ table: string; migration: string }> = [

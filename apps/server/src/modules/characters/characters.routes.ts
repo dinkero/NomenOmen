@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import type { FastifyInstance } from 'fastify';
-import { createCharacterSchema, updateCharacterSchema } from '@baldur/shared';
+import { createCharacterSchema, updateCharacterSchema } from '@nomenomen/shared';
 
 import * as charactersService from './characters.service.js';
 

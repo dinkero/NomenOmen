@@ -132,7 +132,7 @@ sequenceDiagram
 | [`MapPage.tsx`](../apps/client/src/pages/MapPage.tsx:422) | Update `handleSendChatMessage` to accept and forward `pendingId`. |
 | [`useSessionSocket.ts`](../apps/client/src/hooks/useSessionSocket.ts:568) | Update `emitChatMessage` signature to accept `pendingId`. Include it in the socket payload. Map it from `handleChatMessage` broadcast into the `SessionChatMessage`. |
 | [`realtime.handlers.ts`](../apps/server/src/modules/realtime/realtime.handlers.ts:906) | Accept optional `pendingId` in `chatMessagePayloadSchema`. Include it in the broadcast `ChatMessage`. |
-| Shared types (`@baldur/shared`) | Add `pendingId?: string` to `ChatMessagePayload` and `ChatMessage` types. |
+| Shared types (`@nomenomen/shared`) | Add `pendingId?: string` to `ChatMessagePayload` and `ChatMessage` types. |
 
 ### Slice B — chatWidgetStore Reset
 

@@ -61,7 +61,7 @@ import type {
   CreateTerrainZoneInput,
   UpdateTerrainZoneInput,
   Point,
-} from '@baldur/shared';
+} from '@nomenomen/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

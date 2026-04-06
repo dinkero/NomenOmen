@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-Most uploaded RPG battle maps have a "baked-in" grid — grid lines are drawn directly on the image. When a DM uploads such a map, BALDUR's overlay grid must align perfectly with the map's existing grid lines. Currently the DM must manually adjust `gridCellPx`, `gridOffsetX`, and `gridOffsetY` by trial and error.
+Most uploaded RPG battle maps have a "baked-in" grid — grid lines are drawn directly on the image. When a DM uploads such a map, NomenOmen's overlay grid must align perfectly with the map's existing grid lines. Currently the DM must manually adjust `gridCellPx`, `gridOffsetX`, and `gridOffsetY` by trial and error.
 
 **Goal**: Automatically detect the map's grid parameters (cell size in pixels, X offset, Y offset) on upload, populate the existing `gridCellPx`/`gridOffsetX`/`gridOffsetY` fields, and allow the DM to verify/fine-tune in the existing DmGridPanel.
 

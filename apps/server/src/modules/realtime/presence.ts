@@ -7,7 +7,7 @@
 // callers can augment with Redis if needed.  For now an in-process Map is
 // pragmatic and avoids extra Redis round-trips on every cursor move.
 
-import type { PresenceEntry } from '@baldur/shared';
+import type { PresenceEntry } from '@nomenomen/shared';
 
 interface PresenceRecord {
   userId: string;

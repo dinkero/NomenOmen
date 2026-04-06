@@ -258,7 +258,7 @@ const effectiveMap = gridAlignment.active
 
 ### 3.4 Owlbear Rodeo-Style Full UI Redesign
 
-The current BALDUR layout uses a traditional sidebar-based design: fixed top bar, left panel for party, right panel for character sheet, and a bottom chat bar. This fundamentally differs from Owlbear Rodeo's approach, which gives **maximum canvas space** with floating, dismissible panels and a bottom dock.
+The current NomenOmen layout uses a traditional sidebar-based design: fixed top bar, left panel for party, right panel for character sheet, and a bottom chat bar. This fundamentally differs from Owlbear Rodeo's approach, which gives **maximum canvas space** with floating, dismissible panels and a bottom dock.
 
 #### 3.4.1 Owlbear Rodeo UI Anatomy (Reference)
 
@@ -293,7 +293,7 @@ Key design principles:
 5. **Top-left cluster** — small icon group for settings, players, and dice
 6. **Minimal player view** — players see the map, the bottom dock, and their own tokens; no DM tools
 
-#### 3.4.2 New Layout Architecture for BALDUR
+#### 3.4.2 New Layout Architecture for NomenOmen
 
 We migrate from the current sidebar layout to an Owlbear-style floating layout:
 

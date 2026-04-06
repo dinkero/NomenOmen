@@ -1,8 +1,8 @@
-# BALDUR — Implementation Roadmap
+# NomenOmen — Implementation Roadmap
 
 ## Lightweight Docker-First Development Plan
 
-> This document provides a phased implementation plan for the BALDUR D&D VTT platform.  
+> This document provides a phased implementation plan for the NomenOmen D&D VTT platform.  
 > For full technical specifications, refer to [architecture.md](architecture.md) and [spell-visualization.md](spell-visualization.md).
 
 ---
@@ -24,9 +24,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: baldur
-      POSTGRES_PASSWORD: baldur_dev
-      POSTGRES_DB: baldur
+      POSTGRES_USER: nomenomen
+      POSTGRES_PASSWORD: nomenomen_dev
+      POSTGRES_DB: nomenomen
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -54,7 +54,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.server
     environment:
-      DATABASE_URL: postgres://baldur:baldur_dev@postgres:5432/baldur
+      DATABASE_URL: postgres://nomenomen:nomenomen_dev@postgres:5432/nomenomen
       REDIS_URL: redis://redis:6379
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: minioadmin
@@ -653,7 +653,7 @@ docker compose exec server pnpm db:migrate
 docker compose exec server pnpm db:seed
 
 # Access psql
-docker compose exec postgres psql -U baldur -d baldur
+docker compose exec postgres psql -U nomenomen -d nomenomen
 ```
 
 ### Reset Environment

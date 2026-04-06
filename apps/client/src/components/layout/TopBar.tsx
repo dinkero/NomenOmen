@@ -58,7 +58,7 @@ export function TopBar() {
             textTransform: 'uppercase',
           }}
         >
-          Realm of Baldur
+          Realm of NomenOmen
         </span>
       </div>
 
