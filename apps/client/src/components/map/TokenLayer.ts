@@ -66,7 +66,11 @@ export class TokenLayer extends Container {
   }
 
   /** Update grid options (e.g. when cell size or offset changes). */
-  updateGrid(patch: Partial<Pick<TokenLayerOptions, 'cellPx' | 'gridOffsetX' | 'gridOffsetY' | 'gridWidth' | 'gridHeight'>>) {
+  updateGrid(
+    patch: Partial<
+      Pick<TokenLayerOptions, 'cellPx' | 'gridOffsetX' | 'gridOffsetY' | 'gridWidth' | 'gridHeight'>
+    >,
+  ) {
     if (patch.cellPx !== undefined) this._opts.cellPx = patch.cellPx;
     if (patch.gridOffsetX !== undefined) this._opts.gridOffsetX = patch.gridOffsetX;
     if (patch.gridOffsetY !== undefined) this._opts.gridOffsetY = patch.gridOffsetY;
@@ -106,9 +110,19 @@ export class TokenLayer extends Container {
         if (token.id === this._draggingId) {
           // Still update visual properties (label, hp bar, selection ring,
           // colour) but deliberately skip repositioning.
-          sprite.updateAppearance(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
+          sprite.updateAppearance(
+            withSelected,
+            this._opts.cellPx,
+            this._opts.gridOffsetX ?? 0,
+            this._opts.gridOffsetY ?? 0,
+          );
         } else {
-          sprite.update(withSelected, this._opts.cellPx, this._opts.gridOffsetX ?? 0, this._opts.gridOffsetY ?? 0);
+          sprite.update(
+            withSelected,
+            this._opts.cellPx,
+            this._opts.gridOffsetX ?? 0,
+            this._opts.gridOffsetY ?? 0,
+          );
         }
 
         sprite.setDraggable(canDrag);
@@ -130,6 +144,47 @@ export class TokenLayer extends Container {
         this.addChild(sprite);
       }
     }
+  }
+
+  /** Returns the id of the currently selected token, or null. */
+  getSelectedId(): string | null {
+    return this._selectedId;
+  }
+
+  /**
+   * Move the currently selected token by a delta in grid cells.
+   * Returns the new grid position if the move was performed, or null if there
+   * was no selected token or the move was blocked by permissions.
+   */
+  moveSelected(dx: number, dy: number): { id: string; x: number; y: number } | null {
+    const id = this._selectedId;
+    if (!id) return null;
+
+    const sprite = this._sprites.get(id);
+    if (!sprite) return null;
+
+    // Permission guard: only DM or the token's owner can move
+    const canMove = this._opts.isDm || id === this._opts.playerTokenId;
+    if (!canMove) return null;
+
+    const token = sprite._token;
+    const { cellPx, gridWidth, gridHeight } = this._opts;
+    const offsetX = this._opts.gridOffsetX ?? 0;
+    const offsetY = this._opts.gridOffsetY ?? 0;
+    const wCells = token.width ?? 1;
+    const hCells = token.height ?? 1;
+
+    const newGx = Math.max(0, Math.min(token.x + dx, gridWidth - wCells));
+    const newGy = Math.max(0, Math.min(token.y + dy, gridHeight - hCells));
+
+    // Nothing to do if position hasn't changed (already at boundary)
+    if (newGx === token.x && newGy === token.y) return null;
+
+    const { px, py } = gridToPixel(newGx, newGy, cellPx, offsetX, offsetY);
+    sprite.moveTo(px, py);
+
+    this._opts.onTokenMove?.(id, newGx, newGy);
+    return { id, x: newGx, y: newGy };
   }
 
   /** Programmatically select a token by id. */

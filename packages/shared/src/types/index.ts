@@ -145,6 +145,8 @@ export type {
   CombatStartedPayload,
   CombatEndPayload,
   CombatEndedPayload,
+  MapPingPayload,
+  MapPingBroadcast,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';

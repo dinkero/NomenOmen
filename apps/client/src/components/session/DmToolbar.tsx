@@ -16,13 +16,12 @@ interface DmToolConfig {
 }
 
 const TOOLS: DmToolConfig[] = [
-  { id: 'select',  icon: '↖',  label: 'Select / Move',  shortcut: 'S' },
-  { id: 'wall',    icon: '▥',  label: 'Draw Wall',       shortcut: 'W' },
-  { id: 'fog',     icon: '☁',  label: 'Fog of War',      shortcut: 'F' },
-  { id: 'light',   icon: '☀',  label: 'Light Source',    shortcut: 'L' },
-  { id: 'measure', icon: '📏', label: 'Measure',          shortcut: 'M' },
-  { id: 'ping',    icon: '📍', label: 'Ping Location',    shortcut: 'P' },
-  { id: 'grid',    icon: '⊞',  label: 'Grid Settings',   shortcut: 'G' },
+  { id: 'select', icon: '↖', label: 'Select / Move', shortcut: 'S' },
+  { id: 'wall', icon: '▥', label: 'Draw Wall', shortcut: 'W' },
+  { id: 'fog', icon: '☁', label: 'Fog of War', shortcut: 'F' },
+  { id: 'light', icon: '☀', label: 'Light Source', shortcut: 'L' },
+  { id: 'eraser', icon: '⌫', label: 'Erase Elements', shortcut: 'E' },
+  { id: 'ping', icon: '📍', label: 'Ping Location', shortcut: 'P' },
 ];
 
 interface DmToolbarProps {

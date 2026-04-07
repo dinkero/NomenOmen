@@ -89,6 +89,7 @@ import type {
   UpdateItemInput,
   UpdateCurrenciesInput,
   InitiativeEntryPayload,
+  MapPingBroadcast,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -398,6 +399,19 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // Consumed once when the dice result is finalised (animationComplete or ack).
   const pendingInitiativeRollRef = useRef(false);
 
+  // incomingPings: array of pings received from the server; passed to MapCanvas.
+  // We append to it and MapCanvas consumes each entry to trigger the animation.
+  const [incomingPings, setIncomingPings] = useState<
+    Array<{ pingId: string; x: number; y: number }>
+  >([]);
+
+  const handleMapPingReceived = useCallback((payload: MapPingBroadcast) => {
+    setIncomingPings((prev) => [
+      ...prev,
+      { pingId: payload.pingId, x: payload.position.x, y: payload.position.y },
+    ]);
+  }, []);
+
   const {
     emitTokenMove,
     emitChatMessage,
@@ -410,9 +424,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitFogUpdate,
     emitFogDelete,
     emitWallCreate,
+    emitWallDelete,
     emitLightCreate,
     emitLightDelete,
-  } = useSessionSocket({ campaignId, mapId: activeMapId });
+    emitMapPing,
+  } = useSessionSocket({ campaignId, mapId: activeMapId, onMapPing: handleMapPingReceived });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
   //
@@ -703,6 +719,25 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // the panel, re-selecting it (or cancelling) closes it.
 
   const [activeTool, setActiveTool] = useState<DmTool>('select');
+  // Players also need a limited tool mode (ping only)
+  const [playerActiveTool, setPlayerActiveTool] = useState<'select' | 'ping'>('select');
+
+  // 'P' key toggles player ping mode (non-DM only)
+  useEffect(() => {
+    if (session.isDm) return;
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'p' || e.key === 'P') {
+        setPlayerActiveTool((t) => (t === 'ping' ? 'select' : 'ping'));
+      }
+      if (e.key === 'Escape') {
+        setPlayerActiveTool('select');
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [session.isDm]);
 
   // ── DM grid settings panel ────────────────────────────────────────────────
   //
@@ -850,12 +885,38 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     [emitLightDelete],
   );
 
+  const handleWallDeleteFromCanvas = useCallback(
+    (wallId: string) => {
+      emitWallDelete(wallId);
+    },
+    [emitWallDelete],
+  );
+
+  const handleFogDeleteFromCanvas = useCallback(
+    (fogRegionId: string) => {
+      emitFogDelete(fogRegionId);
+    },
+    [emitFogDelete],
+  );
+
+  const handlePingPlace = useCallback(
+    (position: Point) => {
+      emitMapPing(position);
+      // Auto-reset: DM goes back to select, player is reset at call site
+      if (session.isDm) setActiveTool('select');
+    },
+    [emitMapPing, session.isDm],
+  );
+
   const drawingCallbacks: DrawingCallbacks = {
     onFogCreate: handleFogCreate,
     onWallCreate: handleWallCreate,
     onLightCreate: handleLightCreate,
     onFogToggleReveal: handleFogToggleReveal,
     onLightDelete: handleLightDeleteFromCanvas,
+    onWallDelete: handleWallDeleteFromCanvas,
+    onFogDelete: handleFogDeleteFromCanvas,
+    onPingPlace: handlePingPlace,
   };
 
   // ── Fog All / Clear All fog helpers ──────────────────────────────────────
@@ -1577,12 +1638,21 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         walls={walls}
         lightSources={lightSources}
         terrainZones={terrainZones}
-        activeTool={session.isDm ? activeTool : 'select'}
+        activeTool={session.isDm ? activeTool : playerActiveTool}
         fogToolOptions={fogToolOptions}
         wallToolOptions={wallToolOptions}
         lightToolOptions={lightToolOptions}
-        drawingCallbacks={session.isDm ? drawingCallbacks : undefined}
-      />
+        drawingCallbacks={
+          session.isDm
+            ? drawingCallbacks
+            : {
+              // Players can ping but cannot draw fog/walls/lights
+              onPingPlace: (pos) => {
+                handlePingPlace(pos);
+                setPlayerActiveTool('select'); // auto-reset after placing ping
+              },
+            }}
+        />
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
       {session.isDm && (
@@ -1804,6 +1874,29 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onRollDice={handleHudRollDice}
         onRollInitiative={isOwnCharacter ? handleHudRollInitiative : undefined}
       />
+
+      {/* ── Player ping button — bottom-centre (z-20) ────────────────────
+          Visible to all users (DM has the ping in DmToolbar instead).
+          Clicking activates ping mode; next click on the map places the ping.
+      ──────────────────────────────────────────────────────────────────── */}
+      {!session.isDm && (
+        <div className="absolute bottom-14 right-2 z-20">
+          <button
+            onClick={() =>
+              setPlayerActiveTool((t) => (t === 'ping' ? 'select' : 'ping'))
+            }
+            title={playerActiveTool === 'ping' ? 'Cancel ping (click map to place)' : 'Ping a location (P)'}
+            aria-pressed={playerActiveTool === 'ping'}
+            className={`flex h-9 w-9 items-center justify-center rounded-full border text-base shadow-lg transition ${
+              playerActiveTool === 'ping'
+                ? 'animate-pulse border-red-400 bg-red-600 bg-opacity-80 text-white'
+                : 'border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-text)]'
+            }`}
+          >
+            📍
+          </button>
+        </div>
+      )}
 
       {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
       <SessionDock

@@ -220,6 +220,7 @@ export {
   diceRollPayloadSchema,
   diceResultPayloadSchema,
   cursorMovePayloadSchema,
+  mapPingPayloadSchema,
   // Server → Client broadcast schemas
   mapStatePayloadSchema,
   tokenCreatePayloadSchema,

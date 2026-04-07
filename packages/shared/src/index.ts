@@ -170,6 +170,8 @@ export type {
   CombatStartedPayload,
   CombatEndPayload,
   CombatEndedPayload,
+  MapPingPayload,
+  MapPingBroadcast,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -309,6 +311,7 @@ export {
   diceRollPayloadSchema,
   diceResultPayloadSchema,
   cursorMovePayloadSchema,
+  mapPingPayloadSchema,
   mapStatePayloadSchema,
   tokenCreatePayloadSchema,
   tokenUpdatePayloadSchema,

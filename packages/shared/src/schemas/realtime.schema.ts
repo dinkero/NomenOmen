@@ -129,6 +129,11 @@ export const cursorMovePayloadSchema = z.object({
   position: pointSchema,
 });
 
+export const mapPingPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  position: pointSchema,
+});
+
 // ── Server → Client broadcast schemas ──────────────────────────────────────
 
 export const mapStatePayloadSchema = z.object({

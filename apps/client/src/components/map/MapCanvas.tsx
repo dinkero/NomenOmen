@@ -36,10 +36,19 @@ import { TokenLayer } from './TokenLayer';
 import { FogLayer } from './FogLayer';
 import { WallLayer } from './WallLayer';
 import { LightLayer } from './LightLayer';
+import { PingLayer } from './PingLayer';
 import { snapToGrid, pixelToGrid } from './gridUtils';
 import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions } from './types';
 import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
-import type { Point, FogShape, WallType, DoorState } from '@nomenomen/shared';
+import type {
+  Point,
+  FogShape,
+  WallType,
+  DoorState,
+  FogRegion,
+  Wall,
+  LightSource,
+} from '@nomenomen/shared';
 
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 4.0;
@@ -102,6 +111,7 @@ export function MapCanvas({
   wallToolOptions,
   lightToolOptions,
   drawingCallbacks,
+  incomingPings = [],
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -111,8 +121,23 @@ export function MapCanvas({
   const fogLayerRef = useRef<FogLayer | null>(null);
   const wallLayerRef = useRef<WallLayer | null>(null);
   const lightLayerRef = useRef<LightLayer | null>(null);
+  const pingLayerRef = useRef<PingLayer | null>(null);
   const bgSpriteRef = useRef<Sprite | null>(null);
   const imgDimsRef = useRef<{ w: number; h: number } | null>(null);
+
+  // Stable refs for the current live fog/wall/light data (for eraser hit-testing)
+  const fogRegionsRef = useRef<FogRegion[]>(fogRegions);
+  const wallsRef = useRef<Wall[]>(walls);
+  const lightSourcesRef = useRef<LightSource[]>(lightSources);
+  useEffect(() => {
+    fogRegionsRef.current = fogRegions;
+  }, [fogRegions]);
+  useEffect(() => {
+    wallsRef.current = walls;
+  }, [walls]);
+  useEffect(() => {
+    lightSourcesRef.current = lightSources;
+  }, [lightSources]);
 
   // Stable callback refs
   const onTokenMoveRef = useRef(onTokenMove);
@@ -274,6 +299,12 @@ export function MapCanvas({
         wallLayerRef.current = wallLayer;
         wallLayer.sync(walls);
 
+        // ── Ping layer (zIndex 50 — always on top so pings are always visible)
+        const pingLayer = new PingLayer();
+        pingLayer.zIndex = 50;
+        world.addChild(pingLayer);
+        pingLayerRef.current = pingLayer;
+
         // ── Centre view ───────────────────────────────────────────────────────
         const mapPixelW = map.gridWidth * map.gridCellPx;
         const mapPixelH = map.gridHeight * map.gridCellPx;
@@ -334,6 +365,12 @@ export function MapCanvas({
           break;
         case 'light':
           _handleLightClick(e);
+          break;
+        case 'eraser':
+          _handleEraserClick(e);
+          break;
+        case 'ping':
+          _handlePingClick(e);
           break;
         default:
           break; // select / grid: TokenLayer handles pointer events internally
@@ -479,6 +516,134 @@ export function MapCanvas({
       drawingCbRef.current?.onLightCreate?.(worldPt, opts);
     }
 
+    // ── Eraser tool ─────────────────────────────────────────────────────────
+    //
+    // Hit-test walls (nearest segment endpoint within 20px), fog regions
+    // (point-in-polygon), and light sources (nearest source within 30px).
+    // Deletes the first matching element found in priority order:
+    //   wall segment → fog region → light source
+
+    function _handleEraserClick(e: FederatedPointerEvent) {
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const cbs = drawingCbRef.current;
+
+      // 1. Wall — find nearest segment whose midpoint or any endpoint is within 20px
+      const WALL_HIT_RADIUS = 20;
+      let closestWallId: string | null = null;
+      let closestWallDist = Infinity;
+      for (const wall of wallsRef.current) {
+        // Distance from worldPt to the wall segment (line-segment distance)
+        const d = _distPointToSegment(
+          worldPt.x,
+          worldPt.y,
+          wall.start.x,
+          wall.start.y,
+          wall.end.x,
+          wall.end.y,
+        );
+        if (d < WALL_HIT_RADIUS && d < closestWallDist) {
+          closestWallDist = d;
+          closestWallId = wall.id;
+        }
+      }
+      if (closestWallId) {
+        cbs?.onWallDelete?.(closestWallId);
+        return;
+      }
+
+      // 2. Fog region — point-in-polygon / bounding box test
+      for (const region of fogRegionsRef.current) {
+        if (_pointInFogRegion(worldPt, region)) {
+          cbs?.onFogDelete?.(region.id);
+          return;
+        }
+      }
+
+      // 3. Light source — nearest within 30px
+      const LIGHT_HIT_RADIUS = 30;
+      let closestLightId: string | null = null;
+      let closestLightDist = Infinity;
+      for (const ls of lightSourcesRef.current) {
+        const dx = worldPt.x - ls.position.x;
+        const dy = worldPt.y - ls.position.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < LIGHT_HIT_RADIUS && d < closestLightDist) {
+          closestLightDist = d;
+          closestLightId = ls.id;
+        }
+      }
+      if (closestLightId) {
+        cbs?.onLightDelete?.(closestLightId);
+      }
+    }
+
+    /** Minimum distance from point (px,py) to line segment (x1,y1)→(x2,y2). */
+    function _distPointToSegment(
+      px: number,
+      py: number,
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+    ): number {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.sqrt((px - x1) ** 2 + (py - y1) ** 2);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+      const nx = x1 + t * dx;
+      const ny = y1 + t * dy;
+      return Math.sqrt((px - nx) ** 2 + (py - ny) ** 2);
+    }
+
+    /** Returns true if worldPt is inside the given fog region (any shape). */
+    function _pointInFogRegion(pt: { x: number; y: number }, region: FogRegion): boolean {
+      const pts = region.points;
+      if (pts.length === 0) return false;
+
+      if (region.shape === 'circle') {
+        // pts[0] = center, pts[1] = rim point  (radius = distance between them)
+        if (pts.length < 2) return false;
+        const cx = pts[0]!.x;
+        const cy = pts[0]!.y;
+        const rx = pts[1]!.x;
+        const ry = pts[1]!.y;
+        const r = Math.sqrt((rx - cx) ** 2 + (ry - cy) ** 2);
+        const HIT_MARGIN = 20;
+        return Math.sqrt((pt.x - cx) ** 2 + (pt.y - cy) ** 2) <= r + HIT_MARGIN;
+      }
+
+      if (region.shape === 'rectangle') {
+        // pts[0] = top-left, pts[1] = bottom-right
+        if (pts.length < 2) return false;
+        const minX = Math.min(pts[0]!.x, pts[1]!.x);
+        const maxX = Math.max(pts[0]!.x, pts[1]!.x);
+        const minY = Math.min(pts[0]!.y, pts[1]!.y);
+        const maxY = Math.max(pts[0]!.y, pts[1]!.y);
+        return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
+      }
+
+      // polygon — ray-casting
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i]!.x;
+        const yi = pts[i]!.y;
+        const xj = pts[j]!.x;
+        const yj = pts[j]!.y;
+        const intersect =
+          yi > pt.y !== yj > pt.y && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    // ── Ping tool ───────────────────────────────────────────────────────────
+
+    function _handlePingClick(e: FederatedPointerEvent) {
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+      drawingCbRef.current?.onPingPlace?.(worldPt);
+    }
+
     // ── Right-click handling ─────────────────────────────────────────────────
 
     function _handleRightClick(e: FederatedPointerEvent) {
@@ -547,6 +712,7 @@ export function MapCanvas({
       fogLayerRef.current = null;
       wallLayerRef.current = null;
       lightLayerRef.current = null;
+      pingLayerRef.current = null;
       bgSpriteRef.current = null;
       imgDimsRef.current = null;
     };
@@ -558,6 +724,31 @@ export function MapCanvas({
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       const tool = activeToolRef.current;
+
+      // ── Arrow key token movement ─────────────────────────────────────────
+      // Only active on the 'select' tool when no input/textarea is focused
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      const isTyping =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        (e.target as HTMLElement | null)?.isContentEditable;
+      if (!isTyping && tool === 'select') {
+        let dx = 0;
+        let dy = 0;
+        if (e.key === 'ArrowLeft') dx = -1;
+        else if (e.key === 'ArrowRight') dx = 1;
+        else if (e.key === 'ArrowUp') dy = -1;
+        else if (e.key === 'ArrowDown') dy = 1;
+
+        if (dx !== 0 || dy !== 0) {
+          const moved = tokenLayerRef.current?.moveSelected(dx, dy);
+          if (moved) {
+            // Prevent the browser from scrolling the page
+            e.preventDefault();
+          }
+        }
+      }
+
       if (e.key === 'Escape') {
         if (tool === 'fog') {
           fogDraw.current = { active: false, points: [], cursorPt: null };
@@ -698,6 +889,16 @@ export function MapCanvas({
   useEffect(() => {
     lightLayerRef.current?.sync(lightSources);
   }, [lightSources]);
+
+  // ── Incoming pings (from socket) ─────────────────────────────────────────
+  // Each new entry in incomingPings triggers an animated ping on the canvas.
+
+  useEffect(() => {
+    if (!pingLayerRef.current || incomingPings.length === 0) return;
+    for (const ping of incomingPings) {
+      pingLayerRef.current.addPing(ping.pingId, { x: ping.x, y: ping.y });
+    }
+  }, [incomingPings]);
 
   // ── Tool change — clear any in-progress drawing ───────────────────────────
 

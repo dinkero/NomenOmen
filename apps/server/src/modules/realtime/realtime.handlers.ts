@@ -44,6 +44,7 @@ import {
   diceRollPayloadSchema,
   diceResultPayloadSchema,
   cursorMovePayloadSchema,
+  mapPingPayloadSchema,
   mapChangePayloadSchema,
   initiativeSetPayloadSchema,
   combatStartPayloadSchema,
@@ -1336,6 +1337,23 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
 
       debugRT('BROADCAST combat:ended', { mapId: data.mapId });
       io.to(mapRoom(data.mapId)).emit(EV.COMBAT_ENDED, { mapId: data.mapId });
+    });
+  });
+
+  // ── map:ping ────────────────────────────────────────────────────────────────
+  // Any user can place a visible ping on the map. The server broadcasts it to
+  // all clients in the map room (including the sender) with a server-generated id.
+  socket.on(EV.MAP_PING, (payload) => {
+    guard(socket, async () => {
+      const data = mapPingPayloadSchema.parse(payload);
+      const pingId = crypto.randomUUID();
+      io.to(mapRoom(data.mapId)).emit(EV.MAP_PING_BROADCAST, {
+        pingId,
+        userId,
+        username,
+        mapId: data.mapId,
+        position: data.position,
+      });
     });
   });
 

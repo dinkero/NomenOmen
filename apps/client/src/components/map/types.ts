@@ -61,6 +61,12 @@ export interface DrawingCallbacks {
   onWallToggleDoor?: (wallId: string, newDoorState: DoorState) => void;
   /** Called when DM right-clicks an existing light — deletes it. */
   onLightDelete?: (lightSourceId: string) => void;
+  /** Eraser tool — delete a wall segment by id. */
+  onWallDelete?: (wallId: string) => void;
+  /** Eraser tool — delete a fog region by id. */
+  onFogDelete?: (fogRegionId: string) => void;
+  /** Eraser tool — emitted when a ping is placed on the map (world pixel coords). */
+  onPingPlace?: (position: Point) => void;
 }
 
 /** Viewport transform state (pan + zoom). */
@@ -179,6 +185,14 @@ export interface MapCanvasProps {
 
   /** Callbacks for when DM drawing operations complete. */
   drawingCallbacks?: DrawingCallbacks;
+
+  /**
+   * Incoming pings from the server to display on the canvas.
+   * Each entry is rendered as a 5-second animated ping.
+   * MapPage appends to this array whenever a map:ping_broadcast arrives;
+   * MapCanvas consumes each new entry once.
+   */
+  incomingPings?: Array<{ pingId: string; x: number; y: number }>;
 }
 
 /** Callback shape used by the useMapViewport hook. */

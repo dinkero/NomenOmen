@@ -142,6 +142,10 @@ export const WS_EVENTS = {
   // ── Ping ─────────────────────────────────────────────────────────────
   PING: 'ping',
   PONG: 'pong',
+  /** Any player/DM → server: place a visible ping at a world-pixel position. */
+  MAP_PING: 'map:ping',
+  /** Server → all clients in the map room: show an animated ping. */
+  MAP_PING_BROADCAST: 'map:ping_broadcast',
 
   // ── Error ────────────────────────────────────────────────────────────
   ERROR: 'error',
@@ -384,6 +388,21 @@ export interface CursorMoveBroadcast {
   position: Point;
 }
 
+export interface MapPingPayload {
+  mapId: string;
+  /** World-pixel coordinates of the ping. */
+  position: Point;
+}
+
+export interface MapPingBroadcast {
+  /** Unique ping id (server-generated). */
+  pingId: string;
+  userId: string;
+  username: string;
+  mapId: string;
+  position: Point;
+}
+
 /** Represents a single connected user's presence status. */
 export interface PresenceEntry {
   userId: string;
@@ -503,6 +522,7 @@ export interface ServerToClientEvents {
   [WS_EVENTS.COMBAT_STARTED]: (payload: CombatStartedPayload) => void;
   [WS_EVENTS.COMBAT_ENDED]: (payload: CombatEndedPayload) => void;
   [WS_EVENTS.PONG]: () => void;
+  [WS_EVENTS.MAP_PING_BROADCAST]: (payload: MapPingBroadcast) => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
 
@@ -542,4 +562,5 @@ export interface ClientToServerEvents {
   [WS_EVENTS.COMBAT_START]: (payload: CombatStartPayload) => void;
   [WS_EVENTS.COMBAT_END]: (payload: CombatEndPayload) => void;
   [WS_EVENTS.PING]: () => void;
+  [WS_EVENTS.MAP_PING]: (payload: MapPingPayload) => void;
 }

@@ -89,7 +89,7 @@ export interface SessionChatMessage {
 
 // ── DM Toolbar ───────────────────────────────────────────────────────────────
 
-export type DmTool = 'select' | 'wall' | 'fog' | 'light' | 'measure' | 'ping' | 'grid';
+export type DmTool = 'select' | 'wall' | 'fog' | 'light' | 'eraser' | 'ping' | 'grid';
 
 export interface DmToolbarState {
   activeTool: DmTool;

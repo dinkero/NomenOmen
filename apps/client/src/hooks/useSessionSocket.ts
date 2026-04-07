@@ -64,6 +64,7 @@ import type {
   InitiativeEntryPayload,
   CombatStartedPayload,
   CombatEndedPayload,
+  MapPingBroadcast,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -92,6 +93,11 @@ export interface UseSessionSocketOptions {
    * Use this to update game state (e.g. initiative) based on the server-authoritative result.
    */
   onDiceRollAck?: (total: number, expression: string) => void;
+  /**
+   * Called when the server broadcasts a map ping from any user.
+   * The canvas should display an animated ping at the given world-pixel position.
+   */
+  onMapPing?: (payload: MapPingBroadcast) => void;
 }
 
 // ── Singleton socket ─────────────────────────────────────────────────────────
@@ -135,7 +141,12 @@ export function getOrCreateSocket(token: string): AppSocket {
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
-export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessionSocketOptions) {
+export function useSessionSocket({
+  campaignId,
+  mapId,
+  onDiceRollAck,
+  onMapPing,
+}: UseSessionSocketOptions) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const socketRef = useRef<AppSocket | null>(null);
 
@@ -149,6 +160,12 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
   useEffect(() => {
     onDiceRollAckRef.current = onDiceRollAck;
   }, [onDiceRollAck]);
+
+  // Stable ref for onMapPing
+  const onMapPingRef = useRef(onMapPing);
+  useEffect(() => {
+    onMapPingRef.current = onMapPing;
+  }, [onMapPing]);
 
   useEffect(() => {
     campaignIdRef.current = campaignId;
@@ -571,6 +588,14 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
       useSessionStore.getState().setRtInitiative([]);
     };
 
+    const handleMapPingBroadcast = (payload: MapPingBroadcast) => {
+      debugSessionSocket('RECV map:ping_broadcast', {
+        pingId: payload.pingId,
+        userId: payload.userId,
+      });
+      onMapPingRef.current?.(payload);
+    };
+
     // ── Register handlers ──────────────────────────────────────────────────
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -601,6 +626,7 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     socket.on('initiative:update', handleInitiativeUpdate);
     socket.on('combat:started', handleCombatStarted);
     socket.on('combat:ended', handleCombatEnded);
+    socket.on('map:ping_broadcast', handleMapPingBroadcast);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -656,6 +682,7 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
       socket.off('initiative:update', handleInitiativeUpdate);
       socket.off('combat:started', handleCombatStarted);
       socket.off('combat:ended', handleCombatEnded);
+      socket.off('map:ping_broadcast', handleMapPingBroadcast);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
@@ -1122,6 +1149,13 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     socket.emit('terrain:delete', { mapId: mapIdRef.current, terrainZoneId });
   }, []);
 
+  /** Any user places a visible map ping at a world-pixel position. */
+  const emitMapPing = useCallback((position: { x: number; y: number }) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    socket.emit('map:ping', { mapId: mapIdRef.current, position });
+  }, []);
+
   return {
     emitTokenMove,
     emitChatMessage,
@@ -1147,6 +1181,8 @@ export function useSessionSocket({ campaignId, mapId, onDiceRollAck }: UseSessio
     emitTerrainCreate,
     emitTerrainUpdate,
     emitTerrainDelete,
+    // Ping
+    emitMapPing,
     /** Direct socket ref — use sparingly; prefer store reads for state. */
     socket: socketRef,
   };
