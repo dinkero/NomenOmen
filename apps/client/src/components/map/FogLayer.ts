@@ -2,16 +2,30 @@
 // FogLayer — renders fog-of-war regions on the map canvas
 //
 // Architecture:
-//   • One Graphics object per FogRegion (keyed by region id).
-//   • Hidden regions: opaque dark overlay (DM sees semi-transparent, players
-//     see fully opaque).
-//   • Revealed regions: lighter semi-transparent fill (DM only; players see nothing).
-//   • Drawing preview: a live Graphics object updated on pointer move showing
-//     the shape being drawn.
+//   ┌─ FogLayer (Container, sortableChildren)
+//   │
+//   ├─ For DM:
+//   │    ├─ _dmHiddenContainer   — hidden regions, 55% alpha dark fill  (zIndex 1)
+//   │    └─ _dmRevealedContainer — revealed regions, light-blue tint    (zIndex 2)
+//   │
+//   └─ For Players:
+//        ├─ _visibleMask  — Graphics with revealed regions + sight circle;
+//        │                  added to tree at alpha=0 (invisible but required
+//        │                  by PixiJS for masking to work)
+//        └─ _fogContainer — hidden fog fills, opaque                    (zIndex 1)
+//             └─ setMask({ mask: _visibleMask, inverse: true })
+//                Inverse stencil mask: fog is suppressed wherever the
+//                mask draws (revealed areas + sight circle).
 //
-// Coordinate system: world pixels (same space as TokenLayer / GridLayer).
-// FogRegion.points are in world pixels.
+// Why stencil mask instead of erase blend mode:
+//   In PixiJS v8, blendMode='erase' only erases alpha from an off-screen
+//   RenderTexture. The default isRenderGroup=true (without cacheAsTexture)
+//   renders DIRECTLY into the current render target with no intermediate
+//   texture — so erase has no effect and draws a solid shape instead.
+//   The inverse stencil mask uses the GPU stencil buffer, which works
+//   correctly in this scenario.
 //
+// Coordinate system: world pixels.
 // zIndex: 30 (above grid=10, tokens=20, below DM-only WallLayer=40)
 // ---------------------------------------------------------------------------
 
@@ -19,116 +33,239 @@ import { Container, Graphics } from 'pixi.js';
 import type { FogRegion, FogShape } from '@nomenomen/shared';
 
 // Colours
-const HIDDEN_FILL_ALPHA_DM = 0.55; // DM: semi-transparent so map art is visible
-const HIDDEN_FILL_ALPHA_PLAYER = 0.95; // Players: nearly opaque
-const HIDDEN_FILL_COLOR = 0x0a0a14; // Very dark blue-black
-const REVEALED_FILL_COLOR = 0x88aaff; // Light blue tint
-const REVEALED_FILL_ALPHA_DM = 0.18; // DM only — shows revealed area softly
+const HIDDEN_FILL_ALPHA_DM = 0.55;
+const HIDDEN_FILL_ALPHA_PLAYER = 1.0;
+const HIDDEN_FILL_COLOR_DM = 0x0a0a14;
+const HIDDEN_FILL_COLOR_PLAYER = 0x1a1a2e;
+const REVEALED_FILL_COLOR = 0x88aaff;
+const REVEALED_FILL_ALPHA_DM = 0.18;
 const DRAW_PREVIEW_COLOR = 0x4488ff;
 const DRAW_PREVIEW_FILL_ALPHA = 0.25;
 const DRAW_PREVIEW_STROKE_ALPHA = 0.8;
 const DRAW_PREVIEW_STROKE_WIDTH = 2;
 
 export interface FogLayerOptions {
-  /** Whether the viewer is the DM (affects alpha of hidden regions). */
   isDm: boolean;
 }
 
-/**
- * FogLayer manages all fog-of-war region display objects.
- * Call `sync(regions, isDm)` whenever the fog region array changes.
- * Call `setDrawingPreview(...)` during DM drawing to show a live preview.
- */
+/** Default player sight radius in D&D 5e feet. */
+export const DEFAULT_SIGHT_FEET = 30;
+
 export class FogLayer extends Container {
-  /** Map of region id → Graphics for persistent fog regions. */
-  private _sprites = new Map<string, Graphics>();
-  /** Live preview graphic shown while the DM is drawing. */
-  private _preview: Graphics;
   private _isDm: boolean;
+
+  // ── DM-only ──────────────────────────────────────────────────────────────
+  private _dmHiddenSprites = new Map<string, Graphics>();
+  private _dmRevealedSprites = new Map<string, Graphics>();
+  private _dmHiddenContainer: Container;
+  private _dmRevealedContainer: Container;
+
+  // ── Player-only ───────────────────────────────────────────────────────────
+  private _playerFogSprites = new Map<string, Graphics>();
+  private _fogContainer: Container;
+  /**
+   * Graphics used as an inverse stencil mask on _fogContainer.
+   * Contains all revealed-region shapes + the sight circle.
+   * Alpha is 0 so it is invisible; it is still processed for masking.
+   */
+  private _visibleMask: Graphics;
+
+  /** Last synced region list, needed for sight-only mask rebuilds. */
+  private _lastRegions: FogRegion[] = [];
+  /** Current player sight circle parameters. */
+  private _sight = { cx: 0, cy: 0, r: 0 };
+
+  // ── Shared ────────────────────────────────────────────────────────────────
+  private _preview: Graphics;
 
   constructor(opts: FogLayerOptions) {
     super();
     this._isDm = opts.isDm;
-    this._preview = new Graphics();
-    this._preview.zIndex = 100; // On top within the layer
     this.sortableChildren = true;
+
+    // DM containers
+    this._dmHiddenContainer = new Container();
+    this._dmHiddenContainer.zIndex = 1;
+    this._dmRevealedContainer = new Container();
+    this._dmRevealedContainer.zIndex = 2;
+
+    // Player containers + mask
+    this._fogContainer = new Container();
+    this._fogContainer.zIndex = 1;
+    this._visibleMask = new Graphics();
+    this._visibleMask.zIndex = 0;
+    this._visibleMask.alpha = 0; // invisible but required in tree for masking
+
+    this._preview = new Graphics();
+    this._preview.zIndex = 100;
+
+    this._applyLayout();
+  }
+
+  /** Rebuild the display tree for the current isDm state. */
+  private _applyLayout() {
+    this.removeChildren();
+    if (this._isDm) {
+      this.addChild(this._dmHiddenContainer);
+      this.addChild(this._dmRevealedContainer);
+    } else {
+      // Mask object MUST be in the display tree for PixiJS stencil masking
+      this.addChild(this._visibleMask);
+      this.addChild(this._fogContainer);
+      this._fogContainer.setMask({ mask: this._visibleMask, inverse: true });
+    }
     this.addChild(this._preview);
   }
 
-  /** Update DM status (e.g. re-render when role changes). */
+  /** Update DM status. Caller must call sync() afterwards to refresh graphics. */
   setIsDm(isDm: boolean) {
     if (this._isDm === isDm) return;
     this._isDm = isDm;
-    // Re-draw all existing regions with new alpha
-    for (const [, g] of this._sprites) {
-      // We need the region data — handled by re-sync from MapCanvas
-      // Just mark as dirty here; caller will re-sync
-    }
+    this._applyLayout();
   }
 
   /**
    * Reconcile the layer with the current array of FogRegions.
-   * Creates, updates, or destroys Graphics objects as needed.
    */
   sync(regions: FogRegion[]) {
-    const incoming = new Set(regions.map((r) => r.id));
+    this._lastRegions = regions;
+    if (this._isDm) {
+      this._syncDm(regions);
+    } else {
+      this._syncPlayer(regions);
+    }
+  }
 
-    // Remove stale graphics
-    for (const [id, g] of this._sprites) {
-      if (!incoming.has(id)) {
-        this.removeChild(g);
+  // ── DM sync ──────────────────────────────────────────────────────────────
+
+  private _syncDm(regions: FogRegion[]) {
+    const hiddenIds = new Set(regions.filter((r) => !r.revealed).map((r) => r.id));
+    const revealedIds = new Set(regions.filter((r) => r.revealed).map((r) => r.id));
+
+    for (const [id, g] of this._dmHiddenSprites) {
+      if (!hiddenIds.has(id)) {
+        this._dmHiddenContainer.removeChild(g);
         g.destroy();
-        this._sprites.delete(id);
+        this._dmHiddenSprites.delete(id);
+      }
+    }
+    for (const [id, g] of this._dmRevealedSprites) {
+      if (!revealedIds.has(id)) {
+        this._dmRevealedContainer.removeChild(g);
+        g.destroy();
+        this._dmRevealedSprites.delete(id);
       }
     }
 
-    // Add or update
     for (const region of regions) {
-      if (!this._sprites.has(region.id)) {
-        const g = new Graphics();
-        this._sprites.set(region.id, g);
-        this.addChild(g);
+      if (region.revealed) {
+        if (this._dmHiddenSprites.has(region.id)) {
+          const g = this._dmHiddenSprites.get(region.id)!;
+          this._dmHiddenContainer.removeChild(g);
+          g.destroy();
+          this._dmHiddenSprites.delete(region.id);
+        }
+      } else {
+        if (this._dmRevealedSprites.has(region.id)) {
+          const g = this._dmRevealedSprites.get(region.id)!;
+          this._dmRevealedContainer.removeChild(g);
+          g.destroy();
+          this._dmRevealedSprites.delete(region.id);
+        }
       }
-      const g = this._sprites.get(region.id)!;
-      this._drawRegion(g, region);
+    }
+
+    for (const region of regions) {
+      if (region.revealed) {
+        if (!this._dmRevealedSprites.has(region.id)) {
+          const g = new Graphics();
+          this._dmRevealedSprites.set(region.id, g);
+          this._dmRevealedContainer.addChild(g);
+        }
+        const g = this._dmRevealedSprites.get(region.id)!;
+        g.clear();
+        _drawShape(g, region.shape, region.points);
+        g.fill({ color: REVEALED_FILL_COLOR, alpha: REVEALED_FILL_ALPHA_DM });
+        _drawShape(g, region.shape, region.points);
+        g.stroke({ width: 1.5, color: 0x6699ff, alpha: 0.5 });
+      } else {
+        if (!this._dmHiddenSprites.has(region.id)) {
+          const g = new Graphics();
+          this._dmHiddenSprites.set(region.id, g);
+          this._dmHiddenContainer.addChild(g);
+        }
+        const g = this._dmHiddenSprites.get(region.id)!;
+        g.clear();
+        _drawShape(g, region.shape, region.points);
+        g.fill({ color: HIDDEN_FILL_COLOR_DM, alpha: HIDDEN_FILL_ALPHA_DM });
+      }
     }
   }
 
-  /** Draw a single fog region onto a Graphics object. */
-  private _drawRegion(g: Graphics, region: FogRegion) {
+  // ── Player sync ───────────────────────────────────────────────────────────
+
+  private _syncPlayer(regions: FogRegion[]) {
+    const hiddenIds = new Set(regions.filter((r) => !r.revealed).map((r) => r.id));
+
+    // Prune stale / moved-to-revealed fog sprites
+    for (const [id, g] of this._playerFogSprites) {
+      if (!hiddenIds.has(id)) {
+        this._fogContainer.removeChild(g);
+        g.destroy();
+        this._playerFogSprites.delete(id);
+      }
+    }
+
+    // Add / update hidden fog sprites
+    for (const region of regions) {
+      if (!region.revealed) {
+        if (!this._playerFogSprites.has(region.id)) {
+          const g = new Graphics();
+          this._playerFogSprites.set(region.id, g);
+          this._fogContainer.addChild(g);
+        }
+        const g = this._playerFogSprites.get(region.id)!;
+        g.clear();
+        _drawShape(g, region.shape, region.points);
+        g.fill({ color: HIDDEN_FILL_COLOR_PLAYER, alpha: HIDDEN_FILL_ALPHA_PLAYER });
+      }
+    }
+
+    // Rebuild the inverse mask (revealed regions + sight circle)
+    this._rebuildVisibleMask(regions);
+  }
+
+  /** Redraw _visibleMask from revealed regions + current sight circle. */
+  private _rebuildVisibleMask(regions: FogRegion[]) {
+    const g = this._visibleMask;
     g.clear();
-
-    const alpha = region.revealed
-      ? this._isDm
-        ? REVEALED_FILL_ALPHA_DM
-        : 0 // Players see nothing for revealed
-      : this._isDm
-        ? HIDDEN_FILL_ALPHA_DM
-        : HIDDEN_FILL_ALPHA_PLAYER;
-
-    if (alpha === 0) return; // Nothing to draw
-
-    const fillColor = region.revealed ? REVEALED_FILL_COLOR : HIDDEN_FILL_COLOR;
-    g.alpha = 1; // We use per-fill alpha instead of container alpha
-
-    _drawShape(g, region.shape, region.points);
-    g.fill({ color: fillColor, alpha });
-
-    // DM-only: show a subtle stroke on revealed areas so they're distinguishable
-    if (this._isDm && region.revealed) {
-      _drawShape(g, region.shape, region.points);
-      g.stroke({ width: 1.5, color: 0x6699ff, alpha: 0.5 });
+    for (const region of regions) {
+      if (region.revealed) {
+        _drawShape(g, region.shape, region.points);
+        g.fill({ color: 0xffffff, alpha: 1.0 });
+      }
+    }
+    if (this._sight.r > 0) {
+      g.circle(this._sight.cx, this._sight.cy, this._sight.r);
+      g.fill({ color: 0xffffff, alpha: 1.0 });
     }
   }
 
-  // ── Drawing preview ─────────────────────────────────────────────────────
+  // ── Player sight circle ───────────────────────────────────────────────────
 
-  /**
-   * Update the live drawing preview.
-   * @param shape     The fog shape being drawn
-   * @param points    Points collected so far (for polygon) or [start, end] for rect/circle
-   * @param cursorPt  Current cursor position (added as the "in progress" endpoint)
-   */
+  setPlayerSight(cx: number, cy: number, radiusPx: number) {
+    if (this._isDm) return;
+    this._sight = { cx, cy, r: radiusPx };
+    this._rebuildVisibleMask(this._lastRegions);
+  }
+
+  clearPlayerSight() {
+    this._sight = { cx: 0, cy: 0, r: 0 };
+    this._rebuildVisibleMask(this._lastRegions);
+  }
+
+  // ── Drawing preview ───────────────────────────────────────────────────────
+
   setDrawingPreview(
     shape: FogShape,
     points: { x: number; y: number }[],
@@ -136,7 +273,6 @@ export class FogLayer extends Container {
   ) {
     const g = this._preview;
     g.clear();
-
     if (points.length === 0) return;
 
     const allPoints = cursorPt ? [...points, cursorPt] : points;
@@ -151,8 +287,6 @@ export class FogLayer extends Container {
         color: DRAW_PREVIEW_COLOR,
         alpha: DRAW_PREVIEW_STROKE_ALPHA,
       });
-
-      // Draw vertex dots
       for (const pt of points) {
         g.circle(pt.x, pt.y, 4);
         g.fill({ color: 0xffffff, alpha: 0.9 });
@@ -189,7 +323,6 @@ export class FogLayer extends Container {
     }
   }
 
-  /** Clear the drawing preview (e.g. when tool is deselected or after commit). */
   clearPreview() {
     this._preview.clear();
   }

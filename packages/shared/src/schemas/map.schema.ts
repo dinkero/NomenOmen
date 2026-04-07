@@ -64,6 +64,7 @@ export const updateMapSchema = z.object({
   sortOrder: z.number().int().min(0).optional(),
   gridOffsetX: z.number().int().min(0).max(300).optional(),
   gridOffsetY: z.number().int().min(0).max(300).optional(),
+  gridOpacity: z.number().min(0).max(1).optional(),
 });
 
 export const createTokenSchema = z.object({

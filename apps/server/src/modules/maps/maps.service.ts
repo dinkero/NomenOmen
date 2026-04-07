@@ -76,6 +76,7 @@ function toMapDto(row: typeof maps.$inferSelect): GameMap {
     sortOrder: row.sortOrder,
     gridOffsetX: row.gridOffsetX,
     gridOffsetY: row.gridOffsetY,
+    gridOpacity: row.gridOpacity ?? 0.45,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -375,6 +376,7 @@ export async function updateMap(
       ...(input.sortOrder !== undefined && { sortOrder: input.sortOrder }),
       ...(input.gridOffsetX !== undefined && { gridOffsetX: input.gridOffsetX }),
       ...(input.gridOffsetY !== undefined && { gridOffsetY: input.gridOffsetY }),
+      ...(input.gridOpacity !== undefined && { gridOpacity: input.gridOpacity }),
       updatedAt: new Date(),
     })
     .where(eq(maps.id, mapId))

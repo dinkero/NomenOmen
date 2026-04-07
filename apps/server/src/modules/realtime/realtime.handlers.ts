@@ -307,7 +307,8 @@ async function broadcastCampaignPlayers(io: NomenOmenIO, campaignId: string): Pr
 async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayload> {
   const db = getDb();
 
-  const [allTokens, allFog, allWalls, allLights, allTerrain] = await Promise.all([
+  const [mapRow, allTokens, allFog, allWalls, allLights, allTerrain] = await Promise.all([
+    db.query.maps.findFirst({ where: eq(maps.id, mapId) }),
     db.select().from(mapTokens).where(eq(mapTokens.mapId, mapId)),
     db.select().from(mapFogRegions).where(eq(mapFogRegions.mapId, mapId)),
     db.select().from(mapWalls).where(eq(mapWalls.mapId, mapId)),
@@ -326,6 +327,7 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
     terrainZones: allTerrain.map(toTerrainDto),
     initiative: mapInitiative.get(mapId) ?? [],
     combatActive: mapCombatActive.get(mapId) ?? false,
+    gridOpacity: mapRow?.gridOpacity ?? 0.45,
   };
 }
 

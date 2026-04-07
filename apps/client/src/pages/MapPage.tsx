@@ -464,6 +464,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const terrainZones = useSessionStore((s) => s.terrainZones);
   const rtInitiative = useSessionStore((s) => s.rtInitiative);
   const combatActive = useSessionStore((s) => s.combatActive);
+  const rtGridOpacity = useSessionStore((s) => s.rtGridOpacity);
   const storeAddToken = useSessionStore((s) => s.addToken);
 
   // Seed sessionStore.rtTokens from HTTP data the first time it arrives
@@ -778,15 +779,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const handleGridApply = useCallback(
     (values: GridPreviewState) => {
-      // Preserve opacity for the session (it's not persisted to DB)
+      // Save opacity locally for immediate feedback while HTTP round-trip completes
       if (values.gridOpacity !== undefined) {
         setSessionGridOpacity(values.gridOpacity);
       }
+      // Persist all grid settings including opacity to DB so all clients receive
+      // the correct value when they join via map:state
       updateMapMutation.mutate(
         {
           gridCellPx: values.gridCellPx,
           gridOffsetX: values.gridOffsetX,
           gridOffsetY: values.gridOffsetY,
+          ...(values.gridOpacity !== undefined ? { gridOpacity: values.gridOpacity } : {}),
         },
         {
           onSuccess: () => {
@@ -1608,8 +1612,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   // If the DM has an unsaved grid preview, overlay those values for real-time canvas feedback.
   const effectiveMap = gridPreview ? { ...map, ...gridPreview } : map;
-  // Grid opacity: use preview value while panel is open, otherwise session value
-  const effectiveGridOpacity = gridPreview?.gridOpacity ?? sessionGridOpacity;
+  // Grid opacity priority:
+  //   1. Preview value (DM editing in real-time)
+  //   2. Session value (DM applied but socket hasn't re-broadcast yet)
+  //   3. rtGridOpacity from socket map:state (authoritative for all clients)
+  //   4. map.gridOpacity from HTTP data (fallback)
+  const effectiveGridOpacity =
+    gridPreview?.gridOpacity ?? sessionGridOpacity ?? rtGridOpacity ?? map.gridOpacity;
 
   // Players only see visible tokens; DM sees all tokens (invisible ones rendered
   // at reduced opacity inside TokenSprite).
@@ -1646,13 +1655,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           session.isDm
             ? drawingCallbacks
             : {
-              // Players can ping but cannot draw fog/walls/lights
-              onPingPlace: (pos) => {
-                handlePingPlace(pos);
-                setPlayerActiveTool('select'); // auto-reset after placing ping
-              },
-            }}
-        />
+                // Players can ping but cannot draw fog/walls/lights
+                onPingPlace: (pos) => {
+                  handlePingPlace(pos);
+                  setPlayerActiveTool('select'); // auto-reset after placing ping
+                },
+              }
+        }
+      />
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
       {session.isDm && (
@@ -1882,10 +1892,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       {!session.isDm && (
         <div className="absolute bottom-14 right-2 z-20">
           <button
-            onClick={() =>
-              setPlayerActiveTool((t) => (t === 'ping' ? 'select' : 'ping'))
+            onClick={() => setPlayerActiveTool((t) => (t === 'ping' ? 'select' : 'ping'))}
+            title={
+              playerActiveTool === 'ping'
+                ? 'Cancel ping (click map to place)'
+                : 'Ping a location (P)'
             }
-            title={playerActiveTool === 'ping' ? 'Cancel ping (click map to place)' : 'Ping a location (P)'}
             aria-pressed={playerActiveTool === 'ping'}
             className={`flex h-9 w-9 items-center justify-center rounded-full border text-base shadow-lg transition ${
               playerActiveTool === 'ping'

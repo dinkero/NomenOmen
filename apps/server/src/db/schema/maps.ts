@@ -8,6 +8,7 @@ import {
   varchar,
   text,
   integer,
+  real,
   boolean,
   timestamp,
   index,
@@ -40,12 +41,10 @@ export const maps = pgTable(
     gridOffsetX: integer('grid_offset_x').notNull().default(0),
     /** Vertical pixel offset of the grid origin (for aligning grid to map art). */
     gridOffsetY: integer('grid_offset_y').notNull().default(0),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    /** Grid line opacity (0–1). Default 0.45. Persisted so all clients see same opacity. */
+    gridOpacity: real('grid_opacity').notNull().default(0.45),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('maps_campaign_id_idx').on(t.campaignId)],
 );

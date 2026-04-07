@@ -69,6 +69,11 @@ export interface SessionStoreState {
   lightSources: LightSource[];
   /** Terrain zones — hydrated from map:state, updated by terrain:* events. */
   terrainZones: TerrainZone[];
+  /**
+   * Grid line opacity (0–1) broadcast by the server on map:state.
+   * null = not yet received; consumers fall back to the map HTTP value.
+   */
+  rtGridOpacity: number | null;
 
   // ── Initiative / Combat ──────────────────────────────────────────────────
   /**
@@ -258,6 +263,7 @@ const initialState: Omit<
   walls: [],
   lightSources: [],
   terrainZones: [],
+  rtGridOpacity: null,
   rtInitiative: [],
   combatActive: false,
   chatMessages: [],
@@ -293,6 +299,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       rtInitiative: payload.initiative ?? [],
       // Restore combat state — combatActive is true when the initiative list is non-empty.
       combatActive: payload.combatActive ?? false,
+      // Store grid opacity from server so all clients use the same value.
+      rtGridOpacity: payload.gridOpacity ?? null,
       // Clear any previous socket error on successful hydration
       lastSocketError: null,
     }),
@@ -431,6 +439,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       walls: [],
       lightSources: [],
       terrainZones: [],
+      rtGridOpacity: null,
       rtInitiative: [],
       combatActive: false,
     }),

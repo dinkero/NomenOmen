@@ -124,6 +124,8 @@ export function MapCanvas({
   const pingLayerRef = useRef<PingLayer | null>(null);
   const bgSpriteRef = useRef<Sprite | null>(null);
   const imgDimsRef = useRef<{ w: number; h: number } | null>(null);
+  // Track which ping IDs have already been added to avoid re-adding on array growth
+  const addedPingIdsRef = useRef<Set<string>>(new Set());
 
   // Stable refs for the current live fog/wall/light data (for eraser hit-testing)
   const fogRegionsRef = useRef<FogRegion[]>(fogRegions);
@@ -271,6 +273,7 @@ export function MapCanvas({
           onTokenSelect: (id) => onTokenSelectRef.current?.(id),
           getWorldTransform: () => ({ x: world.x, y: world.y, scaleX: world.scale.x }),
           getCanvasEl: () => app.canvas as HTMLCanvasElement,
+          walls: wallsRef.current,
         });
         tokenLayer.zIndex = 20;
         world.addChild(tokenLayer);
@@ -338,8 +341,16 @@ export function MapCanvas({
     function _onStagePointerDown(e: FederatedPointerEvent) {
       const tool = activeToolRef.current;
 
-      // Middle/right button always pans (regardless of tool)
-      if (e.button === 1 || (e.button === 2 && tool === 'select')) {
+      // Middle button (button === 1 / scroll click): trigger ping at cursor position
+      if (e.button === 1) {
+        const worldPt = stageToWorld(e.globalX, e.globalY);
+        drawingCbRef.current?.onPingPlace?.(worldPt);
+        e.preventDefault?.();
+        return;
+      }
+
+      // Right button always pans (in select tool)
+      if (e.button === 2 && tool === 'select') {
         panState.current.panning = true;
         panState.current.lastX = e.globalX;
         panState.current.lastY = e.globalY;
@@ -715,6 +726,7 @@ export function MapCanvas({
       pingLayerRef.current = null;
       bgSpriteRef.current = null;
       imgDimsRef.current = null;
+      addedPingIdsRef.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.id]);
@@ -859,7 +871,30 @@ export function MapCanvas({
 
   useEffect(() => {
     tokenLayerRef.current?.sync(tokens);
-  }, [tokens]);
+
+    // Update player sight circle in FogLayer whenever tokens change.
+    // For players (not DM), punch a visibility hole around their token.
+    if (!isDm && playerTokenId && fogLayerRef.current) {
+      const playerToken = tokens.find((t) => t.id === playerTokenId);
+      if (playerToken) {
+        const cellPx = map.gridCellPx;
+        const offsetX = map.gridOffsetX ?? 0;
+        const offsetY = map.gridOffsetY ?? 0;
+        // Token centre in world pixels
+        const wCells = playerToken.width ?? 1;
+        const hCells = playerToken.height ?? 1;
+        const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
+        const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
+        // Default sight: 30 ft. One D&D grid cell = 5 ft.
+        const SIGHT_FEET = 30;
+        const radiusPx = (SIGHT_FEET / 5) * cellPx;
+        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx);
+      } else {
+        fogLayerRef.current.clearPlayerSight();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens, isDm, playerTokenId, map.gridCellPx, map.gridOffsetX, map.gridOffsetY]);
 
   useEffect(() => {
     if (!tokenLayerRef.current) return;
@@ -882,6 +917,8 @@ export function MapCanvas({
 
   useEffect(() => {
     wallLayerRef.current?.sync(walls);
+    // Also update the token layer so movement blocking uses the latest walls
+    tokenLayerRef.current?.updateWalls(walls);
   }, [walls]);
 
   // ── Sync light sources ───────────────────────────────────────────────────
@@ -892,10 +929,14 @@ export function MapCanvas({
 
   // ── Incoming pings (from socket) ─────────────────────────────────────────
   // Each new entry in incomingPings triggers an animated ping on the canvas.
+  // We track already-added ping IDs so that when the array grows we only
+  // trigger the animation for newly-added entries, not all previous ones.
 
   useEffect(() => {
     if (!pingLayerRef.current || incomingPings.length === 0) return;
     for (const ping of incomingPings) {
+      if (addedPingIdsRef.current.has(ping.pingId)) continue;
+      addedPingIdsRef.current.add(ping.pingId);
       pingLayerRef.current.addPing(ping.pingId, { x: ping.x, y: ping.y });
     }
   }, [incomingPings]);

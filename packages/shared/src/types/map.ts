@@ -59,6 +59,8 @@ export interface GameMap {
   gridOffsetX: number;
   /** Vertical pixel offset of the grid origin (for aligning grid to map art). */
   gridOffsetY: number;
+  /** Grid line opacity (0–1). Default 0.45. Persisted and broadcast to all clients. */
+  gridOpacity: number;
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -185,6 +187,8 @@ export interface UpdateMapInput {
   sortOrder?: number;
   gridOffsetX?: number;
   gridOffsetY?: number;
+  /** Grid line opacity (0–1). Persisted so all clients see the same grid opacity. */
+  gridOpacity?: number;
 }
 
 export interface CreateTokenInput {

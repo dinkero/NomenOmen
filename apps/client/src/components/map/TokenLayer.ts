@@ -14,6 +14,7 @@ import type {
   GetCanvasElFn,
 } from './TokenSprite';
 import { snapToGrid, clampGridPos, gridToPixel, pixelToGrid } from './gridUtils';
+import type { Wall } from '@nomenomen/shared';
 
 export interface TokenLayerOptions {
   cellPx: number;
@@ -35,6 +36,8 @@ export interface TokenLayerOptions {
   getWorldTransform: GetWorldTransformFn;
   /** Returns the canvas DOM element for bounding-rect lookup. */
   getCanvasEl: GetCanvasElFn;
+  /** Live wall list for movement-blocking collision checks. */
+  walls?: Wall[];
 }
 
 /**
@@ -45,6 +48,8 @@ export class TokenLayer extends Container {
   private _sprites = new Map<string, TokenSprite>();
   private _opts: TokenLayerOptions;
   private _selectedId: string | null = null;
+  /** Live wall list for collision detection. */
+  private _walls: Wall[] = [];
 
   /**
    * ID of the token currently being dragged by the local user, or null.
@@ -56,7 +61,45 @@ export class TokenLayer extends Container {
   constructor(opts: TokenLayerOptions) {
     super();
     this._opts = opts;
+    this._walls = opts.walls ?? [];
     this.sortableChildren = true;
+  }
+
+  /** Update the live wall list used for movement-blocking collision checks. */
+  updateWalls(walls: Wall[]) {
+    this._walls = walls;
+  }
+
+  // ── Wall collision helpers ────────────────────────────────────────────────
+
+  /**
+   * Returns true if moving from grid cell (fromGx, fromGy) to (toGx, toGy)
+   * is blocked by a wall segment with blocksMovement=true.
+   *
+   * Algorithm: convert both cell centres to world pixels, then check if any
+   * blocking wall segment intersects the movement path line segment.
+   */
+  private _isMovementBlocked(fromGx: number, fromGy: number, toGx: number, toGy: number): boolean {
+    if (this._walls.length === 0) return false;
+    const { cellPx } = this._opts;
+    const offsetX = this._opts.gridOffsetX ?? 0;
+    const offsetY = this._opts.gridOffsetY ?? 0;
+
+    // Centre of source and destination cells in world pixels
+    const halfCell = cellPx / 2;
+    const ax = offsetX + fromGx * cellPx + halfCell;
+    const ay = offsetY + fromGy * cellPx + halfCell;
+    const bx = offsetX + toGx * cellPx + halfCell;
+    const by = offsetY + toGy * cellPx + halfCell;
+
+    for (const wall of this._walls) {
+      if (!wall.blocksMovement) continue;
+      if (wall.wallType === 'door' && wall.doorState === 'open') continue;
+      if (_segmentsIntersect(ax, ay, bx, by, wall.start.x, wall.start.y, wall.end.x, wall.end.y)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Update mutable options (e.g. when isDm or playerTokenId changes). */
@@ -180,6 +223,11 @@ export class TokenLayer extends Container {
     // Nothing to do if position hasn't changed (already at boundary)
     if (newGx === token.x && newGy === token.y) return null;
 
+    // Wall collision check — players cannot move through blocking walls
+    if (this._isMovementBlocked(token.x, token.y, newGx, newGy)) {
+      return null;
+    }
+
     const { px, py } = gridToPixel(newGx, newGy, cellPx, offsetX, offsetY);
     sprite.moveTo(px, py);
 
@@ -225,8 +273,15 @@ export class TokenLayer extends Container {
     const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
     const raw = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
     const clamped = clampGridPos(raw.gx, raw.gy, wCells, hCells, gridWidth, gridHeight);
-    const previewPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
 
+    // If this drag destination is blocked by a wall, show token at its origin position
+    if (this._isMovementBlocked(token.x, token.y, clamped.gx, clamped.gy)) {
+      const origPx = gridToPixel(token.x, token.y, cellPx, offsetX, offsetY);
+      sprite.moveTo(origPx.px, origPx.py);
+      return;
+    }
+
+    const previewPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
     sprite.moveTo(previewPx.px, previewPx.py);
   };
 
@@ -248,12 +303,23 @@ export class TokenLayer extends Container {
     const snapped = snapToGrid(worldX, worldY, cellPx, offsetX, offsetY);
     const raw = pixelToGrid(snapped.px, snapped.py, cellPx, offsetX, offsetY);
     const clamped = clampGridPos(raw.gx, raw.gy, wCells, hCells, gridWidth, gridHeight);
-    const finalPx = gridToPixel(clamped.gx, clamped.gy, cellPx, offsetX, offsetY);
+
+    // Wall collision check — snap back to original position if destination is blocked
+    const destGx = clamped.gx;
+    const destGy = clamped.gy;
+    if (this._isMovementBlocked(token.x, token.y, destGx, destGy)) {
+      // Revert to original position
+      const origPx = gridToPixel(token.x, token.y, cellPx, offsetX, offsetY);
+      sprite.moveTo(origPx.px, origPx.py);
+      return; // Do not emit move
+    }
+
+    const finalPx = gridToPixel(destGx, destGy, cellPx, offsetX, offsetY);
 
     // Snap sprite to final grid-aligned position immediately (no flicker)
     sprite.moveTo(finalPx.px, finalPx.py);
 
-    this._opts.onTokenMove?.(id, clamped.gx, clamped.gy);
+    this._opts.onTokenMove?.(id, destGx, destGy);
   };
 
   private _handleClick: TokenClickCb = (id) => {
@@ -261,4 +327,35 @@ export class TokenLayer extends Container {
     this.select(this._selectedId);
     this._opts.onTokenSelect?.(this._selectedId);
   };
+}
+
+// ── Geometry helpers ────────────────────────────────────────────────────────
+
+/**
+ * Returns true if line segment AB intersects line segment CD.
+ * Uses the standard cross-product / parametric intersection test.
+ */
+function _segmentsIntersect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): boolean {
+  const d1x = bx - ax;
+  const d1y = by - ay;
+  const d2x = dx - cx;
+  const d2y = dy - cy;
+
+  const cross = d1x * d2y - d1y * d2x;
+  if (Math.abs(cross) < 1e-10) return false; // parallel
+
+  const t = ((cx - ax) * d2y - (cy - ay) * d2x) / cross;
+  const u = ((cx - ax) * d1y - (cy - ay) * d1x) / cross;
+
+  // Strict interior intersection (exclude endpoints to allow movement along walls)
+  return t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99;
 }

@@ -187,6 +187,8 @@ export interface MapStatePayload {
   initiative: InitiativeEntryPayload[];
   /** Whether combat is currently active for this map. */
   combatActive?: boolean;
+  /** Grid line opacity (0–1). Broadcast so all clients use the same setting. */
+  gridOpacity?: number;
 }
 
 // -- Token payloads ---------------------------------------------------------
