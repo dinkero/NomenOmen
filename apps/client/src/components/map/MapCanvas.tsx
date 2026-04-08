@@ -400,7 +400,15 @@ export function MapCanvas({
       }
 
       const tool = activeToolRef.current;
-      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const rawPt = stageToWorld(e.globalX, e.globalY);
+      const snappedPt = snapToGrid(
+        rawPt.x,
+        rawPt.y,
+        map.gridCellPx,
+        map.gridOffsetX ?? 0,
+        map.gridOffsetY ?? 0,
+      );
+      const worldPt = { x: snappedPt.px, y: snappedPt.py };
 
       if (tool === 'fog' && fogLayerRef.current) {
         fogDraw.current.cursorPt = worldPt;
@@ -410,10 +418,10 @@ export function MapCanvas({
         wallDraw.current.cursorPt = worldPt;
         wallLayerRef.current.setDrawingPreview(wallDraw.current.points, worldPt);
       } else if (tool === 'light' && lightLayerRef.current) {
-        lightDraw.current.cursorPt = worldPt;
+        lightDraw.current.cursorPt = rawPt;
         const opts = lightOptsRef.current;
         lightLayerRef.current.setPlacementPreview(
-          worldPt,
+          rawPt,
           opts.brightRadius,
           opts.dimRadius,
           opts.color,
@@ -429,7 +437,15 @@ export function MapCanvas({
 
     function _handleFogClick(e: FederatedPointerEvent) {
       if (!fogLayerRef.current || !worldRef.current) return;
-      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const rawPt = stageToWorld(e.globalX, e.globalY);
+      const snappedPt = snapToGrid(
+        rawPt.x,
+        rawPt.y,
+        map.gridCellPx,
+        map.gridOffsetX ?? 0,
+        map.gridOffsetY ?? 0,
+      );
+      const worldPt = { x: snappedPt.px, y: snappedPt.py };
 
       // Double-click: close polygon and commit
       if (e.detail === 2 && fogDraw.current.points.length >= 3) {
@@ -477,7 +493,15 @@ export function MapCanvas({
 
     function _handleWallClick(e: FederatedPointerEvent) {
       if (!wallLayerRef.current || !worldRef.current) return;
-      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const rawPt = stageToWorld(e.globalX, e.globalY);
+      const snappedPt = snapToGrid(
+        rawPt.x,
+        rawPt.y,
+        map.gridCellPx,
+        map.gridOffsetX ?? 0,
+        map.gridOffsetY ?? 0,
+      );
+      const worldPt = { x: snappedPt.px, y: snappedPt.py };
 
       // Double-click: end the chain at this point (don't add duplicate)
       if (e.detail === 2) {
