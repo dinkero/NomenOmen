@@ -383,8 +383,11 @@ export function MapCanvas({
         case 'ping':
           _handlePingClick(e);
           break;
+        case 'select':
+          _handleSelectClick(e);
+          break;
         default:
-          break; // select / grid: TokenLayer handles pointer events internally
+          break; // grid: TokenLayer handles pointer events internally
       }
     }
 
@@ -677,6 +680,31 @@ export function MapCanvas({
     function _handlePingClick(e: FederatedPointerEvent) {
       const worldPt = stageToWorld(e.globalX, e.globalY);
       drawingCbRef.current?.onPingPlace?.(worldPt);
+    }
+
+    // ── Select tool — wall click detection ──────────────────────────────────
+
+    function _handleSelectClick(e: FederatedPointerEvent) {
+      const worldPt = stageToWorld(e.globalX, e.globalY);
+      const WALL_HIT_RADIUS = 20 / (worldRef.current?.scale.x ?? 1);
+
+      let closestWallId: string | null = null;
+      let closestWallDist = Infinity;
+      for (const wall of wallsRef.current) {
+        const d = _distPointToSegment(
+          worldPt.x,
+          worldPt.y,
+          wall.start.x,
+          wall.start.y,
+          wall.end.x,
+          wall.end.y,
+        );
+        if (d < WALL_HIT_RADIUS && d < closestWallDist) {
+          closestWallDist = d;
+          closestWallId = wall.id;
+        }
+      }
+      drawingCbRef.current?.onWallSelect?.(closestWallId);
     }
 
     // ── Right-click handling ─────────────────────────────────────────────────

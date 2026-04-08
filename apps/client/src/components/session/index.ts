@@ -20,6 +20,8 @@ export { DmFogPanel } from './DmFogPanel';
 export type { DmFogPanelProps } from './DmFogPanel';
 export { DmWallPanel } from './DmWallPanel';
 export type { DmWallPanelProps } from './DmWallPanel';
+export { DmWallEditPanel } from './DmWallEditPanel';
+export type { DmWallEditPanelProps } from './DmWallEditPanel';
 export { DmLightPanel } from './DmLightPanel';
 export type { DmLightPanelProps } from './DmLightPanel';
 export { FloatingPanel } from './FloatingPanel';

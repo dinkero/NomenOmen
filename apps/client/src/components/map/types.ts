@@ -67,6 +67,11 @@ export interface DrawingCallbacks {
   onFogDelete?: (fogRegionId: string) => void;
   /** Eraser tool — emitted when a ping is placed on the map (world pixel coords). */
   onPingPlace?: (position: Point) => void;
+  /**
+   * Called when the user clicks on a wall/door/window in select mode.
+   * wallId is null when clicking an empty area (deselect).
+   */
+  onWallSelect?: (wallId: string | null) => void;
 }
 
 /** Viewport transform state (pan + zoom). */

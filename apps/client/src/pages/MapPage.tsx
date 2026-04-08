@@ -102,6 +102,7 @@ import {
   DmGridPanel,
   DmFogPanel,
   DmWallPanel,
+  DmWallEditPanel,
   DmLightPanel,
   SessionDock,
   FloatingPanel,
@@ -120,9 +121,10 @@ import type {
   LightToolOptions,
   DrawingCallbacks,
 } from '../components/map/types';
-import type { FogShape, WallType, DoorState, Point } from '@nomenomen/shared';
+import type { FogShape, WallType, DoorState, Point, Wall } from '@nomenomen/shared';
 import { useChatWidgetStore } from '../stores/chatWidgetStore';
 import { getPresetImageUrl } from '../components/session/tokenPresets';
+import { computeAllWallSplits } from '../components/map/wallUtils';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -424,6 +426,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitFogUpdate,
     emitFogDelete,
     emitWallCreate,
+    emitWallUpdate,
     emitWallDelete,
     emitLightCreate,
     emitLightDelete,
@@ -583,6 +586,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // ── Canvas interaction handlers ───────────────────────────────────────────
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
 
   // Store actions used for optimistic updates
   const optimisticMoveToken = useSessionStore((s) => s.optimisticMoveToken);
@@ -618,6 +622,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const handleTokenSelect = useCallback((id: string | null) => {
     setSelectedTokenId(id);
+    // Clicking a token deselects any selected wall
+    setSelectedWallId(null);
   }, []);
 
   /**
@@ -714,6 +720,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     ? (tokens.find((t) => t.id === selectedTokenId) ?? null)
     : null;
 
+  // Derive the selected wall object for the wall edit panel
+  const selectedWall = selectedWallId ? (walls.find((w) => w.id === selectedWallId) ?? null) : null;
+
   // ── DM toolbar ────────────────────────────────────────────────────────────
   //
   // The 'grid' tool acts as a toggle for the DmGridPanel — selecting it opens
@@ -759,6 +768,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     if (activeTool !== 'grid') {
       setGridPreview(null);
     }
+    // Clear wall selection whenever the tool changes (e.g. from select to wall)
+    setSelectedWallId(null);
   }, [activeTool]);
 
   const handleToolChange = useCallback(
@@ -847,6 +858,29 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       opts: Omit<WallToolOptions, 'doorState'> & { doorState: DoorState | null },
     ) => {
       if (!activeMapId) return;
+
+      // When placing a door or window, split any collinear overlapping wall
+      // segments: delete the overlapping portion and re-create the remainder
+      // stubs as plain walls, then place the new door/window.
+      if (opts.wallType === 'door' || opts.wallType === 'window') {
+        const splits = computeAllWallSplits(walls, start, end);
+        for (const split of splits) {
+          emitWallDelete(split.toDelete);
+          for (const stub of split.toCreate) {
+            // Find the original wall to inherit its properties
+            const original = walls.find((w) => w.id === split.toDelete);
+            emitWallCreate({
+              wallType: 'wall',
+              doorState: null,
+              start: stub.start,
+              end: stub.end,
+              blocksVision: original?.blocksVision ?? true,
+              blocksMovement: original?.blocksMovement ?? true,
+            });
+          }
+        }
+      }
+
       emitWallCreate({
         wallType: opts.wallType,
         doorState: opts.doorState,
@@ -856,7 +890,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         blocksMovement: opts.blocksMovement,
       });
     },
-    [activeMapId, emitWallCreate],
+    [activeMapId, emitWallCreate, emitWallDelete, walls],
   );
 
   const handleLightCreate = useCallback(
@@ -892,8 +926,25 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleWallDeleteFromCanvas = useCallback(
     (wallId: string) => {
       emitWallDelete(wallId);
+      setSelectedWallId(null);
     },
     [emitWallDelete],
+  );
+
+  const handleWallSelect = useCallback((wallId: string | null) => {
+    setSelectedWallId(wallId);
+  }, []);
+
+  const patchWall = useSessionStore((s) => s.patchWall);
+
+  const handleWallUpdate = useCallback(
+    (wallId: string, changes: Partial<Wall>) => {
+      // Apply optimistic update immediately so the panel reflects the change
+      // without waiting for the server round-trip.
+      patchWall(wallId, changes);
+      emitWallUpdate(wallId, changes);
+    },
+    [emitWallUpdate, patchWall],
   );
 
   const handleFogDeleteFromCanvas = useCallback(
@@ -921,6 +972,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     onWallDelete: handleWallDeleteFromCanvas,
     onFogDelete: handleFogDeleteFromCanvas,
     onPingPlace: handlePingPlace,
+    onWallSelect: handleWallSelect,
   };
 
   // ── Fog All / Clear All fog helpers ──────────────────────────────────────
@@ -1747,6 +1799,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               wallCount={walls.length}
             />
           )}
+
+          {/* Wall edit panel — appears when a wall/door/window is clicked in select mode */}
+          <DmWallEditPanel
+            wall={selectedWall}
+            onUpdate={handleWallUpdate}
+            onDelete={handleWallDeleteFromCanvas}
+          />
 
           {/* Light tool panel — opens when the ☀ Light tool is active */}
           {activeTool === 'light' && (
