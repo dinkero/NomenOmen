@@ -1,212 +1,248 @@
 // ---------------------------------------------------------------------------
-// PixelCard — interactive pixel-border selection card for NomenOmen
-// Inspired by reactbits.dev/components/pixel-card
-// Features: pixel-dot border pattern on hover, arcane glow, selection state
+// PixelCard — exact TypeScript port of ReactBits PixelCard
+// Shape: 300×400 px, 4/5 aspect-ratio, 25px radius, dark border
+// On hover: coloured pixel squares bloom outward from centre via canvas.
+// On leave:  pixels shrink back and idle.
+// A radial-gradient ::before darkens the centre on hover (pure CSS via class).
 // ---------------------------------------------------------------------------
 
-import { useRef, useCallback, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 
-interface PixelCardProps {
-  selected?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
-  className?: string;
+// ── Pixel particle ────────────────────────────────────────────────────────────
+
+class Pixel {
+  width: number;
+  height: number;
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  color: string;
+  speed: number;
+  size: number;
+  sizeStep: number;
+  minSize: number;
+  maxSizeInteger: number;
+  maxSize: number;
+  delay: number;
+  counter: number;
+  counterStep: number;
+  isIdle: boolean;
+  isReverse: boolean;
+  isShimmer: boolean;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    context: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    color: string,
+    speed: number,
+    delay: number,
+  ) {
+    this.width = canvas.width;
+    this.height = canvas.height;
+    this.ctx = context;
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.speed = this.getRandomValue(0.1, 0.9) * speed;
+    this.size = 0;
+    this.sizeStep = Math.random() * 0.4;
+    this.minSize = 0.5;
+    this.maxSizeInteger = 2;
+    this.maxSize = this.getRandomValue(this.minSize, this.maxSizeInteger);
+    this.delay = delay;
+    this.counter = 0;
+    this.counterStep = Math.random() * 4 + (this.width + this.height) * 0.01;
+    this.isIdle = false;
+    this.isReverse = false;
+    this.isShimmer = false;
+  }
+
+  getRandomValue(min: number, max: number) {
+    return Math.random() * (max - min) + min;
+  }
+
+  draw() {
+    const centerOffset = this.maxSizeInteger * 0.5 - this.size * 0.5;
+    this.ctx.fillStyle = this.color;
+    this.ctx.fillRect(this.x + centerOffset, this.y + centerOffset, this.size, this.size);
+  }
+
+  appear() {
+    this.isIdle = false;
+    if (this.counter <= this.delay) {
+      this.counter += this.counterStep;
+      return;
+    }
+    if (this.size >= this.maxSize) {
+      this.isShimmer = true;
+    }
+    if (this.isShimmer) {
+      this.shimmer();
+    } else {
+      this.size += this.sizeStep;
+    }
+    this.draw();
+  }
+
+  disappear() {
+    this.isShimmer = false;
+    this.counter = 0;
+    if (this.size <= 0) {
+      this.isIdle = true;
+      return;
+    } else {
+      this.size -= 0.1;
+    }
+    this.draw();
+  }
+
+  shimmer() {
+    if (this.size >= this.maxSize) {
+      this.isReverse = true;
+    } else if (this.size <= this.minSize) {
+      this.isReverse = false;
+    }
+    if (this.isReverse) {
+      this.size -= this.speed;
+    } else {
+      this.size += this.speed;
+    }
+  }
+}
+
+function getEffectiveSpeed(value: number, reducedMotion: boolean): number {
+  const throttle = 0.001;
+  if (value <= 0 || reducedMotion) return 0;
+  if (value >= 100) return 100 * throttle;
+  return value * throttle;
+}
+
+// ── Props ─────────────────────────────────────────────────────────────────────
+
+export interface PixelCardProps {
   gap?: number;
   speed?: number;
-  colors?: string[];
-  disabled?: boolean;
-  /** Extra glow color when selected */
-  accentColor?: 'violet' | 'gold' | 'crimson' | 'teal';
+  colors?: string;
+  noFocus?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
 }
 
-const ACCENT_MAP = {
-  violet: {
-    glow: 'rgba(124,92,191,0.55)',
-    border: '#7c5cbf',
-    dot: '#9370db',
-    selectedBg: 'rgba(124,92,191,0.10)',
-    ring: 'rgba(124,92,191,0.35)',
-  },
-  gold: {
-    glow: 'rgba(201,168,76,0.45)',
-    border: '#c9a84c',
-    dot: '#e2bc5e',
-    selectedBg: 'rgba(201,168,76,0.08)',
-    ring: 'rgba(201,168,76,0.30)',
-  },
-  crimson: {
-    glow: 'rgba(220,60,60,0.45)',
-    border: '#dc3c3c',
-    dot: '#e05252',
-    selectedBg: 'rgba(220,60,60,0.08)',
-    ring: 'rgba(220,60,60,0.30)',
-  },
-  teal: {
-    glow: 'rgba(45,180,140,0.45)',
-    border: '#2db48c',
-    dot: '#3db87a',
-    selectedBg: 'rgba(45,180,140,0.08)',
-    ring: 'rgba(45,180,140,0.30)',
-  },
-};
-
-// Draw animated pixel dots around the card perimeter
-function drawPixelBorder(
-  canvas: HTMLCanvasElement,
-  colors: string[],
-  gap: number,
-  _speed: number,
-  frameRef: { current: number },
-  tick: number,
-) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const W = canvas.width;
-  const H = canvas.height;
-  const dotSize = 2;
-
-  ctx.clearRect(0, 0, W, H);
-
-  // Build perimeter points
-  const points: { x: number; y: number }[] = [];
-  for (let x = 0; x <= W; x += gap) points.push({ x, y: 0 });
-  for (let y = gap; y <= H; y += gap) points.push({ x: W, y });
-  for (let x = W - gap; x >= 0; x -= gap) points.push({ x, y: H });
-  for (let y = H - gap; y >= 0; y -= gap) points.push({ x: 0, y });
-
-  points.forEach((pt, i) => {
-    const colorIndex = Math.floor((i + tick) / 3) % colors.length;
-    const alpha = 0.3 + 0.7 * Math.abs(Math.sin((i + tick) * 0.15));
-    const color = colors[colorIndex];
-    if (!color) return;
-    ctx.fillStyle = color;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, dotSize, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  ctx.globalAlpha = 1;
-}
+// ── Component ─────────────────────────────────────────────────────────────────
 
 export function PixelCard({
-  selected = false,
-  onClick,
-  children,
+  gap = 5,
+  speed = 35,
+  colors = '#f8fafc,#f1f5f9,#cbd5e1',
+  noFocus = false,
   className = '',
-  gap = 12,
-  speed = 1,
-  colors,
-  disabled = false,
-  accentColor = 'violet',
+  style,
+  children,
 }: PixelCardProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLButtonElement>(null);
-  const rafRef = useRef<number>(0);
-  const tickRef = useRef(0);
-  const accent = ACCENT_MAP[accentColor];
+  const containerRef   = useRef<HTMLDivElement>(null);
+  const canvasRef      = useRef<HTMLCanvasElement>(null);
+  const pixelsRef      = useRef<Pixel[]>([]);
+  const animationRef   = useRef<number>(0);
+  const timePrevRef    = useRef<number>(performance.now());
+  const reducedMotion  = useRef(
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  ).current;
 
-  const resolvedColors = colors ?? [accent.dot, '#e8e4d9', accent.dot];
+  const initPixels = () => {
+    if (!containerRef.current || !canvasRef.current) return;
+    const rect   = containerRef.current.getBoundingClientRect();
+    const width  = Math.floor(rect.width);
+    const height = Math.floor(rect.height);
+    const ctx    = canvasRef.current.getContext('2d');
+    if (!ctx) return;
 
-  const startAnimation = useCallback(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    canvasRef.current.width  = width;
+    canvasRef.current.height = height;
+    canvasRef.current.style.width  = `${width}px`;
+    canvasRef.current.style.height = `${height}px`;
 
-    canvas.width = container.offsetWidth;
-    canvas.height = container.offsetHeight;
+    const colorsArray = colors.split(',');
+    const pxs: Pixel[] = [];
+    const effSpeed = getEffectiveSpeed(speed, reducedMotion);
 
-    const animate = () => {
-      tickRef.current += speed;
-      drawPixelBorder(canvas, resolvedColors, gap, speed, rafRef, tickRef.current);
-      rafRef.current = requestAnimationFrame(animate);
-    };
-    rafRef.current = requestAnimationFrame(animate);
-  }, [resolvedColors, gap, speed]);
-
-  const stopAnimation = useCallback(() => {
-    cancelAnimationFrame(rafRef.current);
-    const canvas = canvasRef.current;
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    for (let x = 0; x < width; x += gap) {
+      for (let y = 0; y < height; y += gap) {
+        const color    = colorsArray[Math.floor(Math.random() * colorsArray.length)]!;
+        const dx       = x - width  / 2;
+        const dy       = y - height / 2;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const delay    = reducedMotion ? 0 : distance;
+        pxs.push(new Pixel(canvasRef.current, ctx, x, y, color, effSpeed, delay));
+      }
     }
-  }, []);
+    pixelsRef.current = pxs;
+  };
+
+  const doAnimate = (fnName: 'appear' | 'disappear') => {
+    animationRef.current = requestAnimationFrame(() => doAnimate(fnName));
+    const now     = performance.now();
+    const elapsed = now - timePrevRef.current;
+    if (elapsed < 1000 / 60) return;
+    timePrevRef.current = now - (elapsed % (1000 / 60));
+
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx || !canvasRef.current) return;
+    ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+
+    let allIdle = true;
+    for (const pixel of pixelsRef.current) {
+      pixel[fnName]();
+      if (!pixel.isIdle) allIdle = false;
+    }
+    if (allIdle) cancelAnimationFrame(animationRef.current);
+  };
+
+  const handleAnimation = (name: 'appear' | 'disappear') => {
+    cancelAnimationFrame(animationRef.current);
+    animationRef.current = requestAnimationFrame(() => doAnimate(name));
+  };
+
+  const onMouseEnter = () => handleAnimation('appear');
+  const onMouseLeave = () => handleAnimation('disappear');
+  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    handleAnimation('appear');
+  };
+  const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    handleAnimation('disappear');
+  };
+
+  useEffect(() => {
+    initPixels();
+    const observer = new ResizeObserver(initPixels);
+    if (containerRef.current) observer.observe(containerRef.current);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(animationRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gap, speed, colors, noFocus]);
 
   return (
-    <button
+    <div
       ref={containerRef}
-      onClick={onClick}
-      disabled={disabled}
-      onMouseEnter={startAnimation}
-      onMouseLeave={() => {
-        if (!selected) stopAnimation();
-      }}
-      className={className}
-      style={{
-        position: 'relative',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        borderRadius: '8px',
-        border: `1px solid ${selected ? accent.border : 'var(--color-border)'}`,
-        background: selected
-          ? accent.selectedBg
-          : 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
-        padding: '0.75rem 1rem',
-        textAlign: 'left',
-        transition: 'border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease',
-        boxShadow: selected
-          ? `0 0 0 1px ${accent.ring}, 0 0 18px ${accent.glow}, inset 0 0 20px ${accent.selectedBg}`
-          : undefined,
-        opacity: disabled ? 0.5 : 1,
-        overflow: 'hidden',
-      }}
-      onFocus={startAnimation}
-      onBlur={() => {
-        if (!selected) stopAnimation();
-      }}
+      className={`pixel-card ${className}`}
+      style={style}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onFocus={noFocus ? undefined : onFocus}
+      onBlur={noFocus ? undefined : onBlur}
+      tabIndex={noFocus ? -1 : 0}
     >
-      {/* Pixel-dot canvas overlay */}
       <canvas
         ref={canvasRef}
-        aria-hidden
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          opacity: selected ? 0.9 : 0.7,
-        }}
+        className="pixel-canvas"
       />
-
-      {/* Corner rune marks */}
-      {selected && (
-        <>
-          {[
-            { top: 3, left: 3 },
-            { top: 3, right: 3 },
-            { bottom: 3, left: 3 },
-            { bottom: 3, right: 3 },
-          ].map((pos, i) => (
-            <span
-              key={i}
-              aria-hidden
-              style={{
-                position: 'absolute',
-                width: 6,
-                height: 6,
-                background: accent.dot,
-                borderRadius: '1px',
-                opacity: 0.9,
-                boxShadow: `0 0 6px ${accent.glow}`,
-                ...pos,
-              }}
-            />
-          ))}
-        </>
-      )}
-
-      {/* Card content sits above canvas */}
-      <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
-    </button>
+      {children}
+    </div>
   );
 }

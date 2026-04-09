@@ -26,7 +26,7 @@ import { useCreateCharacter } from '../../hooks/useCharacters';
 import { useSrdBackgrounds } from '../../hooks/useSrd';
 import { ApiRequestError } from '../../services/api';
 import { formatModifier } from '../../utils/format';
-import { PixelCard } from './PixelCard';
+import { WizardSelectionCard as PixelCard } from './WizardSelectionCard';
 import { WizardStepper, type StepDef } from './WizardStepper';
 
 // ── Step meta ────────────────────────────────────────────────────────────────
