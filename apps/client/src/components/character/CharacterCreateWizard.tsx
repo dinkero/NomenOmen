@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// CharacterCreateWizard — 7-step guided character creation — Milestone 2
+// CharacterCreateWizard — 7-step guided character creation — NomenOmen
 // Steps: Race → Class → Abilities → Background → Equipment → Details → Review
+// Uses PixelCard for selections and WizardStepper for navigation
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -25,25 +26,25 @@ import { useCreateCharacter } from '../../hooks/useCharacters';
 import { useSrdBackgrounds } from '../../hooks/useSrd';
 import { ApiRequestError } from '../../services/api';
 import { formatModifier } from '../../utils/format';
+import { PixelCard } from './PixelCard';
+import { WizardStepper, type StepDef } from './WizardStepper';
 
-// ── Step meta ───────────────────────────────────────────────────────────────
+// ── Step meta ────────────────────────────────────────────────────────────────
 
-const STEP_LABELS = [
-  'Race',
-  'Class',
-  'Abilities',
-  'Background',
-  'Equipment',
-  'Details',
-  'Review',
-] as const;
+const STEP_DEFS: StepDef[] = [
+  { label: 'Race',       sublabel: 'Origin & lineage' },
+  { label: 'Class',      sublabel: 'Role & power' },
+  { label: 'Abilities',  sublabel: 'Core attributes' },
+  { label: 'Background', sublabel: 'History & skills' },
+  { label: 'Equipment',  sublabel: 'Starting gear' },
+  { label: 'Details',    sublabel: 'Name & appearance' },
+  { label: 'Review',     sublabel: 'Final check' },
+];
 type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-// ── Standard array for point-buy / standard array ────────────────────────
+// ── Constants ────────────────────────────────────────────────────────────────
 
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
-
-// ── Subraces ────────────────────────────────────────────────────────────────
 
 const SUBRACES: Partial<Record<(typeof RACE_NAMES)[number], string[]>> = {
   Dwarf: ['Hill Dwarf', 'Mountain Dwarf'],
@@ -52,139 +53,164 @@ const SUBRACES: Partial<Record<(typeof RACE_NAMES)[number], string[]>> = {
   Halfling: ['Lightfoot', 'Stout'],
 };
 
-// ── Alignments ───────────────────────────────────────────────────────────────
-
 const ALIGNMENTS = [
-  'Lawful Good',
-  'Neutral Good',
-  'Chaotic Good',
-  'Lawful Neutral',
-  'True Neutral',
-  'Chaotic Neutral',
-  'Lawful Evil',
-  'Neutral Evil',
-  'Chaotic Evil',
+  'Lawful Good', 'Neutral Good', 'Chaotic Good',
+  'Lawful Neutral', 'True Neutral', 'Chaotic Neutral',
+  'Lawful Evil', 'Neutral Evil', 'Chaotic Evil',
 ];
-
-// ── Backgrounds list (static fallback while the SRD API loads) ───────────────
 
 const STATIC_BACKGROUNDS = [
-  'Acolyte',
-  'Charlatan',
-  'Criminal',
-  'Entertainer',
-  'Folk Hero',
-  'Guild Artisan',
-  'Hermit',
-  'Noble',
-  'Outlander',
-  'Sage',
-  'Sailor',
-  'Soldier',
-  'Urchin',
+  'Acolyte', 'Charlatan', 'Criminal', 'Entertainer', 'Folk Hero',
+  'Guild Artisan', 'Hermit', 'Noble', 'Outlander', 'Sage', 'Sailor',
+  'Soldier', 'Urchin',
 ];
 
-// ── Wizard state ─────────────────────────────────────────────────────────────
+const CLASS_DESCRIPTIONS: Partial<Record<(typeof CLASS_NAMES)[number], string>> = {
+  Barbarian: 'Primal fury. d12 hit die.',
+  Bard: 'Magic through artistry. d8.',
+  Cleric: 'Divine chosen. d8.',
+  Druid: "Nature's emissary. d8.",
+  Fighter: 'Master of arms. d10.',
+  Monk: 'Body as weapon. d8.',
+  Paladin: 'Sacred oath. d10.',
+  Ranger: 'Wild hunter. d10.',
+  Rogue: 'Shadow and precision. d8.',
+  Sorcerer: 'Born with power. d6.',
+  Warlock: 'Pact-bound. d8.',
+  Wizard: 'Arcane scholar. d6.',
+};
+
+const CLASS_ROLE_COLOR: Partial<Record<string, 'violet' | 'gold' | 'crimson' | 'teal'>> = {
+  Barbarian: 'crimson', Fighter: 'crimson', Paladin: 'gold',
+  Cleric: 'gold', Druid: 'teal', Ranger: 'teal', Monk: 'teal',
+  Rogue: 'violet', Bard: 'violet', Sorcerer: 'violet',
+  Warlock: 'crimson', Wizard: 'violet',
+};
+
+// ── State ────────────────────────────────────────────────────────────────────
 
 interface WizardState {
-  // Step 1 — Race
-  race: string;
-  subrace: string;
-  // Step 2 — Class
+  race: string; subrace: string;
   className: string;
-  // Step 3 — Abilities
   abilityScores: AbilityScoreMap;
   abilityMethod: 'standard' | 'point_buy' | 'manual';
   standardAssignments: Partial<AbilityScoreMap>;
-  // Step 4 — Background
   background: string;
   skillProficiencies: string[];
-  // Step 5 — Equipment (just tracking a note; real equipment added post-creation)
   equipmentNotes: string;
-  // Step 6 — Details
-  name: string;
-  alignment: string;
-  age: string;
-  height: string;
-  weight: string;
-  eyes: string;
-  hair: string;
-  skin: string;
+  name: string; alignment: string;
+  age: string; height: string; weight: string;
+  eyes: string; hair: string; skin: string;
   backstory: string;
 }
 
 const defaultState: WizardState = {
-  race: '',
-  subrace: '',
-  className: '',
+  race: '', subrace: '', className: '',
   abilityScores: {
-    strength: DEFAULT_ABILITY_SCORE,
-    dexterity: DEFAULT_ABILITY_SCORE,
-    constitution: DEFAULT_ABILITY_SCORE,
-    intelligence: DEFAULT_ABILITY_SCORE,
-    wisdom: DEFAULT_ABILITY_SCORE,
-    charisma: DEFAULT_ABILITY_SCORE,
+    strength: DEFAULT_ABILITY_SCORE, dexterity: DEFAULT_ABILITY_SCORE,
+    constitution: DEFAULT_ABILITY_SCORE, intelligence: DEFAULT_ABILITY_SCORE,
+    wisdom: DEFAULT_ABILITY_SCORE, charisma: DEFAULT_ABILITY_SCORE,
   },
-  abilityMethod: 'standard',
-  standardAssignments: {},
-  background: '',
-  skillProficiencies: [],
-  equipmentNotes: '',
-  name: '',
-  alignment: '',
-  age: '',
-  height: '',
-  weight: '',
-  eyes: '',
-  hair: '',
-  skin: '',
-  backstory: '',
+  abilityMethod: 'standard', standardAssignments: {},
+  background: '', skillProficiencies: '', equipmentNotes: '',
+  name: '', alignment: '', age: '', height: '', weight: '',
+  eyes: '', hair: '', skin: '', backstory: '',
+} as unknown as WizardState;
+
+// Fix: properly initialize the state
+const initState: WizardState = {
+  race: '', subrace: '', className: '',
+  abilityScores: {
+    strength: DEFAULT_ABILITY_SCORE, dexterity: DEFAULT_ABILITY_SCORE,
+    constitution: DEFAULT_ABILITY_SCORE, intelligence: DEFAULT_ABILITY_SCORE,
+    wisdom: DEFAULT_ABILITY_SCORE, charisma: DEFAULT_ABILITY_SCORE,
+  },
+  abilityMethod: 'standard', standardAssignments: {},
+  background: '', skillProficiencies: [],
+  equipmentNotes: '', name: '', alignment: '',
+  age: '', height: '', weight: '', eyes: '', hair: '', skin: '', backstory: '',
 };
 
 // ── Shared CSS helpers ────────────────────────────────────────────────────────
 
 function inputCls() {
-  return 'rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)] w-full';
-}
-
-function cardCls(selected: boolean) {
-  return `cursor-pointer rounded-lg border p-3 transition ${
-    selected
-      ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/10'
-      : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/50 hover:bg-[var(--color-surface-alt)]'
-  }`;
-}
-
-function btnPrimary() {
-  return 'rounded-md bg-[var(--color-primary)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--color-primary-hover)] disabled:opacity-50';
-}
-
-function btnSecondary() {
-  return 'rounded-md border border-[var(--color-border)] px-5 py-2 text-sm transition hover:bg-[var(--color-surface-alt)]';
+  return 'fantasy-input';
 }
 
 // ── Point buy constants ───────────────────────────────────────────────────────
 
 const POINT_COSTS: Record<number, number> = {
-  8: 0,
-  9: 1,
-  10: 2,
-  11: 3,
-  12: 4,
-  13: 5,
-  14: 7,
-  15: 9,
+  8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9,
 };
 const POINT_BUY_BUDGET = 27;
 
 function pointBuyTotal(scores: AbilityScoreMap): number {
-  return ABILITY_NAMES.reduce(
-    (sum, ab) => sum + (POINT_COSTS[scores[ab]] ?? 0),
-    0,
+  return ABILITY_NAMES.reduce((sum, ab) => sum + (POINT_COSTS[scores[ab]] ?? 0), 0);
+}
+
+function buildStandardScores(assignments: Partial<AbilityScoreMap>): AbilityScoreMap {
+  return {
+    strength: DEFAULT_ABILITY_SCORE, dexterity: DEFAULT_ABILITY_SCORE,
+    constitution: DEFAULT_ABILITY_SCORE, intelligence: DEFAULT_ABILITY_SCORE,
+    wisdom: DEFAULT_ABILITY_SCORE, charisma: DEFAULT_ABILITY_SCORE,
+    ...assignments,
+  };
+}
+
+// ── Section header ────────────────────────────────────────────────────────────
+
+function StepHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div style={{ marginBottom: '1.25rem' }}>
+      <h2 style={{
+        fontFamily: 'var(--font-display)',
+        fontSize: '1.15rem',
+        fontWeight: 600,
+        letterSpacing: '0.07em',
+        color: 'var(--color-text)',
+        margin: 0,
+        textTransform: 'uppercase',
+      }}>
+        {title}
+      </h2>
+      {subtitle && (
+        <p style={{
+          fontSize: '0.8rem',
+          color: 'var(--color-text-muted)',
+          margin: '0.3rem 0 0',
+          fontFamily: 'var(--font-ui)',
+          lineHeight: 1.5,
+        }}>
+          {subtitle}
+        </p>
+      )}
+      <div style={{
+        marginTop: '0.75rem',
+        height: 1,
+        background: 'linear-gradient(90deg, var(--color-border-glow), transparent)',
+      }} />
+    </div>
   );
 }
 
-// ── Main wizard component ────────────────────────────────────────────────────
+// ── Section label ─────────────────────────────────────────────────────────────
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p style={{
+      fontSize: '0.65rem',
+      fontFamily: 'var(--font-display)',
+      letterSpacing: '0.15em',
+      textTransform: 'uppercase',
+      color: 'var(--color-text-dim)',
+      margin: '0 0 0.5rem',
+    }}>
+      {children}
+    </p>
+  );
+}
+
+// ── Main wizard ───────────────────────────────────────────────────────────────
 
 export function CharacterCreateWizard() {
   const navigate = useNavigate();
@@ -192,7 +218,7 @@ export function CharacterCreateWizard() {
   const backgroundsQuery = useSrdBackgrounds();
 
   const [step, setStep] = useState<StepIndex>(0);
-  const [state, setState] = useState<WizardState>(defaultState);
+  const [state, setState] = useState<WizardState>(initState);
   const [validationError, setValidationError] = useState('');
 
   const update = (partial: Partial<WizardState>) =>
@@ -201,66 +227,27 @@ export function CharacterCreateWizard() {
   const serverError =
     createMutation.error instanceof ApiRequestError
       ? createMutation.error.message
-      : createMutation.error
-        ? 'Failed to create character'
-        : null;
-
-  // ── Validation per step ──────────────────────────────────────────────────
+      : createMutation.error ? 'Failed to create character' : null;
 
   const validate = (): boolean => {
     setValidationError('');
     switch (step) {
-      case 0:
-        if (!state.race) {
-          setValidationError('Please choose a race.');
-          return false;
-        }
-        break;
-      case 1:
-        if (!state.className) {
-          setValidationError('Please choose a class.');
-          return false;
-        }
-        break;
-      case 3:
-        if (!state.background) {
-          setValidationError('Please choose a background.');
-          return false;
-        }
-        break;
-      case 6:
-        if (!state.name.trim()) {
-          setValidationError('Character name is required.');
-          return false;
-        }
-        break;
+      case 0: if (!state.race) { setValidationError('Choose a race to continue.'); return false; } break;
+      case 1: if (!state.className) { setValidationError('Choose a class to continue.'); return false; } break;
+      case 3: if (!state.background) { setValidationError('Choose a background to continue.'); return false; } break;
+      case 6: if (!state.name.trim()) { setValidationError('A name is required.'); return false; } break;
     }
     return true;
   };
 
-  const goNext = () => {
-    if (!validate()) return;
-    if (step < 6) setStep((s) => (s + 1) as StepIndex);
-  };
-
-  const goBack = () => {
-    setValidationError('');
-    if (step > 0) setStep((s) => (s - 1) as StepIndex);
-  };
-
-  // ── Final submit ─────────────────────────────────────────────────────────
+  const goNext = () => { if (validate() && step < 6) setStep((s) => (s + 1) as StepIndex); };
+  const goBack = () => { setValidationError(''); if (step > 0) setStep((s) => (s - 1) as StepIndex); };
 
   const handleSubmit = async () => {
-    if (!state.name.trim()) {
-      setValidationError('Character name is required.');
-      return;
-    }
-
-    const finalScores =
-      state.abilityMethod === 'standard'
-        ? buildStandardScores(state.standardAssignments)
-        : state.abilityScores;
-
+    if (!state.name.trim()) { setValidationError('A name is required.'); return; }
+    const finalScores = state.abilityMethod === 'standard'
+      ? buildStandardScores(state.standardAssignments)
+      : state.abilityScores;
     try {
       const data = await createMutation.mutateAsync({
         name: state.name.trim(),
@@ -272,201 +259,272 @@ export function CharacterCreateWizard() {
         abilityScores: finalScores,
       });
       navigate(`/characters/${data.character.id}`);
-    } catch {
-      // error captured
-    }
+    } catch { /* captured in createMutation.error */ }
   };
 
   const stepComponent = () => {
     switch (step) {
-      case 0:
-        return <StepRace state={state} update={update} />;
-      case 1:
-        return <StepClass state={state} update={update} />;
-      case 2:
-        return <StepAbilities state={state} update={update} />;
-      case 3:
-        return (
-          <StepBackground
-            state={state}
-            update={update}
-            backgrounds={
-              backgroundsQuery.data
-                ? (backgroundsQuery.data.backgrounds as { name: string; id: string }[]).map(
-                    (b) => b.name,
-                  )
-                : STATIC_BACKGROUNDS
-            }
-          />
-        );
-      case 4:
-        return <StepEquipment state={state} update={update} />;
-      case 5:
-        return <StepDetails state={state} update={update} />;
-      case 6:
-        return <StepReview state={state} />;
-      default:
-        return null;
+      case 0: return <StepRace state={state} update={update} />;
+      case 1: return <StepClass state={state} update={update} />;
+      case 2: return <StepAbilities state={state} update={update} />;
+      case 3: return (
+        <StepBackground
+          state={state}
+          update={update}
+          backgrounds={
+            backgroundsQuery.data
+              ? (backgroundsQuery.data.backgrounds as { name: string }[]).map((b) => b.name)
+              : STATIC_BACKGROUNDS
+          }
+        />
+      );
+      case 4: return <StepEquipment state={state} update={update} />;
+      case 5: return <StepDetails state={state} update={update} />;
+      case 6: return <StepReview state={state} />;
+      default: return null;
     }
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Create Character</h1>
-        <p className="text-sm text-[var(--color-text-muted)] mt-1">
-          Step {step + 1} of 7 — {STEP_LABELS[step]}
+    <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      {/* ── Header ── */}
+      <div style={{ marginBottom: '1.75rem' }}>
+        <p style={{
+          fontSize: '0.6rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.22em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-dim)',
+          margin: '0 0 0.35rem',
+        }}>
+          NomenOmen · Forge Your Legend
         </p>
+        <h1 style={{
+          fontFamily: 'var(--font-display)',
+          fontSize: '1.6rem',
+          fontWeight: 700,
+          letterSpacing: '0.06em',
+          color: 'var(--color-text)',
+          margin: 0,
+        }}>
+          Create Character
+        </h1>
       </div>
 
-      {/* Progress bar */}
-      <div className="flex gap-1">
-        {STEP_LABELS.map((label, i) => (
-          <button
-            key={i}
-            onClick={() => {
-              if (i < step) setStep(i as StepIndex);
-            }}
-            disabled={i >= step}
-            className={`flex-1 h-1.5 rounded-full transition ${
-              i < step
-                ? 'bg-[var(--color-primary)] cursor-pointer'
-                : i === step
-                ? 'bg-[var(--color-primary)]/40'
-                : 'bg-[var(--color-border)]'
-            }`}
-            title={label}
+      {/* ── Layout: stepper + content ── */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: '180px 1fr',
+        gap: '2rem',
+        alignItems: 'start',
+      }}
+        className="wizard-layout"
+      >
+        {/* ── Left: vertical stepper ── */}
+        <div style={{
+          position: 'sticky',
+          top: '1rem',
+          background: 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 8,
+          padding: '1.25rem 1rem',
+        }}>
+          <WizardStepper
+            steps={STEP_DEFS}
+            currentStep={step}
+            onStepClick={(i) => setStep(i as StepIndex)}
+            orientation="vertical"
           />
-        ))}
-      </div>
-
-      {/* Step indicator */}
-      <div className="flex gap-1 overflow-x-auto">
-        {STEP_LABELS.map((label, i) => (
-          <span
-            key={i}
-            className={`rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap transition ${
-              i === step
-                ? 'bg-[var(--color-primary)] text-white'
-                : i < step
-                ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary)]'
-                : 'text-[var(--color-text-muted)]'
-            }`}
-          >
-            {i + 1}. {label}
-          </span>
-        ))}
-      </div>
-
-      {/* Error */}
-      {(validationError || serverError) && (
-        <div className="rounded-md bg-red-900/50 px-4 py-3 text-sm text-red-300">
-          {validationError || serverError}
         </div>
-      )}
 
-      {/* Step content */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-        {stepComponent()}
-      </div>
+        {/* ── Right: step content ── */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
+          {/* Error banner */}
+          {(validationError || serverError) && (
+            <div style={{
+              borderRadius: 6,
+              background: 'rgba(220,60,60,0.1)',
+              border: '1px solid rgba(220,60,60,0.3)',
+              padding: '0.65rem 1rem',
+              fontSize: '0.82rem',
+              color: '#e05252',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+            }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              {validationError || serverError}
+            </div>
+          )}
 
-      {/* Navigation */}
-      <div className="flex justify-between">
-        {step > 0 ? (
-          <button onClick={goBack} className={btnSecondary()}>
-            ← Back
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className={btnSecondary()}
+          {/* Step card */}
+          <div
+            key={step}
+            style={{
+              background: 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 8,
+              padding: '1.5rem',
+              animation: 'fade-in-up 0.3s ease-out both',
+            }}
           >
-            Cancel
-          </button>
-        )}
+            {stepComponent()}
+          </div>
 
-        {step < 6 ? (
-          <button onClick={goNext} className={btnPrimary()}>
-            Next →
-          </button>
-        ) : (
-          <button
-            onClick={handleSubmit}
-            disabled={createMutation.isPending}
-            className={btnPrimary()}
-          >
-            {createMutation.isPending ? 'Creating…' : 'Create Character ✦'}
-          </button>
-        )}
+          {/* Navigation */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}>
+            {step > 0 ? (
+              <button onClick={goBack} className="btn-fantasy-ghost" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                Back
+              </button>
+            ) : (
+              <button onClick={() => navigate('/')} className="btn-fantasy-ghost">
+                Cancel
+              </button>
+            )}
+
+            {/* Step counter */}
+            <span style={{
+              fontSize: '0.65rem',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.1em',
+              color: 'var(--color-text-dim)',
+            }}>
+              {step + 1} / {STEP_DEFS.length}
+            </span>
+
+            {step < 6 ? (
+              <button onClick={goNext} className="btn-fantasy" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                Continue
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                onClick={handleSubmit}
+                disabled={createMutation.isPending}
+                className="btn-fantasy"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                {createMutation.isPending ? (
+                  <>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spin 1s linear infinite' }}>
+                      <path d="M21 12a9 9 0 11-6.219-8.56" />
+                    </svg>
+                    Forging…
+                  </>
+                ) : (
+                  <>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6L12 2z" />
+                    </svg>
+                    Forge Character
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-// ── Helper to build final scores from standard array assignments ─────────────
+// ── Step 1: Race ──────────────────────────────────────────────────────────────
 
-function buildStandardScores(
-  assignments: Partial<AbilityScoreMap>,
-): AbilityScoreMap {
-  const base: AbilityScoreMap = {
-    strength: DEFAULT_ABILITY_SCORE,
-    dexterity: DEFAULT_ABILITY_SCORE,
-    constitution: DEFAULT_ABILITY_SCORE,
-    intelligence: DEFAULT_ABILITY_SCORE,
-    wisdom: DEFAULT_ABILITY_SCORE,
-    charisma: DEFAULT_ABILITY_SCORE,
-  };
-  return { ...base, ...assignments };
-}
+const RACE_LORE: Partial<Record<string, string>> = {
+  Human: 'Versatile and ambitious. +1 to all stats.',
+  Dwarf: 'Stout mountain folk. Resistant, sturdy.',
+  Elf: 'Graceful and long-lived. Keen senses.',
+  Halfling: 'Small but lucky. Nimble feet.',
+  Gnome: 'Clever tinkerers. Arcane affinity.',
+  'Half-Elf': 'Two worlds, one path. Adaptable.',
+  'Half-Orc': 'Raw power. Relentless will.',
+  Tiefling: 'Infernal blood. Dark charm.',
+  Dragonborn: 'Draconic lineage. Breath weapon.',
+};
 
-// ── Step 1: Race ─────────────────────────────────────────────────────────────
-
-function StepRace({
-  state,
-  update,
-}: {
-  state: WizardState;
-  update: (p: Partial<WizardState>) => void;
-}) {
-  const subraces = state.race
-    ? SUBRACES[state.race as keyof typeof SUBRACES] ?? []
-    : [];
+function StepRace({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+  const subraces = state.race ? SUBRACES[state.race as keyof typeof SUBRACES] ?? [] : [];
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Choose Your Race</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Your race grants racial traits, ability score bonuses, and other features.
-      </p>
+    <div>
+      <StepHeader title="Choose Your Race" subtitle="Your lineage shapes your innate abilities and traits." />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+        gap: '0.6rem',
+      }}>
         {RACE_NAMES.map((r) => (
-          <button
+          <PixelCard
             key={r}
+            selected={state.race === r}
             onClick={() => update({ race: r, subrace: '' })}
-            className={cardCls(state.race === r)}
+            accentColor="violet"
           >
-            <div className="font-medium text-sm">{r}</div>
-            <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              {RACE_BASE_SPEED[r]}ft speed
+            <div style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              letterSpacing: '0.05em',
+              color: state.race === r ? 'var(--color-text)' : 'var(--color-text-muted)',
+              marginBottom: '0.2rem',
+            }}>
+              {r}
             </div>
-          </button>
+            <div style={{ fontSize: '0.65rem', color: 'var(--color-text-dim)', lineHeight: 1.4 }}>
+              {RACE_LORE[r] ?? `${RACE_BASE_SPEED[r]}ft speed`}
+            </div>
+            <div style={{
+              marginTop: '0.4rem',
+              fontSize: '0.6rem',
+              color: 'var(--color-primary-hover)',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.04em',
+            }}>
+              {RACE_BASE_SPEED[r]}ft
+            </div>
+          </PixelCard>
         ))}
       </div>
 
       {subraces.length > 0 && (
-        <div className="mt-4">
-          <label className="block text-sm font-medium mb-2">Subrace</label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div style={{ marginTop: '1.25rem' }}>
+          <div style={{ marginBottom: '0.5rem' }}>
+            <div className="fantasy-divider">
+              <span>Subrace</span>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem', marginTop: '0.75rem' }}>
             {subraces.map((sr) => (
-              <button
+              <PixelCard
                 key={sr}
+                selected={state.subrace === sr}
                 onClick={() => update({ subrace: sr })}
-                className={cardCls(state.subrace === sr)}
+                accentColor="gold"
               >
-                <span className="text-sm">{sr}</span>
-              </button>
+                <div style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: '0.78rem',
+                  letterSpacing: '0.04em',
+                  color: state.subrace === sr ? 'var(--color-text)' : 'var(--color-text-muted)',
+                }}>
+                  {sr}
+                </div>
+              </PixelCard>
             ))}
           </div>
         </div>
@@ -475,50 +533,43 @@ function StepRace({
   );
 }
 
-// ── Step 2: Class ────────────────────────────────────────────────────────────
+// ── Step 2: Class ─────────────────────────────────────────────────────────────
 
-const CLASS_DESCRIPTIONS: Partial<Record<(typeof CLASS_NAMES)[number], string>> = {
-  Barbarian: 'Primal warrior fueled by rage. d12 hit die.',
-  Bard: 'Versatile performer using magic and inspiration. d8.',
-  Cleric: 'Divine spellcaster serving a deity. d8.',
-  Druid: 'Nature magic-user who can shapeshift. d8.',
-  Fighter: 'Master of combat techniques. d10.',
-  Monk: 'Disciplined martial artist with Ki powers. d8.',
-  Paladin: 'Holy warrior combining combat and divine magic. d10.',
-  Ranger: 'Skilled hunter and tracker with magic. d10.',
-  Rogue: 'Expert in stealth and precision strikes. d8.',
-  Sorcerer: 'Innate magic from bloodline. d6.',
-  Warlock: 'Power from a pact with an otherworldly patron. d8.',
-  Wizard: 'Studious arcane spellcaster. d6.',
-};
-
-function StepClass({
-  state,
-  update,
-}: {
-  state: WizardState;
-  update: (p: Partial<WizardState>) => void;
-}) {
+function StepClass({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Choose Your Class</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Your class determines your primary role, abilities, and the spells you can cast.
-      </p>
+    <div>
+      <StepHeader title="Choose Your Class" subtitle="Your class defines how you interact with the world and where your power comes from." />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {CLASS_NAMES.map((c) => (
-          <button
-            key={c}
-            onClick={() => update({ className: c })}
-            className={cardCls(state.className === c)}
-          >
-            <div className="font-medium text-sm">{c}</div>
-            <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              {CLASS_DESCRIPTIONS[c] ?? `d${CLASS_HIT_DICE[c]} hit die`}
-            </div>
-          </button>
-        ))}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+        gap: '0.6rem',
+      }}>
+        {CLASS_NAMES.map((c) => {
+          const accent = CLASS_ROLE_COLOR[c] ?? 'violet';
+          return (
+            <PixelCard
+              key={c}
+              selected={state.className === c}
+              onClick={() => update({ className: c })}
+              accentColor={accent}
+            >
+              <div style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                letterSpacing: '0.05em',
+                color: state.className === c ? 'var(--color-text)' : 'var(--color-text-muted)',
+                marginBottom: '0.25rem',
+              }}>
+                {c}
+              </div>
+              <div style={{ fontSize: '0.63rem', color: 'var(--color-text-dim)', lineHeight: 1.4 }}>
+                {CLASS_DESCRIPTIONS[c] ?? `d${CLASS_HIT_DICE[c]} hit die`}
+              </div>
+            </PixelCard>
+          );
+        })}
       </div>
     </div>
   );
@@ -526,13 +577,12 @@ function StepClass({
 
 // ── Step 3: Abilities ─────────────────────────────────────────────────────────
 
-function StepAbilities({
-  state,
-  update,
-}: {
-  state: WizardState;
-  update: (p: Partial<WizardState>) => void;
-}) {
+const ABILITY_ICONS: Record<string, string> = {
+  strength: 'STR', dexterity: 'DEX', constitution: 'CON',
+  intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA',
+};
+
+function StepAbilities({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
   const pointsSpent = pointBuyTotal(state.abilityScores);
   const pointsLeft = POINT_BUY_BUDGET - pointsSpent;
 
@@ -541,90 +591,117 @@ function StepAbilities({
     update({ abilityScores: { ...state.abilityScores, [ability]: clamped } });
   };
 
-  // Standard array assignment
   const assignedValues = Object.values(state.standardAssignments);
-  const unassignedValues = STANDARD_ARRAY.filter(
-    (v) => !assignedValues.includes(v),
-  );
 
-  const setStandardAssignment = (
-    ability: keyof AbilityScoreMap,
-    value: number | undefined,
-  ) => {
+  const setStandardAssignment = (ability: keyof AbilityScoreMap, value: number | undefined) => {
     const newAssign = { ...state.standardAssignments };
-    // Remove existing assignment for this ability
     delete newAssign[ability];
-    // Remove existing assignment for this value from any other ability
     if (value !== undefined) {
-      for (const ab of ABILITY_NAMES) {
-        if (newAssign[ab] === value) delete newAssign[ab];
-      }
+      for (const ab of ABILITY_NAMES) { if (newAssign[ab] === value) delete newAssign[ab]; }
       newAssign[ability] = value;
     }
     update({ standardAssignments: newAssign });
   };
 
+  const methods = [
+    { key: 'standard' as const, label: 'Standard Array', desc: '15,14,13,12,10,8' },
+    { key: 'point_buy' as const, label: 'Point Buy', desc: '27 points' },
+    { key: 'manual' as const, label: 'Manual', desc: 'Roll your own' },
+  ];
+
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Ability Scores</h2>
+    <div>
+      <StepHeader title="Ability Scores" subtitle="The six pillars of your character's capability." />
 
       {/* Method selector */}
-      <div className="flex gap-2">
-        {(['standard', 'point_buy', 'manual'] as const).map((m) => (
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        {methods.map((m) => (
           <button
-            key={m}
-            onClick={() => update({ abilityMethod: m })}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition border ${
-              state.abilityMethod === m
-                ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
-                : 'border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]'
-            }`}
+            key={m.key}
+            onClick={() => update({ abilityMethod: m.key })}
+            style={{
+              padding: '0.45rem 0.85rem',
+              borderRadius: 6,
+              border: `1px solid ${state.abilityMethod === m.key ? 'var(--color-primary)' : 'var(--color-border)'}`,
+              background: state.abilityMethod === m.key
+                ? 'rgba(124,92,191,0.15)'
+                : 'var(--color-surface)',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              boxShadow: state.abilityMethod === m.key ? '0 0 10px rgba(124,92,191,0.2)' : 'none',
+            }}
           >
-            {m === 'standard' ? 'Standard Array' : m === 'point_buy' ? 'Point Buy' : 'Manual'}
+            <div style={{
+              fontSize: '0.72rem',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.05em',
+              color: state.abilityMethod === m.key ? 'var(--color-primary-hover)' : 'var(--color-text-muted)',
+            }}>
+              {m.label}
+            </div>
+            <div style={{ fontSize: '0.6rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
+              {m.desc}
+            </div>
           </button>
         ))}
       </div>
 
+      {/* Standard array */}
       {state.abilityMethod === 'standard' && (
-        <div className="space-y-2">
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Assign these values to your abilities: {STANDARD_ARRAY.join(', ')}
-          </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div>
+          <SectionLabel>Assign values: {STANDARD_ARRAY.join(' · ')}</SectionLabel>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
             {ABILITY_NAMES.map((ability) => {
               const assigned = state.standardAssignments[ability];
+              const mod = assigned !== undefined ? abilityModifier(assigned) : null;
               return (
-                <div key={ability} className="flex flex-col gap-1">
-                  <label className="text-xs font-medium">
+                <div key={ability} style={{
+                  background: 'var(--color-bg)',
+                  border: `1px solid ${assigned !== undefined ? 'var(--color-border-glow)' : 'var(--color-border)'}`,
+                  borderRadius: 6,
+                  padding: '0.65rem',
+                  transition: 'border-color 0.2s ease',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.4rem' }}>
+                    <span style={{
+                      fontSize: '0.6rem',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.12em',
+                      color: 'var(--color-text-dim)',
+                      textTransform: 'uppercase',
+                    }}>
+                      {ABILITY_ICONS[ability]}
+                    </span>
+                    {mod !== null && (
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontFamily: 'var(--font-display)',
+                        color: mod >= 0 ? 'var(--color-success)' : 'var(--color-danger)',
+                        fontWeight: 700,
+                      }}>
+                        {formatModifier(mod)}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
                     {ABILITY_LABELS[ability]}
-                  </label>
+                  </div>
                   <select
                     value={assigned ?? ''}
-                    onChange={(e) =>
-                      setStandardAssignment(
-                        ability,
-                        e.target.value ? Number(e.target.value) : undefined,
-                      )
-                    }
+                    onChange={(e) => setStandardAssignment(ability, e.target.value ? Number(e.target.value) : undefined)}
                     className={inputCls()}
+                    style={{ fontSize: '0.8rem', padding: '0.3rem 0.5rem', fontFamily: 'var(--font-display)', letterSpacing: '0.05em' }}
                   >
-                    <option value="">— Assign —</option>
+                    <option value="">—</option>
                     {STANDARD_ARRAY.map((v) => {
-                      const isUsed =
-                        assignedValues.includes(v) && assigned !== v;
+                      const isUsed = assignedValues.includes(v) && assigned !== v;
                       return (
                         <option key={v} value={v} disabled={isUsed}>
-                          {v}
-                          {isUsed ? ' (used)' : ''}
+                          {v}{isUsed ? ' ✓' : ''}
                         </option>
                       );
                     })}
                   </select>
-                  {assigned !== undefined && (
-                    <div className="text-xs text-[var(--color-text-muted)] text-center">
-                      Modifier: {formatModifier(abilityModifier(assigned))}
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -632,52 +709,102 @@ function StepAbilities({
         </div>
       )}
 
+      {/* Point buy */}
       {state.abilityMethod === 'point_buy' && (
-        <div className="space-y-2">
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Points remaining:{' '}
-            <span
-              className={
-                pointsLeft < 0 ? 'text-red-400 font-bold' : 'font-bold'
-              }
-            >
+        <div>
+          <div style={{ marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <SectionLabel>Points remaining</SectionLabel>
+            <span style={{
+              fontSize: '0.9rem',
+              fontFamily: 'var(--font-display)',
+              fontWeight: 700,
+              color: pointsLeft < 0 ? 'var(--color-danger)' : pointsLeft === 0 ? 'var(--color-success)' : 'var(--color-primary-hover)',
+            }}>
               {pointsLeft} / {POINT_BUY_BUDGET}
-            </span>{' '}
-            (scores 8-15, higher costs more points)
-          </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
             {ABILITY_NAMES.map((ability) => {
               const score = state.abilityScores[ability];
               const mod = abilityModifier(score);
               return (
-                <div
-                  key={ability}
-                  className="flex flex-col items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2"
-                >
-                  <span className="text-xs font-medium">{ABILITY_LABELS[ability]}</span>
-                  <div className="flex items-center gap-2">
+                <div key={ability} style={{
+                  background: 'var(--color-bg)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 6,
+                  padding: '0.65rem',
+                  textAlign: 'center',
+                }}>
+                  <div style={{
+                    fontSize: '0.6rem',
+                    fontFamily: 'var(--font-display)',
+                    letterSpacing: '0.12em',
+                    color: 'var(--color-text-dim)',
+                    textTransform: 'uppercase',
+                    marginBottom: '0.3rem',
+                  }}>
+                    {ABILITY_ICONS[ability]}
+                  </div>
+                  <div style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', marginBottom: '0.4rem' }}>
+                    {ABILITY_LABELS[ability]}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
                     <button
                       onClick={() => setScore(ability, score - 1)}
                       disabled={score <= 8}
-                      className="w-6 h-6 rounded hover:bg-[var(--color-surface-alt)] text-sm disabled:opacity-30"
-                    >
-                      −
-                    </button>
-                    <span className="text-lg font-bold w-6 text-center">{score}</span>
+                      style={{
+                        width: 24, height: 24,
+                        borderRadius: 4,
+                        border: '1px solid var(--color-border)',
+                        background: 'var(--color-surface)',
+                        color: 'var(--color-text-muted)',
+                        cursor: 'pointer',
+                        fontSize: '1rem',
+                        lineHeight: 1,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        transition: 'all 0.15s ease',
+                        opacity: score <= 8 ? 0.3 : 1,
+                      }}
+                    >−</button>
+                    <span style={{
+                      fontFamily: 'var(--font-display)',
+                      fontSize: '1.1rem',
+                      fontWeight: 700,
+                      color: 'var(--color-text)',
+                      minWidth: 24,
+                    }}>
+                      {score}
+                    </span>
                     <button
                       onClick={() => setScore(ability, score + 1)}
                       disabled={score >= 15 || pointsLeft <= 0}
-                      className="w-6 h-6 rounded hover:bg-[var(--color-surface-alt)] text-sm disabled:opacity-30"
-                    >
-                      +
-                    </button>
+                      style={{
+                        width: 24, height: 24,
+                        borderRadius: 4,
+                        border: '1px solid var(--color-border)',
+                        background: 'var(--color-surface)',
+                        color: 'var(--color-text-muted)',
+                        cursor: 'pointer',
+                        fontSize: '1rem',
+                        lineHeight: 1,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        transition: 'all 0.15s ease',
+                        opacity: (score >= 15 || pointsLeft <= 0) ? 0.3 : 1,
+                      }}
+                    >+</button>
                   </div>
-                  <span className="text-xs text-[var(--color-primary)]">
+                  <div style={{
+                    marginTop: '0.35rem',
+                    fontSize: '0.7rem',
+                    fontFamily: 'var(--font-display)',
+                    color: mod >= 0 ? 'var(--color-success)' : 'var(--color-danger)',
+                    fontWeight: 700,
+                  }}>
                     {formatModifier(mod)}
-                  </span>
-                  <span className="text-[10px] text-[var(--color-text-muted)]">
-                    Cost: {POINT_COSTS[score] ?? '?'}
-                  </span>
+                  </div>
+                  <div style={{ fontSize: '0.58rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
+                    {POINT_COSTS[score] ?? '?'} pt
+                  </div>
                 </div>
               );
             })}
@@ -685,31 +812,54 @@ function StepAbilities({
         </div>
       )}
 
+      {/* Manual */}
       {state.abilityMethod === 'manual' && (
-        <div className="space-y-2">
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Enter your rolled ability scores (1-30).
-          </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div>
+          <SectionLabel>Enter your rolled scores (1–30)</SectionLabel>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
             {ABILITY_NAMES.map((ability) => {
               const score = state.abilityScores[ability];
               const mod = abilityModifier(score);
               return (
-                <div key={ability} className="flex flex-col gap-1">
-                  <label className="text-xs font-medium">
+                <div key={ability} style={{
+                  background: 'var(--color-bg)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 6,
+                  padding: '0.65rem',
+                }}>
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '0.35rem',
+                  }}>
+                    <span style={{
+                      fontSize: '0.6rem',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.12em',
+                      color: 'var(--color-text-dim)',
+                      textTransform: 'uppercase',
+                    }}>
+                      {ABILITY_ICONS[ability]}
+                    </span>
+                    <span style={{
+                      fontSize: '0.7rem',
+                      fontFamily: 'var(--font-display)',
+                      color: mod >= 0 ? 'var(--color-success)' : 'var(--color-danger)',
+                      fontWeight: 700,
+                    }}>
+                      {formatModifier(mod)}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', marginBottom: '0.3rem' }}>
                     {ABILITY_LABELS[ability]}
-                  </label>
+                  </div>
                   <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={score}
+                    type="number" min={1} max={30} value={score}
                     onChange={(e) => setScore(ability, Number(e.target.value))}
                     className={inputCls()}
+                    style={{ fontSize: '0.85rem', padding: '0.3rem 0.5rem', fontFamily: 'var(--font-display)', fontWeight: 700, textAlign: 'center' }}
                   />
-                  <div className="text-xs text-[var(--color-text-muted)] text-right">
-                    {formatModifier(mod)}
-                  </div>
                 </div>
               );
             })}
@@ -723,78 +873,114 @@ function StepAbilities({
 // ── Step 4: Background ────────────────────────────────────────────────────────
 
 function StepBackground({
-  state,
-  update,
-  backgrounds,
+  state, update, backgrounds,
 }: {
   state: WizardState;
   update: (p: Partial<WizardState>) => void;
   backgrounds: string[];
 }) {
-  // Available skill proficiencies (simplified — backgrounds grant 2 skills)
   const toggleSkill = (skill: string) => {
     if (state.skillProficiencies.includes(skill)) {
-      update({
-        skillProficiencies: state.skillProficiencies.filter((s) => s !== skill),
-      });
+      update({ skillProficiencies: state.skillProficiencies.filter((s) => s !== skill) });
     } else if (state.skillProficiencies.length < 2) {
       update({ skillProficiencies: [...state.skillProficiencies, skill] });
     }
   };
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Choose Your Background</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Your background provides skill proficiencies, languages, and equipment.
-      </p>
+    <div>
+      <StepHeader
+        title="Background"
+        subtitle="Your origin story grants proficiencies and shapes who you are."
+      />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+        gap: '0.5rem',
+        marginBottom: '1.25rem',
+      }}>
         {backgrounds.map((b) => (
-          <button
+          <PixelCard
             key={b}
+            selected={state.background === b}
             onClick={() => update({ background: b })}
-            className={cardCls(state.background === b)}
+            accentColor="gold"
           >
-            <span className="text-sm">{b}</span>
-          </button>
+            <div style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.75rem',
+              letterSpacing: '0.04em',
+              color: state.background === b ? 'var(--color-text)' : 'var(--color-text-muted)',
+            }}>
+              {b}
+            </div>
+          </PixelCard>
         ))}
       </div>
 
       {state.background && (
-        <div className="mt-4 space-y-2">
-          <h3 className="text-sm font-medium">
-            Choose 2 skill proficiencies from your background:
-          </h3>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Selected: {state.skillProficiencies.length}/2
+        <>
+          <div className="fantasy-divider" style={{ marginBottom: '0.75rem' }}>
+            <span>Skill Proficiencies</span>
+          </div>
+          <p style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)', margin: '0 0 0.75rem' }}>
+            Choose 2 proficiencies — {state.skillProficiencies.length}/2 selected
           </p>
-          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 max-h-48 overflow-y-auto">
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+            gap: '0.3rem',
+            maxHeight: 220,
+            overflowY: 'auto',
+            paddingRight: 4,
+          }}>
             {SKILL_NAMES.map((skill) => {
               const selected = state.skillProficiencies.includes(skill);
               const disabled = !selected && state.skillProficiencies.length >= 2;
               return (
                 <label
                   key={skill}
-                  className={`flex items-center gap-2 rounded px-2 py-1.5 text-xs cursor-pointer ${
-                    disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[var(--color-surface-alt)]'
-                  }`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.4rem 0.6rem',
+                    borderRadius: 5,
+                    cursor: disabled ? 'not-allowed' : 'pointer',
+                    background: selected ? 'rgba(201,168,76,0.08)' : 'transparent',
+                    border: `1px solid ${selected ? 'rgba(201,168,76,0.35)' : 'transparent'}`,
+                    transition: 'all 0.15s ease',
+                    opacity: disabled ? 0.4 : 1,
+                  }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={() => !disabled && toggleSkill(skill)}
-                    disabled={disabled && !selected}
-                  />
-                  <span className="capitalize">{skill.replace(/_/g, ' ')}</span>
-                  <span className="text-[var(--color-text-muted)] ml-auto">
+                  <div style={{
+                    width: 14, height: 14,
+                    borderRadius: 3,
+                    border: `1px solid ${selected ? 'var(--color-gold)' : 'var(--color-border-glow)'}`,
+                    background: selected ? 'var(--color-gold)' : 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0,
+                    transition: 'all 0.15s ease',
+                  }}>
+                    {selected && (
+                      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#080b12" strokeWidth="3">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: selected ? 'var(--color-gold)' : 'var(--color-text-muted)', flex: 1, textTransform: 'capitalize' }}>
+                    {skill.replace(/_/g, ' ')}
+                  </span>
+                  <span style={{ fontSize: '0.6rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>
                     {ABILITY_ABBREVIATIONS[SKILL_ABILITY[skill] as keyof typeof ABILITY_ABBREVIATIONS]}
                   </span>
+                  <input type="checkbox" checked={selected} onChange={() => !disabled && toggleSkill(skill)} disabled={disabled && !selected} style={{ display: 'none' }} />
                 </label>
               );
             })}
           </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -802,91 +988,134 @@ function StepBackground({
 
 // ── Step 5: Equipment ─────────────────────────────────────────────────────────
 
-function StepEquipment({
-  state,
-  update,
-}: {
-  state: WizardState;
-  update: (p: Partial<WizardState>) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Starting Equipment</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Starting equipment is based on your class and background. You can manage
-        your full inventory from the character sheet after creation. Use the notes
-        below to record any custom starting gear.
-      </p>
+function getClassEquipmentHint(className: string): string {
+  const hints: Record<string, string> = {
+    Barbarian: "Greataxe or martial weapon, two handaxes, explorer's pack, four javelins.",
+    Bard: "Rapier or longsword or a simple weapon, entertainer's pack, lute, leather armor, dagger.",
+    Cleric: "Mace or warhammer, scale/leather/chain mail, light crossbow and bolts, priest's pack, shield, holy symbol.",
+    Druid: "Wooden shield or simple weapon, scimitar or simple melee, leather armor, explorer's pack, druidic focus.",
+    Fighter: "Chain mail or leather/bow, martial weapon and shield or two martial weapons, light crossbow, dungeoneer's pack.",
+    Monk: "Shortsword or simple weapon, dungeoneer's pack, ten darts.",
+    Paladin: "Martial weapon and shield or two martial weapons, five javelins, priest's pack, chain mail, holy symbol.",
+    Ranger: "Scale/leather armor, two shortswords or simple melee, dungeoneer's pack, longbow, 20 arrows.",
+    Rogue: "Rapier or shortsword, shortbow, 20 arrows, burglar's pack, leather armor, two daggers, thieves' tools.",
+    Sorcerer: "Light crossbow and bolts or simple weapon, component pouch or arcane focus, dungeoneer's pack, two daggers.",
+    Warlock: "Light crossbow and bolts or simple weapon, arcane focus, scholar's pack, leather armor, two daggers.",
+    Wizard: "Quarterstaff or dagger, component pouch or arcane focus, scholar's pack, spellbook.",
+  };
+  return hints[className] ?? 'Standard starting equipment for your class.';
+}
 
-      {/* Class equipment hint */}
+function StepEquipment({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+  return (
+    <div>
+      <StepHeader
+        title="Starting Equipment"
+        subtitle="Your class and background determine your initial gear. Manage inventory from your character sheet after creation."
+      />
+
       {state.className && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-          <h3 className="text-sm font-medium mb-1">
-            {state.className} Starting Equipment
-          </h3>
-          <p className="text-xs text-[var(--color-text-muted)]">
+        <div style={{
+          background: 'var(--color-bg)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          padding: '1rem',
+          marginBottom: '1.25rem',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-gold)" strokeWidth="1.5">
+              <path d="M14.5 10l5.5-5.5L18.5 3 13 8.5M14.5 10L8 16.5l-4 1 1-4 6.5-6.5" />
+              <path d="M3 21l4-1" />
+            </svg>
+            <span style={{
+              fontSize: '0.72rem',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.07em',
+              color: 'var(--color-gold)',
+              textTransform: 'uppercase',
+            }}>
+              {state.className} Starting Kit
+            </span>
+          </div>
+          <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.6 }}>
             {getClassEquipmentHint(state.className)}
           </p>
         </div>
       )}
 
-      {/* Equipment notes */}
       <div>
-        <label className="block text-sm font-medium mb-1">
-          Equipment notes (optional)
+        <label style={{
+          display: 'block',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-dim)',
+          marginBottom: '0.4rem',
+        }}>
+          Equipment Notes (optional)
         </label>
         <textarea
           rows={4}
           value={state.equipmentNotes}
           onChange={(e) => update({ equipmentNotes: e.target.value })}
-          placeholder="List any additional starting equipment here. You can add items to your inventory sheet after creation."
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)] w-full"
+          placeholder="Record any custom starting gear or notes…"
+          className={inputCls()}
+          style={{ resize: 'vertical', lineHeight: 1.6 }}
         />
       </div>
 
-      <p className="text-xs text-[var(--color-text-muted)]">
-        💡 Tip: After creating your character, visit the Inventory tab on your
-        character sheet to add weapons, armor, and items from the SRD item browser.
-      </p>
+      <div style={{
+        marginTop: '0.75rem',
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: '0.5rem',
+        padding: '0.6rem 0.75rem',
+        borderRadius: 6,
+        background: 'rgba(124,92,191,0.06)',
+        border: '1px solid rgba(124,92,191,0.15)',
+      }}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary-hover)" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+        <p style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.5 }}>
+          After creation, visit the <strong>Inventory</strong> tab on your character sheet to add weapons, armor, and items from the item browser.
+        </p>
+      </div>
     </div>
   );
 }
 
-function getClassEquipmentHint(className: string): string {
-  const hints: Record<string, string> = {
-    Barbarian: "Greataxe or martial weapon, two handaxes, explorer's pack, four javelins.",
-    Bard: "Rapier or longsword or a simple weapon, entertainer's or diplomat's pack, lute or other instrument, leather armor, dagger.",
-    Cleric: "Mace or warhammer, scale mail or leather or chain mail, light crossbow and 20 bolts, priest's pack, shield, holy symbol.",
-    Druid: "Wooden shield or simple weapon, scimitar or simple melee weapon, leather armor, explorer's pack, druidic focus.",
-    Fighter: "Chain mail or leather armor with bow, martial weapon and shield or two martial weapons, light crossbow, dungeoneer's or explorer's pack.",
-    Monk: "Shortsword or simple weapon, dungeoneer's or explorer's pack, ten darts.",
-    Paladin: "Martial weapon and shield or two martial weapons, five javelins or simple melee weapon, priest's or explorer's pack, chain mail, holy symbol.",
-    Ranger: "Scale mail or leather armor, two shortswords or two simple melee weapons, dungeoneer's or explorer's pack, longbow and quiver of 20 arrows.",
-    Rogue: "Rapier or shortsword, shortbow and quiver of 20 arrows, burglar's or dungeoneer's or explorer's pack, leather armor, two daggers, thieves' tools.",
-    Sorcerer: "Light crossbow and 20 bolts or simple weapon, component pouch or arcane focus, dungeoneer's or explorer's pack, two daggers.",
-    Warlock: "Light crossbow and 20 bolts or simple weapon, component pouch or arcane focus, scholar's or dungeoneer's pack, leather armor, two daggers.",
-    Wizard: "Quarterstaff or dagger, component pouch or arcane focus, scholar's or explorer's pack, spellbook.",
-  };
-  return hints[className] ?? "Standard starting equipment for your class.";
-}
+// ── Step 6: Details ───────────────────────────────────────────────────────────
 
-// ── Step 6: Details ────────────────────────────────────────────────────────────
+function StepDetails({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+  const physFields = [
+    { key: 'age' as const, label: 'Age', placeholder: '35' },
+    { key: 'height' as const, label: 'Height', placeholder: "5'9\"" },
+    { key: 'weight' as const, label: 'Weight', placeholder: '180 lbs' },
+    { key: 'eyes' as const, label: 'Eyes', placeholder: 'Storm grey' },
+    { key: 'hair' as const, label: 'Hair', placeholder: 'Raven black' },
+    { key: 'skin' as const, label: 'Skin', placeholder: 'Olive' },
+  ];
 
-function StepDetails({
-  state,
-  update,
-}: {
-  state: WizardState;
-  update: (p: Partial<WizardState>) => void;
-}) {
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Character Details</h2>
+    <div>
+      <StepHeader title="Character Details" subtitle="Give your character a name and a face in the world." />
 
-      {/* Name (required) */}
-      <div>
-        <label className="block text-sm font-medium mb-1">
-          Character Name *
+      {/* Name */}
+      <div style={{ marginBottom: '1rem' }}>
+        <label style={{
+          display: 'block',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.1em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          marginBottom: '0.4rem',
+        }}>
+          Character Name <span style={{ color: 'var(--color-danger)' }}>*</span>
         </label>
         <input
           type="text"
@@ -894,61 +1123,86 @@ function StepDetails({
           onChange={(e) => update({ name: e.target.value })}
           placeholder="e.g. Tordek Ironbeard"
           className={inputCls()}
+          style={{ fontSize: '1rem', fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}
           required
         />
       </div>
 
       {/* Alignment */}
-      <div>
-        <label className="block text-sm font-medium mb-1">Alignment</label>
+      <div style={{ marginBottom: '1.25rem' }}>
+        <label style={{
+          display: 'block',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.1em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          marginBottom: '0.4rem',
+        }}>
+          Alignment
+        </label>
         <select
           value={state.alignment}
           onChange={(e) => update({ alignment: e.target.value })}
           className={inputCls()}
         >
           <option value="">— Select alignment —</option>
-          {ALIGNMENTS.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
+          {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
       </div>
 
-      {/* Physical characteristics */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {[
-          { key: 'age' as const, label: 'Age', placeholder: 'e.g. 35' },
-          { key: 'height' as const, label: 'Height', placeholder: "e.g. 5'9\"" },
-          { key: 'weight' as const, label: 'Weight', placeholder: 'e.g. 180 lbs' },
-          { key: 'eyes' as const, label: 'Eyes', placeholder: 'e.g. Brown' },
-          { key: 'hair' as const, label: 'Hair', placeholder: 'e.g. Black' },
-          { key: 'skin' as const, label: 'Skin', placeholder: 'e.g. Tan' },
-        ].map(({ key, label, placeholder }) => (
-          <div key={key}>
-            <label className="block text-xs font-medium mb-1">{label}</label>
-            <input
-              type="text"
-              value={state[key]}
-              onChange={(e) => update({ [key]: e.target.value })}
-              placeholder={placeholder}
-              className={inputCls()}
-            />
-          </div>
-        ))}
+      {/* Physical */}
+      <div>
+        <div className="fantasy-divider" style={{ marginBottom: '0.75rem' }}>
+          <span>Appearance</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem', marginTop: '0.75rem' }}>
+          {physFields.map(({ key, label, placeholder }) => (
+            <div key={key}>
+              <label style={{
+                display: 'block',
+                fontSize: '0.62rem',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                color: 'var(--color-text-dim)',
+                marginBottom: '0.3rem',
+              }}>
+                {label}
+              </label>
+              <input
+                type="text"
+                value={state[key]}
+                onChange={(e) => update({ [key]: e.target.value })}
+                placeholder={placeholder}
+                className={inputCls()}
+                style={{ fontSize: '0.8rem' }}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Backstory */}
-      <div>
-        <label className="block text-sm font-medium mb-1">
-          Backstory & Personality (optional)
+      <div style={{ marginTop: '1.25rem' }}>
+        <label style={{
+          display: 'block',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.1em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          marginBottom: '0.4rem',
+        }}>
+          Backstory & Personality <span style={{ color: 'var(--color-text-dim)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>(optional)</span>
         </label>
         <textarea
           rows={4}
           value={state.backstory}
           onChange={(e) => update({ backstory: e.target.value })}
-          placeholder="Describe your character's history, motivations, and personality traits…"
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)] w-full"
+          placeholder="Describe your character's history, motivations, and personality…"
+          className={inputCls()}
+          style={{ resize: 'vertical', lineHeight: 1.7, fontFamily: 'var(--font-body)', fontSize: '0.88rem' }}
         />
       </div>
     </div>
@@ -958,121 +1212,163 @@ function StepDetails({
 // ── Step 7: Review ────────────────────────────────────────────────────────────
 
 function StepReview({ state }: { state: WizardState }) {
-  const finalScores =
-    state.abilityMethod === 'standard'
-      ? buildStandardScores(state.standardAssignments)
-      : state.abilityScores;
+  const finalScores = state.abilityMethod === 'standard'
+    ? buildStandardScores(state.standardAssignments)
+    : state.abilityScores;
 
   const hitDie = state.className
     ? CLASS_HIT_DICE[state.className as keyof typeof CLASS_HIT_DICE]
     : undefined;
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Review Your Character</h2>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Review your choices before creating your character. Go back to make changes.
-      </p>
+    <div>
+      <StepHeader
+        title="Review"
+        subtitle="One final look before your legend begins."
+      />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ReviewSection title="Identity">
-          <ReviewRow label="Name" value={state.name || '(not set)'} required={!state.name} />
-          <ReviewRow label="Race" value={state.race || '(not set)'} required={!state.race} />
-          {state.subrace && <ReviewRow label="Subrace" value={state.subrace} />}
-          <ReviewRow label="Class" value={state.className || '(not set)'} required={!state.className} />
-          {hitDie && <ReviewRow label="Hit Die" value={`d${hitDie}`} />}
-          <ReviewRow label="Background" value={state.background || '(not set)'} required={!state.background} />
-          {state.alignment && <ReviewRow label="Alignment" value={state.alignment} />}
-        </ReviewSection>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+        {/* Identity */}
+        <ReviewPanel title="Identity">
+          <RR label="Name" value={state.name || '—'} missing={!state.name} />
+          <RR label="Race" value={state.race || '—'} missing={!state.race} />
+          {state.subrace && <RR label="Subrace" value={state.subrace} />}
+          <RR label="Class" value={state.className || '—'} missing={!state.className} />
+          {hitDie && <RR label="Hit Die" value={`d${hitDie}`} />}
+          <RR label="Background" value={state.background || '—'} missing={!state.background} />
+          {state.alignment && <RR label="Alignment" value={state.alignment} />}
+        </ReviewPanel>
 
-        <ReviewSection title="Ability Scores">
+        {/* Abilities */}
+        <ReviewPanel title="Ability Scores">
           {ABILITY_NAMES.map((ab) => {
             const score = finalScores[ab];
             const mod = abilityModifier(score);
             return (
-              <ReviewRow
-                key={ab}
-                label={ABILITY_LABELS[ab]}
-                value={`${score} (${formatModifier(mod)})`}
-              />
+              <RR key={ab} label={ABILITY_ICONS[ab] ?? ab.slice(0, 3).toUpperCase()} value={`${score}  ${formatModifier(mod)}`} />
             );
           })}
-        </ReviewSection>
+        </ReviewPanel>
 
+        {/* Skills */}
         {state.skillProficiencies.length > 0 && (
-          <ReviewSection title="Skill Proficiencies">
+          <ReviewPanel title="Proficiencies">
             {state.skillProficiencies.map((s) => (
-              <ReviewRow key={s} label="" value={s.replace(/_/g, ' ')} />
+              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.2rem 0' }}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--color-gold)" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>
+                  {s.replace(/_/g, ' ')}
+                </span>
+              </div>
             ))}
-          </ReviewSection>
+          </ReviewPanel>
         )}
 
+        {/* Physical */}
         {(state.age || state.height || state.weight) && (
-          <ReviewSection title="Physical">
-            {state.age && <ReviewRow label="Age" value={state.age} />}
-            {state.height && <ReviewRow label="Height" value={state.height} />}
-            {state.weight && <ReviewRow label="Weight" value={state.weight} />}
-            {state.eyes && <ReviewRow label="Eyes" value={state.eyes} />}
-            {state.hair && <ReviewRow label="Hair" value={state.hair} />}
-            {state.skin && <ReviewRow label="Skin" value={state.skin} />}
-          </ReviewSection>
+          <ReviewPanel title="Appearance">
+            {state.age && <RR label="Age" value={state.age} />}
+            {state.height && <RR label="Height" value={state.height} />}
+            {state.weight && <RR label="Weight" value={state.weight} />}
+            {state.eyes && <RR label="Eyes" value={state.eyes} />}
+            {state.hair && <RR label="Hair" value={state.hair} />}
+            {state.skin && <RR label="Skin" value={state.skin} />}
+          </ReviewPanel>
         )}
       </div>
 
       {state.backstory && (
-        <div className="rounded-lg border border-[var(--color-border)] p-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-1">
+        <div style={{
+          marginTop: '0.75rem',
+          background: 'var(--color-bg)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          padding: '0.875rem 1rem',
+        }}>
+          <p style={{
+            fontSize: '0.6rem',
+            fontFamily: 'var(--font-display)',
+            letterSpacing: '0.15em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-dim)',
+            margin: '0 0 0.5rem',
+          }}>
             Backstory
-          </h3>
-          <p className="text-sm whitespace-pre-wrap text-[var(--color-text-muted)]">
+          </p>
+          <p style={{ fontSize: '0.83rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.7, fontFamily: 'var(--font-body)', whiteSpace: 'pre-wrap' }}>
             {state.backstory}
           </p>
         </div>
       )}
 
       {!state.name && (
-        <div className="rounded-md bg-red-900/30 px-3 py-2 text-sm text-red-400">
-          ⚠ Character name is required. Go back to the Details step.
+        <div style={{
+          marginTop: '0.75rem',
+          borderRadius: 6,
+          background: 'rgba(220,60,60,0.08)',
+          border: '1px solid rgba(220,60,60,0.25)',
+          padding: '0.6rem 0.875rem',
+          fontSize: '0.78rem',
+          color: 'var(--color-danger)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+        }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          Character name is required — go back to Details.
         </div>
       )}
     </div>
   );
 }
 
-function ReviewSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function ReviewPanel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-[var(--color-border)] p-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-2">
+    <div style={{
+      background: 'var(--color-bg)',
+      border: '1px solid var(--color-border)',
+      borderRadius: 6,
+      padding: '0.875rem 1rem',
+    }}>
+      <p style={{
+        fontSize: '0.6rem',
+        fontFamily: 'var(--font-display)',
+        letterSpacing: '0.15em',
+        textTransform: 'uppercase',
+        color: 'var(--color-text-dim)',
+        margin: '0 0 0.6rem',
+      }}>
         {title}
-      </h3>
-      <div className="space-y-0.5">{children}</div>
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        {children}
+      </div>
     </div>
   );
 }
 
-function ReviewRow({
-  label,
-  value,
-  required = false,
-}: {
-  label: string;
-  value: string;
-  required?: boolean;
-}) {
+function RR({ label, value, missing = false }: { label: string; value: string; missing?: boolean }) {
   return (
-    <div className="flex justify-between text-sm gap-2">
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'baseline' }}>
       {label && (
-        <span className="text-[var(--color-text-muted)] shrink-0">{label}</span>
+        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)', flexShrink: 0, fontFamily: 'var(--font-display)', letterSpacing: '0.05em' }}>
+          {label}
+        </span>
       )}
-      <span
-        className={`font-medium text-right ${required ? 'text-red-400' : ''}`}
-      >
+      <span style={{
+        fontSize: '0.75rem',
+        fontWeight: 600,
+        color: missing ? 'var(--color-danger)' : 'var(--color-text)',
+        textAlign: 'right',
+        fontFamily: 'var(--font-display)',
+        letterSpacing: '0.03em',
+      }}>
         {value}
       </span>
     </div>

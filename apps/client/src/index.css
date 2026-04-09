@@ -526,3 +526,68 @@
   border-radius: 0 2px 2px 0;
   box-shadow: 0 0 8px var(--color-primary-glow);
 }
+
+/* ── NomenOmen Wizard & PixelCard Additions ─────────────────────────────── */
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  70% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* Wizard layout — collapse to single column on mobile */
+.wizard-layout {
+  grid-template-columns: 180px 1fr;
+}
+
+@media (max-width: 640px) {
+  .wizard-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* CharacterCard hover — applied via JS ref but we need a CSS fallback */
+.character-card-hover:hover {
+  border-color: rgba(124, 92, 191, 0.5) !important;
+  box-shadow: 0 0 18px rgba(124, 92, 191, 0.12), 0 4px 20px rgba(0, 0, 0, 0.35) !important;
+  transform: translateY(-1px) !important;
+}
+
+.character-card-hover:hover svg:last-child {
+  stroke: var(--color-primary-hover) !important;
+  transform: translateX(2px) !important;
+}
+
+/* Reduced motion overrides */
+@media (prefers-reduced-motion: reduce) {
+  .animate-rune-spin,
+  .animate-pulse-glow,
+  .animate-float-up,
+  .animate-drift,
+  .animate-shimmer,
+  .animate-pulse-gold,
+  .animate-fade-in-up,
+  .animate-fade-in,
+  .animate-border-pulse {
+    animation: none !important;
+  }
+
+  [style*="animation"] {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
