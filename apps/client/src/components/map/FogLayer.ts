@@ -31,6 +31,7 @@
 
 import { Container, Graphics } from 'pixi.js';
 import type { FogRegion, FogShape } from '@nomenomen/shared';
+import type { Pt } from './visibilityPolygon';
 
 // Colours
 const HIDDEN_FILL_ALPHA_DM = 0.55;
@@ -72,8 +73,10 @@ export class FogLayer extends Container {
 
   /** Last synced region list, needed for sight-only mask rebuilds. */
   private _lastRegions: FogRegion[] = [];
-  /** Current player sight circle parameters. */
+  /** Current player sight circle parameters (fallback when no polygon set). */
   private _sight = { cx: 0, cy: 0, r: 0 };
+  /** Visibility polygon computed by raycasting (replaces plain circle when set). */
+  private _sightPolygon: Pt[] | null = null;
 
   // ── Shared ────────────────────────────────────────────────────────────────
   private _preview: Graphics;
@@ -235,7 +238,7 @@ export class FogLayer extends Container {
     this._rebuildVisibleMask(regions);
   }
 
-  /** Redraw _visibleMask from revealed regions + current sight circle. */
+  /** Redraw _visibleMask from revealed regions + current sight polygon/circle. */
   private _rebuildVisibleMask(regions: FogRegion[]) {
     const g = this._visibleMask;
     g.clear();
@@ -245,22 +248,33 @@ export class FogLayer extends Container {
         g.fill({ color: 0xffffff, alpha: 1.0 });
       }
     }
-    if (this._sight.r > 0) {
+    if (this._sightPolygon && this._sightPolygon.length >= 3) {
+      // Draw visibility polygon (wall-occluded sight area)
+      _drawPolygon(g, this._sightPolygon);
+      g.fill({ color: 0xffffff, alpha: 1.0 });
+    } else if (this._sight.r > 0) {
+      // Fallback: plain circle (no walls)
       g.circle(this._sight.cx, this._sight.cy, this._sight.r);
       g.fill({ color: 0xffffff, alpha: 1.0 });
     }
   }
 
-  // ── Player sight circle ───────────────────────────────────────────────────
+  // ── Player sight circle / polygon ─────────────────────────────────────────
 
-  setPlayerSight(cx: number, cy: number, radiusPx: number) {
+  /**
+   * Set the player's sight using a pre-computed visibility polygon.
+   * The circle parameters are kept as a fallback for the DM mode guard.
+   */
+  setPlayerSight(cx: number, cy: number, radiusPx: number, polygon?: Pt[]) {
     if (this._isDm) return;
     this._sight = { cx, cy, r: radiusPx };
+    this._sightPolygon = polygon && polygon.length >= 3 ? polygon : null;
     this._rebuildVisibleMask(this._lastRegions);
   }
 
   clearPlayerSight() {
     this._sight = { cx: 0, cy: 0, r: 0 };
+    this._sightPolygon = null;
     this._rebuildVisibleMask(this._lastRegions);
   }
 

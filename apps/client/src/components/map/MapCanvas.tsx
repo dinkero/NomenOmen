@@ -38,6 +38,7 @@ import { WallLayer } from './WallLayer';
 import { LightLayer } from './LightLayer';
 import { PingLayer } from './PingLayer';
 import { snapToGrid, pixelToGrid } from './gridUtils';
+import { computeVisibilityPolygon } from './visibilityPolygon';
 import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions } from './types';
 import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
 import type {
@@ -924,8 +925,8 @@ export function MapCanvas({
   useEffect(() => {
     tokenLayerRef.current?.sync(tokens);
 
-    // Update player sight circle in FogLayer whenever tokens change.
-    // For players (not DM), punch a visibility hole around their token.
+    // Update player sight in FogLayer whenever tokens or walls change.
+    // For players (not DM), compute a wall-occluded visibility polygon around their token.
     if (!isDm && playerTokenId && fogLayerRef.current) {
       const playerToken = tokens.find((t) => t.id === playerTokenId);
       if (playerToken) {
@@ -940,7 +941,9 @@ export function MapCanvas({
         // Default sight: 30 ft. One D&D grid cell = 5 ft.
         const SIGHT_FEET = 30;
         const radiusPx = (SIGHT_FEET / 5) * cellPx;
-        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx);
+        // Compute visibility polygon — walls that block vision occlude sight
+        const polygon = computeVisibilityPolygon(cx, cy, radiusPx, wallsRef.current);
+        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx, polygon);
       } else {
         fogLayerRef.current.clearPlayerSight();
       }
@@ -971,6 +974,25 @@ export function MapCanvas({
     wallLayerRef.current?.sync(walls);
     // Also update the token layer so movement blocking uses the latest walls
     tokenLayerRef.current?.updateWalls(walls);
+
+    // Recompute player sight polygon when walls change (walls affect LOS).
+    if (!isDm && playerTokenId && fogLayerRef.current) {
+      const playerToken = tokens.find((t) => t.id === playerTokenId);
+      if (playerToken) {
+        const cellPx = map.gridCellPx;
+        const offsetX = map.gridOffsetX ?? 0;
+        const offsetY = map.gridOffsetY ?? 0;
+        const wCells = playerToken.width ?? 1;
+        const hCells = playerToken.height ?? 1;
+        const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
+        const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
+        const SIGHT_FEET = 30;
+        const radiusPx = (SIGHT_FEET / 5) * cellPx;
+        const polygon = computeVisibilityPolygon(cx, cy, radiusPx, walls);
+        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx, polygon);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walls]);
 
   // ── Sync light sources ───────────────────────────────────────────────────
