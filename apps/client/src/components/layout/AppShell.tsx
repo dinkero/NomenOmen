@@ -1,45 +1,34 @@
 // ---------------------------------------------------------------------------
-// AppShell — Sidebar + TopBar + main content area with fantasy background
+// AppShell — TopBar + full-width main content area (no sidebar)
 // ---------------------------------------------------------------------------
 
 import { Outlet } from 'react-router';
-import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { FantasyBackground } from './FantasyBackground';
 
 export function AppShell() {
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       {/* Ambient animated background behind everything */}
       <FantasyBackground />
 
-      {/* Sidebar */}
-      <div style={{ position: 'relative', zIndex: 10 }}>
-        <Sidebar />
+      {/* Top navigation bar */}
+      <div style={{ position: 'relative', zIndex: 20 }}>
+        <TopBar />
       </div>
 
-      {/* Main column */}
-      <div
+      {/* Main content */}
+      <main
         style={{
-          display: 'flex',
           flex: 1,
-          flexDirection: 'column',
-          overflow: 'hidden',
+          overflowY: 'auto',
+          padding: '2.5rem 2.5rem',
           position: 'relative',
           zIndex: 10,
         }}
       >
-        <TopBar />
-        <main
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '1.75rem 2rem',
-          }}
-        >
-          <Outlet />
-        </main>
-      </div>
+        <Outlet />
+      </main>
     </div>
   );
 }

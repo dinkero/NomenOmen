@@ -1,8 +1,7 @@
 // ---------------------------------------------------------------------------
-// CharacterCard — PixelCard-styled character card for NomenOmen
+// CharacterCard — redesigned: tall card with portrait, HP bar, stat chips
 // ---------------------------------------------------------------------------
 
-import { useRef, useCallback } from 'react';
 import { Link } from 'react-router';
 import type { Character } from '../../types';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -11,220 +10,279 @@ interface CharacterCardProps {
   character: Character;
 }
 
-const ACCENT_COLORS = ['#7c5cbf', '#c9a84c', '#3db87a', '#e05252', '#9370db'];
+const ACCENT_COLORS = ['#7c5cbf', '#c9a84c', '#3db87a', '#e05252', '#3d8bbf'];
 
-// Map race to a stable accent
 function raceAccent(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
   return ACCENT_COLORS[Math.abs(hash) % ACCENT_COLORS.length] ?? '#7c5cbf';
 }
 
-function drawPixelBorder(
-  canvas: HTMLCanvasElement,
-  color: string,
-  tick: number,
-) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
-  const gap = 14;
-  const dotSize = 1.8;
-
-  ctx.clearRect(0, 0, W, H);
-
-  const points: { x: number; y: number }[] = [];
-  for (let x = 0; x <= W; x += gap) points.push({ x, y: 0 });
-  for (let y = gap; y <= H; y += gap) points.push({ x: W, y });
-  for (let x = W - gap; x >= 0; x -= gap) points.push({ x, y: H });
-  for (let y = H - gap; y >= 0; y -= gap) points.push({ x: 0, y });
-
-  points.forEach((pt, i) => {
-    const alpha = 0.25 + 0.75 * Math.abs(Math.sin((i + tick) * 0.13));
-    ctx.fillStyle = color;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, dotSize, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  ctx.globalAlpha = 1;
-}
-
 export function CharacterCard({ character }: CharacterCardProps) {
   const accent = raceAccent(character.name);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
-  const tickRef = useRef(0);
-  const isHoveringRef = useRef(false);
-
-  const startAnimation = useCallback(() => {
-    if (isHoveringRef.current) return;
-    isHoveringRef.current = true;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
-
-    canvas.width = container.offsetWidth;
-    canvas.height = container.offsetHeight;
-
-    const animate = () => {
-      if (!isHoveringRef.current) return;
-      tickRef.current += 0.9;
-      drawPixelBorder(canvas, accent, tickRef.current);
-      rafRef.current = requestAnimationFrame(animate);
-    };
-    rafRef.current = requestAnimationFrame(animate);
-  }, [accent]);
-
-  const stopAnimation = useCallback(() => {
-    isHoveringRef.current = false;
-    cancelAnimationFrame(rafRef.current);
-    const canvas = canvasRef.current;
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }, []);
+  const hpPct = character.hitPointsMax > 0
+    ? Math.max(0, Math.min(100, (character.hitPointsCurrent / character.hitPointsMax) * 100))
+    : 0;
+  const hpColor =
+    hpPct > 60 ? 'var(--color-success)' :
+    hpPct > 30 ? 'var(--color-warning)' :
+    'var(--color-danger)';
 
   return (
     <Link
       to={`/characters/${character.id}`}
-      style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}
+      className="char-card-big"
+      style={{
+        display: 'block',
+        textDecoration: 'none',
+        color: 'inherit',
+      }}
     >
       <div
-        ref={containerRef}
-        onMouseEnter={startAnimation}
-        onMouseLeave={stopAnimation}
-        onFocus={startAnimation}
-        onBlur={stopAnimation}
         style={{
           position: 'relative',
-          background: 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 8,
-          padding: '0.875rem 1.125rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.875rem',
-          cursor: 'pointer',
+          background: `linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)`,
+          border: `1px solid var(--color-border)`,
+          borderRadius: 12,
           overflow: 'hidden',
-          transition: 'border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease',
+          transition: 'border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease',
         }}
         className="character-card-hover"
       >
-        {/* Pixel canvas overlay */}
-        <canvas
-          ref={canvasRef}
-          aria-hidden
+        {/* Accent top stripe */}
+        <div
           style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            opacity: 0.8,
+            height: 3,
+            background: `linear-gradient(90deg, ${accent}, transparent 70%)`,
           }}
         />
 
-        {/* Subtle top-left accent line */}
-        <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: 40,
-          height: 1,
-          background: `linear-gradient(90deg, ${accent}, transparent)`,
-          opacity: 0.6,
-        }} />
+        {/* Content */}
+        <div style={{ padding: '1.25rem 1.5rem' }}>
+          {/* Avatar + name row */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.125rem' }}>
+            {/* Portrait with spinning ring */}
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <div
+                aria-hidden
+                style={{
+                  position: 'absolute',
+                  inset: -4,
+                  borderRadius: '50%',
+                  border: `1px solid ${accent}50`,
+                  animation: 'rune-spin 12s linear infinite',
+                }}
+              />
+              <CharacterAvatar
+                name={character.name}
+                portraitUrl={character.portraitUrl}
+                size="sm"
+              />
+            </div>
 
-        {/* Portrait */}
-        <div style={{ position: 'relative', flexShrink: 0 }}>
-          <div
-            style={{
-              position: 'absolute',
-              inset: -3,
-              borderRadius: '50%',
-              border: `1px solid ${accent}40`,
-              animation: 'rune-spin 12s linear infinite',
-            }}
-            aria-hidden
-          />
-          <CharacterAvatar name={character.name} portraitUrl={character.portraitUrl} size="sm" />
-        </div>
+            {/* Name + race/class */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: '1rem',
+                  fontWeight: 600,
+                  letterSpacing: '0.06em',
+                  color: 'var(--color-text)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  marginBottom: '0.25rem',
+                }}
+              >
+                {character.name}
+              </h3>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  fontSize: '0.75rem',
+                  color: 'var(--color-text-dim)',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {character.race && (
+                  <span style={{ color: 'var(--color-text-muted)' }}>{character.race}</span>
+                )}
+                {character.race && (
+                  <span style={{ opacity: 0.3, fontSize: '0.45rem' }}>◆</span>
+                )}
+                <span style={{ color: accent, opacity: 0.85 }}>Lv {character.level}</span>
+              </div>
+            </div>
 
-        {/* Info */}
-        <div style={{ flex: 1, minWidth: 0, position: 'relative', zIndex: 1 }}>
-          <h3 style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            letterSpacing: '0.05em',
-            marginBottom: '0.2rem',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            color: 'var(--color-text)',
-          }}>
-            {character.name}
-          </h3>
-
-          <div style={{
-            display: 'flex',
-            gap: '0.4rem',
-            alignItems: 'center',
-            fontSize: '0.7rem',
-            color: 'var(--color-text-dim)',
-            fontFamily: 'var(--font-display)',
-            letterSpacing: '0.04em',
-            marginBottom: '0.4rem',
-          }}>
-            {character.race && <span style={{ color: 'var(--color-text-muted)' }}>{character.race}</span>}
-            {character.race && <span style={{ opacity: 0.3, fontSize: '0.5rem' }}>◆</span>}
-            <span>Lv {character.level}</span>
+            {/* Level badge */}
+            <div
+              style={{
+                flexShrink: 0,
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                background: `${accent}18`,
+                border: `1px solid ${accent}45`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'column',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.88rem',
+                  fontFamily: 'var(--font-display)',
+                  fontWeight: 700,
+                  color: accent,
+                  lineHeight: 1,
+                }}
+              >
+                {character.level}
+              </span>
+            </div>
           </div>
 
-          {/* Stat pills */}
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            <span style={{
-              fontSize: '0.63rem',
-              padding: '0.1rem 0.45rem',
-              borderRadius: 3,
-              background: 'rgba(61,184,122,0.08)',
-              color: 'var(--color-success)',
-              border: '1px solid rgba(61,184,122,0.2)',
-              fontFamily: 'var(--font-display)',
-              letterSpacing: '0.04em',
-            }}>
-              HP {character.hitPointsCurrent}/{character.hitPointsMax}
-            </span>
-            <span style={{
-              fontSize: '0.63rem',
-              padding: '0.1rem 0.45rem',
-              borderRadius: 3,
-              background: `${accent}14`,
-              color: accent,
-              border: `1px solid ${accent}35`,
-              fontFamily: 'var(--font-display)',
-              letterSpacing: '0.04em',
-            }}>
+          {/* HP bar */}
+          <div style={{ marginBottom: '1rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '0.35rem',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.65rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.1em',
+                  color: 'var(--color-text-dim)',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Hit Points
+              </span>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.04em',
+                  color: hpColor,
+                }}
+              >
+                {character.hitPointsCurrent} / {character.hitPointsMax}
+              </span>
+            </div>
+            {/* Track */}
+            <div
+              style={{
+                height: 4,
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.05)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                className="hp-bar-fill"
+                style={{
+                  height: '100%',
+                  width: `${hpPct}%`,
+                  borderRadius: 999,
+                  background: `linear-gradient(90deg, ${hpColor}, ${hpColor}99)`,
+                  boxShadow: `0 0 8px ${hpColor}80`,
+                  animationDelay: '0.5s',
+                  transition: 'width 0.6s ease',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Stats row */}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontSize: '0.7rem',
+                padding: '0.2rem 0.6rem',
+                borderRadius: 6,
+                background: 'rgba(61,184,122,0.08)',
+                color: 'var(--color-success)',
+                border: '1px solid rgba(61,184,122,0.2)',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.05em',
+                whiteSpace: 'nowrap',
+              }}
+            >
               AC {character.armorClass}
             </span>
+            {character.speed != null && (
+              <span
+                style={{
+                  fontSize: '0.7rem',
+                  padding: '0.2rem 0.6rem',
+                  borderRadius: 6,
+                  background: `${accent}12`,
+                  color: accent,
+                  border: `1px solid ${accent}35`,
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.05em',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {typeof character.speed === 'object'
+                  ? `${(character.speed as { walk?: number }).walk ?? 30} ft`
+                  : `${character.speed} ft`}
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Arrow */}
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="var(--color-text-dim)"
-          strokeWidth="2"
-          style={{ flexShrink: 0, position: 'relative', zIndex: 1, transition: 'stroke 0.2s ease, transform 0.2s ease' }}
+        {/* Hover arrow */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 14,
+            right: 16,
+            opacity: 0,
+            transition: 'opacity 0.2s ease',
+          }}
+          className="char-card-arrow"
         >
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={accent}
+            strokeWidth="2"
+          >
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </div>
+
+        {/* Big decorative glyph bg */}
+        <div
+          aria-hidden
+          style={{
+            position: 'absolute',
+            bottom: 8,
+            right: 14,
+            fontSize: '4rem',
+            color: accent,
+            opacity: 0.025,
+            fontFamily: 'var(--font-display)',
+            lineHeight: 1,
+            pointerEvents: 'none',
+            userSelect: 'none',
+          }}
+        >
+          ✦
+        </div>
       </div>
     </Link>
   );
