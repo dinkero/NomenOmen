@@ -1084,3 +1084,26 @@
 main > * {
   max-width: 80rem;
 }
+
+/* ── Campaign / Character page helpers ───────────────────────────────────── */
+
+.back-link:hover {
+  color: var(--color-text-muted) !important;
+}
+
+.skill-row:hover {
+  background: rgba(124, 92, 191, 0.05);
+}
+
+.map-card:hover {
+  border-color: rgba(124, 92, 191, 0.45) !important;
+}
+
+.map-upload-label:hover {
+  background: rgba(0,0,0,0.6) !important;
+  color: white !important;
+}
+
+.delete-btn:hover {
+  color: var(--color-danger) !important;
+}

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// CharacterPage — full character sheet with Milestone 2 depth data
+// CharacterPage — fantasy-styled character detail page
 // ---------------------------------------------------------------------------
 
 import { useParams, useNavigate, Link } from 'react-router';
@@ -7,51 +7,46 @@ import { useDeleteCharacter, useFullCharacter } from '../hooks/useCharacters';
 import { CharacterSheet } from '../components/character/CharacterSheet';
 import type { SrdSpell } from '../types';
 
+function RuneLoader() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', padding: '4rem 0' }}>
+      <div style={{ position: 'relative', width: 36, height: 36 }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: '1.5px solid var(--color-primary)', borderTopColor: 'transparent', animation: 'rune-spin 1s linear infinite' }} />
+        <div style={{ position: 'absolute', inset: 6, borderRadius: '50%', border: '1px solid rgba(201,168,76,0.4)', borderBottomColor: 'transparent', animation: 'rune-spin 1.6s linear infinite reverse' }} />
+      </div>
+      <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.85rem', letterSpacing: '0.12em', color: 'var(--color-text-dim)' }}>
+        Summoning champion…
+      </span>
+    </div>
+  );
+}
+
 export function CharacterPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const characterQuery = useFullCharacter(id!);
   const deleteMutation = useDeleteCharacter();
 
-  if (characterQuery.isLoading) {
+  if (characterQuery.isLoading) return <RuneLoader />;
+
+  if (characterQuery.error || !characterQuery.data) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <p className="text-sm text-[var(--color-text-muted)]">Loading character…</p>
+      <div style={{ padding: '2rem', textAlign: 'center' }}>
+        <p style={{ color: 'var(--color-danger)', fontFamily: 'var(--font-display)', letterSpacing: '0.08em', marginBottom: '1rem' }}>
+          ✕ &nbsp; Failed to load character.
+        </p>
+        <Link to="/" className="btn-fantasy-ghost" style={{ textDecoration: 'none', fontSize: '0.82rem' }}>
+          ← Back to Hall
+        </Link>
       </div>
     );
   }
 
-  if (characterQuery.error || !characterQuery.data) {
-    return (
-      <p className="text-sm text-red-400">
-        Failed to load character.{' '}
-        <Link to="/" className="underline">
-          Back to dashboard
-        </Link>
-      </p>
-    );
-  }
-
   const {
-    character,
-    abilityScores,
-    classes,
-    skills,
-    spells,
-    spellSlots,
-    resources,
-    currencies,
-    features,
-    items,
-    attacks,
-    proficiencies,
+    character, abilityScores, classes, skills, spells, spellSlots,
+    resources, currencies, features, items, attacks, proficiencies,
   } = characterQuery.data;
 
-  // Build a lookup map from spell ID → SRD spell data
-  // The spells array contains CharacterSpell entries referencing spellId.
-  // The full response doesn't include SRD spell details by default, so we
-  // create an empty map here; the SpellBrowser page is where users find
-  // spells to add. If srdSpell data ever comes embedded, put it here.
   const srdSpellMap: Record<string, SrdSpell> = {};
 
   const handleDelete = async () => {
@@ -61,20 +56,23 @@ export function CharacterPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Link
-          to="/"
-          className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-        >
-          ← Back to Dashboard
+    <div style={{ maxWidth: '72rem', margin: '0 auto' }}>
+      {/* Breadcrumb + delete row */}
+      <div className="animate-reveal-up" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.75rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <Link to="/" style={{
+          display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+          textDecoration: 'none', fontFamily: 'var(--font-display)', fontSize: '0.75rem',
+          letterSpacing: '0.1em', color: 'var(--color-text-dim)', transition: 'color 0.2s ease',
+        }} className="back-link">
+          ← &nbsp; The Adventurer's Hall
         </Link>
         <button
           onClick={handleDelete}
           disabled={deleteMutation.isPending}
-          className="rounded-md bg-[var(--color-danger)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-danger-hover)] disabled:opacity-50"
+          className="btn-fantasy-ghost"
+          style={{ fontSize: '0.78rem', padding: '0.5rem 1.1rem', borderColor: 'rgba(224,82,82,0.4)', color: 'var(--color-danger)' }}
         >
-          {deleteMutation.isPending ? 'Deleting…' : 'Delete Character'}
+          {deleteMutation.isPending ? 'Deleting…' : '✕ Delete Character'}
         </button>
       </div>
 

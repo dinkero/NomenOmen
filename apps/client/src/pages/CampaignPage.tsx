@@ -1,28 +1,5 @@
 // ---------------------------------------------------------------------------
-// CampaignPage — campaign detail with DM-specific and player-specific UX
-// ---------------------------------------------------------------------------
-//
-// DM sees:
-//   • Invite code (copy widget)
-//   • Session card with "Start Session" — calls setActiveMap if needed
-//   • Maps section (create / delete / set-active per card)
-//   • Player list (with transfer-DM action)
-//
-// Player sees:
-//   • Invite code (read-only)
-//   • Session card showing active map status + "Join Session" button
-//   • Character selector — assigns character to campaign_players.characterId
-//   • Player list (read-only, with character names)
-//
-// Phase-4 changes:
-//   • Replaced direct useSessionSocket call with useCampaignLobby — same
-//     socket behaviour but with a clean unmount reset.
-//   • activeMapId now read from sessionStore (socket-authoritative) with HTTP
-//     campaign.activeMapId as initial fallback before the socket syncs.
-//   • presence read from sessionStore and forwarded to CampaignPlayerList.
-//   • useAssignCharacter onSuccess replaced with setQueryData so that the
-//     player list update driven by campaign:players_update socket broadcast
-//     is the single source of truth after character assignment.
+// CampaignPage — redesigned: fantasy-styled campaign detail page
 // ---------------------------------------------------------------------------
 
 import { useState, useEffect } from 'react';
@@ -44,97 +21,88 @@ import { useCampaignLobby } from '../hooks/useCampaignLobby';
 import { useSessionStore } from '../stores/sessionStore';
 import { capitalize, formatDate } from '../utils/format';
 
-// ── Create Map dialog ───────────────────────────────────────────────────────
-
-interface CreateMapFormProps {
-  onSubmit: (name: string) => void;
-  onCancel: () => void;
-  isPending: boolean;
-}
-
-function CreateMapForm({ onSubmit, onCancel, isPending }: CreateMapFormProps) {
-  const [name, setName] = useState('');
+// ── Rune loader ───────────────────────────────────────────────────────────────
+function RuneLoader({ label }: { label: string }) {
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) onSubmit(name.trim());
-      }}
-      className="flex items-center gap-2"
-    >
-      <input
-        autoFocus
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Map name…"
-        maxLength={80}
-        required
-        className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
-      />
-      <button
-        type="submit"
-        disabled={isPending || !name.trim()}
-        className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
-      >
-        {isPending ? 'Creating…' : 'Create'}
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
-      >
-        Cancel
-      </button>
-    </form>
-  );
-}
-
-// ── Invite Code widget ──────────────────────────────────────────────────────
-
-function InviteCodeDisplay({ inviteCode, isDM }: { inviteCode: string; isDM: boolean }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(inviteCode).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
-  if (!isDM) {
-    return (
-      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-        <span className="text-sm text-[var(--color-text-muted)]">Invite Code: </span>
-        <code className="rounded bg-[var(--color-surface-alt)] px-2 py-1 font-mono text-sm text-[var(--color-primary)]">
-          {inviteCode}
-        </code>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1.5rem 0' }}>
+      <div style={{ position: 'relative', width: 24, height: 24, flexShrink: 0 }}>
+        <div style={{
+          position: 'absolute', inset: 0, borderRadius: '50%',
+          border: '1.5px solid var(--color-primary)', borderTopColor: 'transparent',
+          animation: 'rune-spin 1s linear infinite',
+        }} />
       </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-      <div className="flex-1">
-        <p className="mb-0.5 text-xs font-medium text-[var(--color-text-muted)]">
-          Invite Code — share this with players
-        </p>
-        <code className="rounded bg-[var(--color-surface-alt)] px-3 py-1.5 font-mono text-base font-bold tracking-widest text-[var(--color-primary)]">
-          {inviteCode}
-        </code>
-      </div>
-      <button
-        onClick={handleCopy}
-        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)]"
-        title="Copy invite code"
-      >
-        {copied ? '✓ Copied' : 'Copy'}
-      </button>
+      <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.8rem', letterSpacing: '0.1em', color: 'var(--color-text-dim)' }}>
+        {label}
+      </span>
     </div>
   );
 }
 
-// ── Main page ───────────────────────────────────────────────────────────────
+// ── Section divider ───────────────────────────────────────────────────────────
+function SectionTitle({ icon, title, count }: { icon: string; title: string; count?: number }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.25rem' }}>
+      <span style={{ fontSize: '1rem', color: 'var(--color-gold)', animation: 'twinkle 3s ease-in-out infinite' }}>{icon}</span>
+      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 600, letterSpacing: '0.1em', color: 'var(--color-text)' }}>
+        {title}{count !== undefined && <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: 'var(--color-text-dim)', fontWeight: 400 }}>({count})</span>}
+      </h2>
+      <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, var(--color-border-glow), transparent)' }} />
+    </div>
+  );
+}
 
+// ── Create Map Form ───────────────────────────────────────────────────────────
+interface CreateMapFormProps { onSubmit: (name: string) => void; onCancel: () => void; isPending: boolean; }
+function CreateMapForm({ onSubmit, onCancel, isPending }: CreateMapFormProps) {
+  const [name, setName] = useState('');
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSubmit(name.trim()); }}
+      style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
+        placeholder="Map name…" maxLength={80} required className="fantasy-input" style={{ flex: 1 }} />
+      <button type="submit" disabled={isPending || !name.trim()} className="btn-fantasy" style={{ whiteSpace: 'nowrap' }}>
+        {isPending ? 'Creating…' : 'Create'}
+      </button>
+      <button type="button" onClick={onCancel} className="btn-fantasy-ghost" style={{ whiteSpace: 'nowrap' }}>Cancel</button>
+    </form>
+  );
+}
+
+// ── Invite Code ───────────────────────────────────────────────────────────────
+function InviteCodeDisplay({ inviteCode, isDM }: { inviteCode: string; isDM: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(inviteCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: '1rem',
+      background: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+      border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem 1.5rem',
+      position: 'relative', overflow: 'hidden',
+    }}>
+      <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent)' }} />
+      <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.2em', color: 'var(--color-text-dim)', textTransform: 'uppercase', flexShrink: 0 }}>
+        {isDM ? 'Invite Code' : 'Your Code'}
+      </span>
+      <code style={{
+        flex: 1, fontFamily: 'monospace', fontSize: '1.1rem', fontWeight: 700,
+        letterSpacing: '0.25em', color: 'var(--color-gold)', background: 'rgba(201,168,76,0.06)',
+        padding: '0.35rem 0.875rem', borderRadius: 6, border: '1px solid rgba(201,168,76,0.2)',
+      }}>
+        {inviteCode}
+      </code>
+      {isDM && (
+        <button onClick={handleCopy} className={copied ? 'btn-fantasy' : 'btn-fantasy-ghost'} style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem', whiteSpace: 'nowrap' }}>
+          {copied ? '✓ Copied' : 'Copy'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 export function CampaignPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -146,76 +114,39 @@ export function CampaignPage() {
   const assignCharacterMutation = useAssignCharacter(id!);
   const currentUserId = useAuthStore((s) => s.user?.id);
 
-  // ── Maps (DM only) ─────────────────────────────────────────────────────────
   const mapsQuery = useMaps(id!);
   const createMapMutation = useCreateMap(id!);
   const deleteMapMutation = useDeleteMap(id!);
   const [showCreateMap, setShowCreateMap] = useState(false);
   const uploadMapImageMutation = useUploadMapImage(id!);
-  // Track per-map upload status
   const [uploadingMapId, setUploadingMapId] = useState<string | null>(null);
-  // Grid detection feedback notification
-  const [gridNotice, setGridNotice] = useState<{
-    message: string;
-    type: 'success' | 'info';
-  } | null>(null);
+  const [gridNotice, setGridNotice] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
 
-  // ── Characters (player only) ───────────────────────────────────────────────
   const charactersQuery = useCharacters();
-
-  // ── Realtime lobby connection ─────────────────────────────────────────────
-  //
-  // useCampaignLobby joins the campaign room and wires all campaign-scoped
-  // events into sessionStore: campaign:players_update, presence:update,
-  // map:change, and error.  It resets the store on unmount.
-  //
-  // The single-instance guarantee is maintained: the lobby and the session
-  // page are never mounted at the same time (they are different routes).
   useCampaignLobby({ campaignId: id! });
 
-  // ── Realtime state from sessionStore ──────────────────────────────────────
-
-  // Player list: socket-authoritative after the first campaign:players_update
-  // event; falls back to HTTP campaign detail data until the socket fires.
   const storePlayers = useSessionStore((s) => s.players);
-
-  // Presence: live online status for campaign members — populated from
-  // presence:update events; empty array until the socket fires.
   const presence = useSessionStore((s) => s.presence);
-
-  // Active map ID: socket-authoritative after map:change events; falls back to
-  // HTTP campaign.activeMapId until the first socket sync.
   const storeActiveMapId = useSessionStore((s) => s.activeMapId);
 
-  // ── Sync storePlayers → React Query campaign cache ────────────────────────
-  //
-  // Write socket-provided player list directly into the campaign detail cache.
-  // setQueryData with an updater keeps the campaign object intact and only
-  // replaces the players array, preventing an HTTP refetch race.
   useEffect(() => {
     if (storePlayers.length === 0) return;
     queryClient.setQueryData<CampaignDetailResponse>(['campaigns', id], (prev) => {
       if (!prev) return prev;
       return { ...prev, players: storePlayers };
     });
-    // Re-run only when storePlayers reference changes (i.e. on socket update).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storePlayers]);
 
-  // ── Loading / error states ─────────────────────────────────────────────────
-
-  if (campaignQuery.isLoading) {
-    return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>;
-  }
-
+  if (campaignQuery.isLoading) return <RuneLoader label="Loading campaign…" />;
   if (campaignQuery.error || !campaignQuery.data) {
     return (
-      <p className="text-sm text-red-400">
-        Failed to load campaign.{' '}
-        <Link to="/" className="underline">
-          Back to dashboard
-        </Link>
-      </p>
+      <div style={{ padding: '2rem', textAlign: 'center' }}>
+        <p style={{ color: 'var(--color-danger)', fontFamily: 'var(--font-display)', marginBottom: '1rem' }}>
+          ✕ &nbsp; Failed to load campaign.
+        </p>
+        <Link to="/" className="btn-fantasy-ghost" style={{ textDecoration: 'none', fontSize: '0.82rem' }}>← Back to Hall</Link>
+      </div>
     );
   }
 
@@ -223,15 +154,11 @@ export function CampaignPage() {
   const isDM = campaign.dmUserId === currentUserId;
   const maps = mapsQuery.data ?? [];
   const sessionUrl = `/campaigns/${campaign.id}/session`;
-
-  // Authoritative active map ID: prefer socket store value once the socket
-  // fires; fall back to HTTP campaign.activeMapId for initial render.
   const activeMapId = storeActiveMapId ?? campaign.activeMapId;
-
-  // Current player's own record (for character assignment)
   const myPlayer = players.find((p) => p.userId === currentUserId);
 
-  // ── Handlers ───────────────────────────────────────────────────────────────
+  const statusColors = { active: 'var(--color-success)', paused: 'var(--color-warning)', ended: 'var(--color-text-dim)' } as const;
+  const statusColor = statusColors[campaign.status as keyof typeof statusColors] ?? statusColors.ended;
 
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this campaign?')) return;
@@ -248,222 +175,185 @@ export function CampaignPage() {
     deleteMapMutation.mutate(mapId);
   };
 
-  const handleSetActiveMap = (mapId: string) => {
-    setActiveMapMutation.mutate(mapId);
-  };
-
   const handleMapImageUpload = (mapId: string, file: File) => {
     setUploadingMapId(mapId);
     setGridNotice(null);
-    uploadMapImageMutation.mutate(
-      { mapId, file },
-      {
-        onSuccess: (data) => {
-          const gd = data.gridDetection;
-          if (gd) {
-            const dims = `${gd.cellCountX}×${gd.cellCountY} cells at ${gd.cellPx}px`;
-            if (gd.source === 'filename') {
-              setGridNotice({
-                message: `Grid read from filename: ${dims}. Fine-tune in Grid Settings if needed.`,
-                type: 'success',
-              });
-            } else if (gd.source === 'detection') {
-              setGridNotice({
-                message: `Grid auto-detected: ${dims}. Fine-tune in Grid Settings if needed.`,
-                type: 'success',
-              });
-            } else {
-              // fallback — no grid lines found, reasonable defaults applied
-              setGridNotice({
-                message: `No grid lines detected — set to ${dims}. Open Grid Settings to adjust.`,
-                type: 'info',
-              });
-            }
-          } else {
-            setGridNotice({
-              message: 'Grid not determined — open Grid Settings to align manually.',
-              type: 'info',
-            });
-          }
-          // Auto-dismiss after 8 seconds
-          setTimeout(() => setGridNotice(null), 8000);
-        },
-        onSettled: () => setUploadingMapId(null),
+    uploadMapImageMutation.mutate({ mapId, file }, {
+      onSuccess: (data) => {
+        const gd = data.gridDetection;
+        if (gd) {
+          const dims = `${gd.cellCountX}×${gd.cellCountY} cells at ${gd.cellPx}px`;
+          setGridNotice({
+            message: gd.source === 'filename' ? `Grid read from filename: ${dims}.` : gd.source === 'detection' ? `Grid auto-detected: ${dims}.` : `No grid lines detected — set to ${dims}.`,
+            type: gd.source !== 'fallback' ? 'success' : 'info',
+          });
+        } else {
+          setGridNotice({ message: 'Grid not determined — open Grid Settings to align manually.', type: 'info' });
+        }
+        setTimeout(() => setGridNotice(null), 8000);
       },
-    );
-  };
-
-  const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
-    if (!confirm(`Transfer DM role to ${newDmUsername}? You will become a player.`)) return;
-    transferDmMutation.mutate(newDmUserId, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['campaigns', campaign.id] });
-      },
+      onSettled: () => setUploadingMapId(null),
     });
   };
 
+  const handleTransferDm = (newDmUserId: string, newDmUsername: string) => {
+    if (!confirm(`Transfer DM role to ${newDmUsername}?`)) return;
+    transferDmMutation.mutate(newDmUserId, { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaigns', campaign.id] }) });
+  };
+
   const handleCharacterSelect = (characterId: string) => {
-    // The server broadcasts campaign:players_update after assigning a character,
-    // so the player list will update via the socket — no HTTP invalidation needed.
     assignCharacterMutation.mutate({ characterId: characterId || null });
   };
 
   return (
-    <div className="space-y-6">
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold">{campaign.name}</h1>
-            <span
-              className={`rounded px-2 py-0.5 text-xs font-medium ${
-                campaign.status === 'active'
-                  ? 'bg-green-900/50 text-green-300'
-                  : campaign.status === 'paused'
-                    ? 'bg-yellow-900/50 text-yellow-300'
-                    : 'bg-gray-700/50 text-gray-300'
-              }`}
-            >
-              {capitalize(campaign.status)}
-            </span>
-            {isDM && (
-              <span className="rounded bg-purple-900/50 px-2 py-0.5 text-xs font-medium text-purple-300">
-                DM
+    <div style={{ maxWidth: '72rem', margin: '0 auto' }}>
+
+      {/* ── Campaign Header ───────────────────────────────────────────────── */}
+      <div className="animate-reveal-up" style={{ marginBottom: '2.5rem' }}>
+        {/* Back link */}
+        <Link to="/" style={{
+          display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+          textDecoration: 'none', fontFamily: 'var(--font-display)', fontSize: '0.75rem',
+          letterSpacing: '0.1em', color: 'var(--color-text-dim)', marginBottom: '1.25rem',
+          transition: 'color 0.2s ease',
+        }}
+          className="back-link"
+        >
+          ← &nbsp; The Adventurer's Hall
+        </Link>
+
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1.5rem', flexWrap: 'wrap' }}>
+          <div>
+            {/* Status + badges */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.7rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', color: statusColor, animation: campaign.status === 'active' ? 'twinkle 2s ease-in-out infinite' : 'none' }}>
+                {campaign.status === 'active' ? '◉' : campaign.status === 'paused' ? '◎' : '○'}
+                &nbsp;{capitalize(campaign.status)}
               </span>
+              {isDM && (
+                <span style={{ padding: '0.15rem 0.6rem', borderRadius: 999, fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', background: 'rgba(124,92,191,0.15)', color: 'var(--color-primary-hover)', border: '1px solid rgba(124,92,191,0.3)' }}>
+                  ◈ Dungeon Master
+                </span>
+              )}
+            </div>
+            <h1 className="text-shimmer-gold" style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.5rem, 4vw, 2.25rem)', fontWeight: 700, letterSpacing: '0.1em', marginBottom: '0.5rem' }}>
+              {campaign.name}
+            </h1>
+            {campaign.description && (
+              <p style={{ fontFamily: 'var(--font-body)', fontSize: '1rem', color: 'var(--color-text-muted)', fontStyle: 'italic', maxWidth: '50ch' }}>
+                {campaign.description}
+              </p>
+            )}
+            <p style={{ marginTop: '0.5rem', fontSize: '0.72rem', fontFamily: 'var(--font-display)', letterSpacing: '0.06em', color: 'var(--color-text-dim)' }}>
+              <span style={{ marginRight: '0.75rem' }}>⟡ Established {formatDate(campaign.createdAt)}</span>
+              <span>◆ Leveling: {capitalize(campaign.levelingMode)}</span>
+            </p>
+          </div>
+
+          {/* Action buttons */}
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', flexShrink: 0 }}>
+            {isDM && (
+              <button onClick={handleDelete} disabled={deleteMutation.isPending}
+                className="btn-fantasy-ghost"
+                style={{ fontSize: '0.78rem', padding: '0.55rem 1.1rem', borderColor: 'rgba(224,82,82,0.4)', color: 'var(--color-danger)' }}>
+                {deleteMutation.isPending ? 'Deleting…' : '✕ Delete'}
+              </button>
             )}
           </div>
-          {campaign.description && (
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{campaign.description}</p>
-          )}
-          <div className="mt-2 text-xs text-[var(--color-text-muted)]">
-            Created {formatDate(campaign.createdAt)} · Leveling: {capitalize(campaign.levelingMode)}
-          </div>
         </div>
 
-        <div className="flex gap-2">
-          <Link
-            to="/"
-            className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm transition hover:bg-[var(--color-surface-alt)]"
-          >
-            ← Back
-          </Link>
-          {isDM && (
-            <button
-              onClick={handleDelete}
-              disabled={deleteMutation.isPending}
-              className="rounded-md bg-[var(--color-danger)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--color-danger-hover)] disabled:opacity-50"
-            >
-              {deleteMutation.isPending ? 'Deleting…' : 'Delete Campaign'}
-            </button>
-          )}
-        </div>
+        {/* Decorative divider */}
+        <div style={{ marginTop: '1.75rem', height: 1, background: 'linear-gradient(90deg, transparent, var(--color-border-glow), rgba(201,168,76,0.3), var(--color-border-glow), transparent)' }} />
       </div>
 
-      {/* ── Invite code ─────────────────────────────────────────────────── */}
-      <InviteCodeDisplay inviteCode={campaign.inviteCode} isDM={isDM} />
+      {/* ── Invite Code ───────────────────────────────────────────────────── */}
+      <div className="animate-reveal-up delay-100" style={{ marginBottom: '1.5rem' }}>
+        <InviteCodeDisplay inviteCode={campaign.inviteCode} isDM={isDM} />
+      </div>
 
-      {/* ── Session card ────────────────────────────────────────────────── */}
-      {/*
-        activeMapId is socket-authoritative (falls back to HTTP value).
-        When the DM sets an active map from another tab or from within
-        the session, the lobby reflects it via map:change without refresh.
-      */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-        <div className="flex items-center justify-between gap-4">
+      {/* ── Session Card ──────────────────────────────────────────────────── */}
+      <div className="animate-reveal-up delay-150" style={{ marginBottom: '2.5rem' }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1.5rem',
+          background: 'linear-gradient(135deg, var(--color-surface) 0%, rgba(124,92,191,0.06) 100%)',
+          border: '1px solid rgba(124,92,191,0.3)', borderRadius: 12, padding: '1.5rem 2rem',
+          position: 'relative', overflow: 'hidden', flexWrap: 'wrap',
+        }}>
+          <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(124,92,191,0.5), transparent)' }} />
+          <div aria-hidden style={{ position: 'absolute', bottom: 8, right: 16, fontSize: '5rem', color: 'var(--color-primary)', opacity: 0.03, fontFamily: 'var(--font-display)', lineHeight: 1, pointerEvents: 'none', userSelect: 'none' }}>⚔</div>
           <div>
-            <p className="text-sm font-semibold">
-              {isDM ? 'Session Management' : 'Campaign Session'}
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '0.7rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--color-text-dim)', marginBottom: '0.4rem' }}>
+              {isDM ? 'Session Control' : 'Campaign Session'}
             </p>
-            <p className="text-xs text-[var(--color-text-muted)]">
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 600, color: 'var(--color-text)', marginBottom: '0.25rem' }}>
               {activeMapId
-                ? `Active map: ${maps.find((m) => m.id === activeMapId)?.name ?? activeMapId}`
-                : isDM
-                  ? 'No active map. Select a map below to set one, then start the session.'
-                  : 'Waiting for the DM to set an active map.'}
+                ? `Active: ${maps.find((m) => m.id === activeMapId)?.name ?? 'Map'}`
+                : isDM ? 'No active map selected' : 'Awaiting Dungeon Master…'}
+            </p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>
+              {isDM ? 'Select a map below then launch the virtual tabletop.' : activeMapId ? 'The DM has set an active map — you may enter.' : 'The DM has not yet set an active map.'}
             </p>
           </div>
           <Link
             to={sessionUrl}
-            className={`shrink-0 rounded-md px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 ${
-              isDM
-                ? 'bg-[var(--color-primary)]'
-                : activeMapId
-                  ? 'bg-green-700 hover:bg-green-600'
-                  : 'cursor-not-allowed bg-[var(--color-border)] opacity-60'
-            }`}
+            className={activeMapId || isDM ? 'btn-fantasy-lg' : 'btn-fantasy-ghost-lg'}
+            style={{ textDecoration: 'none', opacity: !activeMapId && !isDM ? 0.5 : 1, pointerEvents: !activeMapId && !isDM ? 'none' : 'auto', fontSize: '0.85rem', padding: '0.8rem 1.75rem', flexShrink: 0 }}
             onClick={!activeMapId && !isDM ? (e) => e.preventDefault() : undefined}
-            title={!activeMapId && !isDM ? 'Waiting for DM to set an active map' : undefined}
           >
-            {isDM ? '▶ Start Session' : '▶ Join Session'}
+            <span style={{ fontSize: '0.9rem' }}>{isDM ? '▶' : '⟡'}</span>
+            {isDM ? 'Start Session' : 'Join Session'}
           </Link>
         </div>
       </div>
 
-      {/* ── Player character selector (non-DM only) ──────────────────────── */}
+      {/* ── Player Character Selector (non-DM) ────────────────────────────── */}
       {!isDM && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <p className="mb-2 text-sm font-semibold">Your Character</p>
-          <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-            Select the character you will play in this campaign.
-          </p>
-          {charactersQuery.isLoading ? (
-            <p className="text-xs text-[var(--color-text-muted)]">Loading characters…</p>
-          ) : charactersQuery.data?.characters?.length === 0 ? (
-            <p className="text-xs text-[var(--color-text-muted)]">
-              No characters found.{' '}
-              <Link to="/characters/new" className="text-[var(--color-primary)] underline">
-                Create one
-              </Link>{' '}
-              first.
-            </p>
-          ) : (
-            <div className="flex items-center gap-3">
-              <select
-                value={myPlayer?.characterId ?? ''}
-                onChange={(e) => handleCharacterSelect(e.target.value)}
-                disabled={assignCharacterMutation.isPending}
-                className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-sm outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
-              >
-                <option value="">— No character selected —</option>
-                {(charactersQuery.data?.characters ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} (Level {c.level})
-                  </option>
-                ))}
-              </select>
-              {assignCharacterMutation.isPending && (
-                <span className="text-xs text-[var(--color-text-muted)]">Saving…</span>
-              )}
-              {myPlayer?.characterId && !assignCharacterMutation.isPending && (
-                <span className="text-xs text-green-400">✓ Set</span>
-              )}
-            </div>
-          )}
+        <div className="animate-reveal-up delay-200" style={{ marginBottom: '2.5rem' }}>
+          <SectionTitle icon="✦" title="Your Champion" />
+          <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.25rem 1.5rem' }}>
+            {charactersQuery.isLoading ? (
+              <RuneLoader label="Loading characters…" />
+            ) : charactersQuery.data?.characters?.length === 0 ? (
+              <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>
+                No characters found.{' '}
+                <Link to="/characters/new" style={{ color: 'var(--color-primary-hover)', textDecoration: 'none' }}>Create one first →</Link>
+              </p>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <select
+                  value={myPlayer?.characterId ?? ''}
+                  onChange={(e) => handleCharacterSelect(e.target.value)}
+                  disabled={assignCharacterMutation.isPending}
+                  className="fantasy-input"
+                  style={{ flex: 1 }}
+                >
+                  <option value="">— No character selected —</option>
+                  {(charactersQuery.data?.characters ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name} (Level {c.level})</option>
+                  ))}
+                </select>
+                {assignCharacterMutation.isPending && <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>Saving…</span>}
+                {myPlayer?.characterId && !assignCharacterMutation.isPending && (
+                  <span style={{ fontSize: '0.78rem', color: 'var(--color-success)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>✓ Set</span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* ── Maps section (DM only) ───────────────────────────────────────── */}
+      {/* ── Maps Section (DM only) ────────────────────────────────────────── */}
       {isDM && (
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">
+        <section className="animate-reveal-up delay-200" style={{ marginBottom: '2.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.25rem' }}>
+            <span style={{ fontSize: '1rem', color: 'var(--color-gold)', animation: 'twinkle 3s ease-in-out infinite' }}>⬡</span>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 600, letterSpacing: '0.1em' }}>
               Maps
-              {mapsQuery.isLoading && (
-                <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">
-                  Loading…
-                </span>
-              )}
-              {!mapsQuery.isLoading && (
-                <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">
-                  ({maps.length})
-                </span>
-              )}
+              {!mapsQuery.isLoading && <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: 'var(--color-text-dim)', fontWeight: 400 }}>({maps.length})</span>}
             </h2>
+            <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, var(--color-border-glow), transparent)' }} />
             {!showCreateMap && (
-              <button
-                onClick={() => setShowCreateMap(true)}
-                className="rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
-              >
+              <button onClick={() => setShowCreateMap(true)} className="btn-fantasy" style={{ fontSize: '0.78rem', padding: '0.5rem 1.1rem' }}>
                 + New Map
               </button>
             )}
@@ -471,151 +361,104 @@ export function CampaignPage() {
 
           {/* Inline create form */}
           {showCreateMap && (
-            <div className="mb-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-              <p className="mb-2 text-sm font-medium">New Map</p>
-              <CreateMapForm
-                onSubmit={handleCreateMap}
-                onCancel={() => setShowCreateMap(false)}
-                isPending={createMapMutation.isPending}
-              />
-              {createMapMutation.isError && (
-                <p className="mt-2 text-xs text-red-400">Failed to create map. Please try again.</p>
-              )}
+            <div style={{ marginBottom: '1.25rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.25rem 1.5rem' }}>
+              <p style={{ fontFamily: 'var(--font-display)', fontSize: '0.78rem', letterSpacing: '0.1em', color: 'var(--color-text-dim)', marginBottom: '0.75rem', textTransform: 'uppercase' }}>New Map</p>
+              <CreateMapForm onSubmit={handleCreateMap} onCancel={() => setShowCreateMap(false)} isPending={createMapMutation.isPending} />
+              {createMapMutation.isError && <p style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--color-danger)' }}>Failed to create map.</p>}
             </div>
           )}
 
-          {mapsQuery.error && <p className="text-sm text-red-400">Failed to load maps.</p>}
-
-          {/* Grid auto-detection notice */}
+          {/* Grid notice */}
           {gridNotice && (
-            <div
-              className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${
-                gridNotice.type === 'success'
-                  ? 'border-green-700/50 bg-green-900/20 text-green-300'
-                  : 'border-yellow-700/50 bg-yellow-900/20 text-yellow-300'
-              }`}
-            >
-              <span className="mt-0.5 shrink-0">{gridNotice.type === 'success' ? '✓' : 'ℹ'}</span>
-              <span>{gridNotice.message}</span>
-              <button
-                onClick={() => setGridNotice(null)}
-                className="ml-auto shrink-0 opacity-60 hover:opacity-100"
-              >
-                ✕
-              </button>
+            <div style={{
+              display: 'flex', alignItems: 'flex-start', gap: '0.75rem',
+              borderRadius: 8, padding: '0.75rem 1rem', marginBottom: '1rem',
+              background: gridNotice.type === 'success' ? 'rgba(61,184,122,0.08)' : 'rgba(224,160,48,0.08)',
+              border: `1px solid ${gridNotice.type === 'success' ? 'rgba(61,184,122,0.3)' : 'rgba(224,160,48,0.3)'}`,
+              color: gridNotice.type === 'success' ? 'var(--color-success)' : 'var(--color-warning)',
+              fontSize: '0.82rem', fontFamily: 'var(--font-body)',
+            }}>
+              <span style={{ flexShrink: 0 }}>{gridNotice.type === 'success' ? '✓' : 'ℹ'}</span>
+              <span style={{ flex: 1 }}>{gridNotice.message}</span>
+              <button onClick={() => setGridNotice(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', opacity: 0.6, color: 'inherit', fontSize: '0.85rem' }}>✕</button>
             </div>
           )}
 
+          {mapsQuery.error && <p style={{ color: 'var(--color-danger)', fontSize: '0.82rem' }}>Failed to load maps.</p>}
+
+          {/* Empty state */}
           {!mapsQuery.isLoading && maps.length === 0 && !showCreateMap && (
-            <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center">
-              <p className="text-sm text-[var(--color-text-muted)]">
-                No maps yet. Create your first map to start a session.
-              </p>
-              <button
-                onClick={() => setShowCreateMap(true)}
-                className="mt-3 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
-              >
-                Create Map
-              </button>
+            <div style={{ padding: '2.5rem', textAlign: 'center', border: '1px dashed rgba(124,92,191,0.2)', borderRadius: 10, background: 'rgba(124,92,191,0.02)' }}>
+              <div style={{ fontSize: '2rem', marginBottom: '0.75rem', opacity: 0.3 }}>🗺</div>
+              <p style={{ fontSize: '0.88rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.05em', marginBottom: '1.25rem' }}>No maps yet. Create your first realm.</p>
+              <button onClick={() => setShowCreateMap(true)} className="btn-fantasy" style={{ fontSize: '0.82rem' }}>Create Map</button>
             </div>
           )}
 
+          {/* Maps grid */}
           {maps.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
               {maps.map((map) => {
                 const isActive = activeMapId === map.id;
                 const isSetting = setActiveMapMutation.isPending;
                 return (
-                  <div
-                    key={map.id}
-                    className={`group relative overflow-hidden rounded-lg border bg-[var(--color-surface)] transition ${
-                      isActive
-                        ? 'border-[var(--color-primary)]'
-                        : 'border-[var(--color-border)] hover:border-[var(--color-primary)]'
-                    }`}
-                  >
-                    {/* Active indicator */}
+                  <div key={map.id} style={{
+                    borderRadius: 10, overflow: 'hidden',
+                    background: 'var(--color-surface)',
+                    border: `1px solid ${isActive ? 'rgba(124,92,191,0.6)' : 'var(--color-border)'}`,
+                    boxShadow: isActive ? '0 0 20px rgba(124,92,191,0.15)' : 'none',
+                    transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
+                    position: 'relative',
+                  }} className="map-card">
                     {isActive && (
-                      <div className="absolute right-2 top-2 z-10 rounded-full bg-[var(--color-primary)] px-2 py-0.5 text-[10px] font-semibold text-white">
-                        Active
-                      </div>
+                      <div style={{
+                        position: 'absolute', top: 8, right: 8, zIndex: 10,
+                        borderRadius: 999, background: 'var(--color-primary)', padding: '0.15rem 0.6rem',
+                        fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', color: '#fff',
+                        boxShadow: '0 0 10px rgba(124,92,191,0.5)',
+                      }}>◉ Active</div>
                     )}
-
-                    {/* Map thumbnail with upload overlay */}
-                    <div className="relative flex h-28 items-center justify-center bg-[var(--color-surface-alt)] text-4xl text-[var(--color-text-muted)]">
+                    {/* Thumbnail */}
+                    <div style={{ position: 'relative', height: 120, background: 'var(--color-surface-alt)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.5rem', color: 'var(--color-text-muted)', overflow: 'hidden' }}>
                       {map.imageUrl ? (
-                        <img
-                          src={map.imageUrl}
-                          alt={map.name}
-                          className="h-full w-full object-cover"
-                        />
+                        <img src={map.imageUrl} alt={map.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
-                        '🗺'
+                        <span style={{ opacity: 0.3 }}>🗺</span>
                       )}
-                      {/* Upload overlay — DM can click to upload a background image */}
                       {uploadingMapId === map.id ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/60 text-white">
-                          <span className="animate-spin text-base">⏳</span>
-                          <span className="text-[10px] font-medium">Uploading…</span>
+                        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem', background: 'rgba(0,0,0,0.65)', color: '#fff' }}>
+                          <div style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid #fff', borderTopColor: 'transparent', animation: 'rune-spin 0.8s linear infinite' }} />
+                          <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em' }}>Uploading…</span>
                         </div>
                       ) : (
-                        <label
-                          className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1 bg-black/0 text-transparent transition-all hover:bg-black/60 hover:text-white"
-                          title="Upload map image"
-                        >
-                          <span className="text-base">📷</span>
-                          <span className="text-[10px] font-medium">Upload Image</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              handleMapImageUpload(map.id, file);
-                              e.target.value = '';
-                            }}
-                          />
+                        <label style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem', background: 'rgba(0,0,0,0)', color: 'transparent', cursor: 'pointer', transition: 'all 0.2s ease' }} className="map-upload-label">
+                          <span style={{ fontSize: '1.25rem' }}>📷</span>
+                          <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em' }}>Upload Image</span>
+                          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" style={{ display: 'none' }}
+                            onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; handleMapImageUpload(map.id, file); e.target.value = ''; }} />
                         </label>
                       )}
-                      {/* Upload error for this map */}
-                      {uploadMapImageMutation.isError && uploadingMapId === null && (
-                        <div className="absolute bottom-0 left-0 right-0 bg-red-900/80 px-2 py-0.5 text-center text-[9px] text-red-200">
-                          Upload failed — try again
-                        </div>
-                      )}
                     </div>
-
-                    {/* Map info */}
-                    <div className="p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">{map.name}</p>
-                          <p className="text-[10px] text-[var(--color-text-muted)]">
-                            {map.gridWidth}×{map.gridHeight} grid · {map.gridType}
-                          </p>
+                    {/* Info */}
+                    <div style={{ padding: '0.875rem 1rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ fontFamily: 'var(--font-display)', fontSize: '0.9rem', fontWeight: 600, letterSpacing: '0.05em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{map.name}</p>
+                          <p style={{ fontSize: '0.68rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.05em', marginTop: '0.15rem' }}>{map.gridWidth}×{map.gridHeight} · {map.gridType}</p>
                         </div>
-                        <button
-                          onClick={() => handleDeleteMap(map.id, map.name)}
-                          disabled={deleteMapMutation.isPending}
-                          title="Delete map"
-                          className="shrink-0 rounded p-1 text-[10px] text-[var(--color-text-muted)] opacity-0 transition hover:text-red-400 group-hover:opacity-100 disabled:opacity-50"
-                        >
+                        <button onClick={() => handleDeleteMap(map.id, map.name)} disabled={deleteMapMutation.isPending} title="Delete map"
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-dim)', fontSize: '0.75rem', padding: '0.2rem', transition: 'color 0.2s ease', flexShrink: 0 }}
+                          className="delete-btn">
                           ✕
                         </button>
                       </div>
-
-                      {/* Set as Active button — DM selects which map is the session map */}
                       {isActive ? (
-                        <div className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--color-primary)] px-3 py-1.5 text-xs font-medium text-[var(--color-primary)]">
-                          ✓ Active Map
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', borderRadius: 6, border: '1px solid rgba(124,92,191,0.4)', padding: '0.45rem', fontSize: '0.75rem', fontFamily: 'var(--font-display)', letterSpacing: '0.08em', color: 'var(--color-primary-hover)' }}>
+                          ✓ &nbsp;Active Map
                         </div>
                       ) : (
-                        <button
-                          onClick={() => handleSetActiveMap(map.id)}
-                          disabled={isSetting}
-                          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--color-surface-alt)] border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium transition hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] disabled:opacity-50"
-                        >
+                        <button onClick={() => setActiveMapMutation.mutate(map.id)} disabled={isSetting} className="btn-fantasy-ghost"
+                          style={{ width: '100%', fontSize: '0.75rem', padding: '0.45rem', justifyContent: 'center' }}>
                           {isSetting ? 'Setting…' : '▶ Set as Active'}
                         </button>
                       )}
@@ -625,24 +468,26 @@ export function CampaignPage() {
               })}
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* ── Player list ──────────────────────────────────────────────────── */}
-      {/*
-        presence is forwarded to CampaignPlayerList to render live online dots.
-        When presence is empty (socket not yet connected or no other users),
-        the indicator column is hidden entirely.
-      */}
-      <div>
-        <div className="mb-3 flex items-center gap-3">
-          <h2 className="text-lg font-semibold">Players ({players.length})</h2>
+      {/* ── Player List ───────────────────────────────────────────────────── */}
+      <section className="animate-reveal-up delay-300" style={{ marginBottom: '2.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.25rem' }}>
+          <span style={{ fontSize: '1rem', color: 'var(--color-gold)', animation: 'twinkle 3s ease-in-out infinite' }}>⊕</span>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 600, letterSpacing: '0.1em' }}>
+            Players <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)', fontWeight: 400 }}>({players.length})</span>
+          </h2>
           {presence.length > 0 && (
-            <span className="text-xs text-[var(--color-text-muted)]">{presence.length} online</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.7rem', fontFamily: 'var(--font-display)', letterSpacing: '0.08em', color: 'var(--color-success)' }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-success)', boxShadow: '0 0 6px var(--color-success)', display: 'inline-block' }} />
+              {presence.length} online
+            </span>
           )}
+          <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, var(--color-border-glow), transparent)' }} />
         </div>
         {transferDmMutation.isError && (
-          <p className="mb-2 text-xs text-red-400">Failed to transfer DM role. Please try again.</p>
+          <p style={{ marginBottom: '0.75rem', fontSize: '0.78rem', color: 'var(--color-danger)', fontFamily: 'var(--font-display)' }}>✕ Failed to transfer DM role.</p>
         )}
         <CampaignPlayerList
           players={players}
@@ -652,7 +497,7 @@ export function CampaignPage() {
           isTransferPending={transferDmMutation.isPending}
           presence={presence}
         />
-      </div>
+      </section>
     </div>
   );
 }

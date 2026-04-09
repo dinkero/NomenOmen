@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// CharacterSheet — full Milestone 2 character sheet with tabbed panels
+// CharacterSheet — fantasy-redesigned full character sheet with tabbed panels
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -60,14 +60,7 @@ import { formatModifier } from '../../utils/format';
 import { ApiRequestError } from '../../services/api';
 import { CharacterAvatar } from './CharacterAvatar';
 
-type TabId =
-  | 'stats'
-  | 'skills'
-  | 'combat'
-  | 'spells'
-  | 'inventory'
-  | 'features'
-  | 'notes';
+type TabId = 'stats' | 'skills' | 'combat' | 'spells' | 'inventory' | 'features' | 'notes';
 
 interface CharacterSheetProps {
   character: Character;
@@ -85,45 +78,59 @@ interface CharacterSheetProps {
   proficiencies?: CharacterProficiency[];
 }
 
-// ── Input widget helpers ────────────────────────────────────────────────────
+// ── Shared style helpers ──────────────────────────────────────────────────────
 
-function inputCls() {
-  return 'rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm outline-none focus:border-[var(--color-primary)]';
+const S = {
+  input: {
+    background: 'var(--color-bg)',
+    border: '1px solid var(--color-border)',
+    color: 'var(--color-text)',
+    borderRadius: 6,
+    padding: '0.4rem 0.6rem',
+    fontSize: '0.85rem',
+    outline: 'none',
+    width: '100%',
+    fontFamily: 'var(--font-ui)',
+  } as React.CSSProperties,
+  card: {
+    background: 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 8,
+    padding: '0.875rem 1.125rem',
+  } as React.CSSProperties,
+  sectionLabel: {
+    fontFamily: 'var(--font-display)',
+    fontSize: '0.62rem',
+    letterSpacing: '0.22em',
+    textTransform: 'uppercase' as const,
+    color: 'var(--color-text-dim)',
+    marginBottom: '0.75rem',
+  },
+};
+
+function PanelSection({ title, icon = '◈', children }: { title: string; icon?: string; children: React.ReactNode }) {
+  return (
+    <div style={{ marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '1rem' }}>
+        <span style={{ fontSize: '0.8rem', color: 'var(--color-gold)', animation: 'twinkle 3s ease-in-out infinite' }}>{icon}</span>
+        <span style={S.sectionLabel}>{title}</span>
+        <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, var(--color-border), transparent)' }} />
+      </div>
+      {children}
+    </div>
+  );
 }
 
-function btnPrimary(extra = '') {
-  return `rounded-md bg-[var(--color-primary)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--color-primary-hover)] disabled:opacity-50 ${extra}`;
-}
-
-function btnSecondary(extra = '') {
-  return `rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs transition hover:bg-[var(--color-surface-alt)] ${extra}`;
-}
-
-function btnDanger(extra = '') {
-  return `rounded-md bg-[var(--color-danger)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--color-danger-hover)] ${extra}`;
-}
-
-// ── Main component ──────────────────────────────────────────────────────────
+// ── Main component ────────────────────────────────────────────────────────────
 
 export function CharacterSheet({
-  character,
-  abilityScores,
-  classes,
-  skills = [],
-  spells = [],
-  srdSpellMap = {},
-  spellSlots = [],
-  resources = [],
-  currencies,
-  features = [],
-  items = [],
-  attacks = [],
-  proficiencies = [],
+  character, abilityScores, classes, skills = [], spells = [],
+  srdSpellMap = {}, spellSlots = [], resources = [], currencies,
+  features = [], items = [], attacks = [], proficiencies = [],
 }: CharacterSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const [editing, setEditing] = useState(false);
 
-  // Editable header fields
   const [name, setName] = useState(character.name);
   const [hpCurrent, setHpCurrent] = useState(character.hitPointsCurrent);
   const [hpMax, setHpMax] = useState(character.hitPointsMax);
@@ -135,315 +142,198 @@ export function CharacterSheet({
   const shortRestMutation = useShortRest(character.id);
   const longRestMutation = useLongRest(character.id);
 
-  const errorMessage =
-    updateMutation.error instanceof ApiRequestError
-      ? updateMutation.error.message
-      : null;
+  const errorMessage = updateMutation.error instanceof ApiRequestError ? updateMutation.error.message : null;
 
   const handleSave = async () => {
     const input: UpdateCharacterInput = {};
     if (name !== character.name) input.name = name;
-    if (hpCurrent !== character.hitPointsCurrent)
-      input.hitPointsCurrent = hpCurrent;
+    if (hpCurrent !== character.hitPointsCurrent) input.hitPointsCurrent = hpCurrent;
     if (hpMax !== character.hitPointsMax) input.hitPointsMax = hpMax;
     if (hpTemp !== character.hitPointsTemp) input.hitPointsTemp = hpTemp;
     if (ac !== character.armorClass) input.armorClass = ac;
     if (notes !== (character.notes ?? '')) input.notes = notes || undefined;
-    if (Object.keys(input).length > 0) {
-      try {
-        await updateMutation.mutateAsync({ id: character.id, input });
-      } catch {
-        return;
-      }
-    }
+    if (Object.keys(input).length > 0) { try { await updateMutation.mutateAsync({ id: character.id, input }); } catch { return; } }
     setEditing(false);
   };
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: 'stats', label: 'Stats' },
-    { id: 'skills', label: 'Skills' },
-    { id: 'combat', label: 'Combat' },
-    { id: 'spells', label: 'Spells' },
-    { id: 'inventory', label: 'Inventory' },
-    { id: 'features', label: 'Features' },
-    { id: 'notes', label: 'Notes & Prof.' },
+  const hpPct = character.hitPointsMax > 0 ? Math.max(0, Math.min(100, (character.hitPointsCurrent / character.hitPointsMax) * 100)) : 0;
+  const hpColor = hpPct > 60 ? 'var(--color-success)' : hpPct > 30 ? 'var(--color-warning)' : 'var(--color-danger)';
+
+  const tabs: { id: TabId; label: string; icon: string }[] = [
+    { id: 'stats',     label: 'Stats',      icon: '◆' },
+    { id: 'skills',    label: 'Skills',     icon: '◈' },
+    { id: 'combat',    label: 'Combat',     icon: '⚔' },
+    { id: 'spells',    label: 'Spells',     icon: '✦' },
+    { id: 'inventory', label: 'Inventory',  icon: '⬡' },
+    { id: 'features',  label: 'Features',   icon: '⟡' },
+    { id: 'notes',     label: 'Notes',      icon: '᚛' },
   ];
 
   return (
-    <div className="space-y-4">
-      {/* ── Header ── */}
-      <div className="flex items-start justify-between gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-        {/* Portrait */}
-        <CharacterAvatar
-          name={character.name}
-          portraitUrl={character.portraitUrl}
-          size="lg"
-          editable
-          onUpload={(dataUrl) => {
-            updateMutation.mutate({ id: character.id, input: { portraitUrl: dataUrl } });
-          }}
-        />
+    <div className="animate-reveal-up" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
 
-        <div className="flex-1 min-w-0">
-          {editing ? (
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={`mb-1 text-xl font-bold w-full ${inputCls()}`}
-            />
-          ) : (
-            <h1 className="text-2xl font-bold truncate">{character.name}</h1>
-          )}
-          <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-sm text-[var(--color-text-muted)]">
-            {character.race && (
-              <span>
-                {character.race}
-                {character.subrace ? ` (${character.subrace})` : ''}
-              </span>
-            )}
-            {classes.length > 0 && (
-              <span>
-                ·{' '}
-                {classes
-                  .map((c) => `${c.className} ${c.level}`)
-                  .join(' / ')}
-              </span>
-            )}
-            {character.background && (
-              <span>· {character.background}</span>
-            )}
-            {character.alignment && (
-              <span>· {character.alignment}</span>
-            )}
-          </div>
-          <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            Level {character.level} · {character.experiencePoints} XP ·{' '}
-            Proficiency {formatModifier(character.proficiencyBonus)}
-            {character.inspiration && (
-              <span className="ml-2 rounded bg-yellow-700/40 px-1.5 py-0.5 text-yellow-300 text-xs">
-                ✦ Inspired
-              </span>
-            )}
-          </div>
-        </div>
+      {/* ── Header card ──────────────────────────────────────────────────── */}
+      <div style={{
+        background: 'linear-gradient(145deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+        border: '1px solid var(--color-border)', borderRadius: 12,
+        padding: '1.75rem 2rem', position: 'relative', overflow: 'hidden',
+      }}>
+        {/* Top accent */}
+        <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: 'linear-gradient(90deg, var(--color-primary), var(--color-gold), transparent)' }} />
+        {/* Bg glyph */}
+        <div aria-hidden style={{ position: 'absolute', bottom: 8, right: 16, fontSize: '7rem', color: 'var(--color-primary)', opacity: 0.025, fontFamily: 'var(--font-display)', lineHeight: 1, pointerEvents: 'none', userSelect: 'none' }}>✦</div>
 
-        {/* Combat quick-bar */}
-        <div className="flex flex-wrap gap-2 items-center">
-          {/* HP */}
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-center min-w-[64px]">
-            <div className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wide">HP</div>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1.75rem', flexWrap: 'wrap' }}>
+          {/* Portrait */}
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <div aria-hidden style={{ position: 'absolute', inset: -5, borderRadius: '50%', border: '1px solid rgba(201,168,76,0.25)', animation: 'rune-spin 16s linear infinite' }} />
+            <CharacterAvatar name={character.name} portraitUrl={character.portraitUrl} size="lg" editable
+              onUpload={(dataUrl) => updateMutation.mutate({ id: character.id, input: { portraitUrl: dataUrl } })} />
+          </div>
+
+          {/* Identity */}
+          <div style={{ flex: 1, minWidth: 0 }}>
             {editing ? (
-              <div className="flex items-center gap-0.5 justify-center mt-0.5">
-                <input
-                  type="number"
-                  value={hpCurrent}
-                  onChange={(e) => setHpCurrent(Number(e.target.value))}
-                  className={`w-10 text-center ${inputCls()}`}
-                />
-                <span className="text-xs">/</span>
-                <input
-                  type="number"
-                  value={hpMax}
-                  onChange={(e) => setHpMax(Number(e.target.value))}
-                  className={`w-10 text-center ${inputCls()}`}
-                />
-              </div>
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)}
+                style={{ ...S.input, fontSize: '1.4rem', fontFamily: 'var(--font-display)', fontWeight: 700, marginBottom: '0.5rem' }} />
             ) : (
-              <div className="text-base font-bold">
-                {character.hitPointsCurrent}
-                <span className="text-[var(--color-text-muted)] text-xs font-normal">
-                  /{character.hitPointsMax}
+              <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.4rem, 3vw, 2rem)', fontWeight: 700, letterSpacing: '0.08em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: '0.35rem' }}
+                className="text-shimmer-gold">
+                {character.name}
+              </h1>
+            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem 0.75rem', fontSize: '0.82rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', marginBottom: '0.5rem' }}>
+              {character.race && <span>{character.race}{character.subrace ? ` (${character.subrace})` : ''}</span>}
+              {classes.length > 0 && <span>· {classes.map((c) => `${c.className} ${c.level}`).join(' / ')}</span>}
+              {character.background && <span>· {character.background}</span>}
+              {character.alignment && <span>· {character.alignment}</span>}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', fontSize: '0.72rem', fontFamily: 'var(--font-display)', letterSpacing: '0.06em', color: 'var(--color-text-dim)' }}>
+              <span>Level {character.level}</span>
+              <span style={{ opacity: 0.3 }}>◆</span>
+              <span>{character.experiencePoints} XP</span>
+              <span style={{ opacity: 0.3 }}>◆</span>
+              <span>Prof {formatModifier(character.proficiencyBonus)}</span>
+              {character.inspiration && (
+                <span style={{ padding: '0.1rem 0.5rem', borderRadius: 999, background: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.3)', color: 'var(--color-gold)' }}>✦ Inspired</span>
+              )}
+            </div>
+
+            {/* HP bar */}
+            <div style={{ marginTop: '0.875rem', maxWidth: 280 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+                <span style={{ fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.15em', color: 'var(--color-text-dim)', textTransform: 'uppercase' }}>HP</span>
+                <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-display)', color: hpColor }}>
+                  {character.hitPointsCurrent}/{character.hitPointsMax}
+                  {character.hitPointsTemp > 0 && <span style={{ color: '#6bb5e0', marginLeft: '0.3rem' }}>+{character.hitPointsTemp}t</span>}
                 </span>
               </div>
-            )}
-            {(editing ? hpTemp : character.hitPointsTemp) > 0 || editing ? (
-              <div className="text-[10px] text-blue-400">
-                {editing ? (
-                  <input
-                    type="number"
-                    value={hpTemp}
-                    onChange={(e) => setHpTemp(Number(e.target.value))}
-                    className={`w-14 text-center ${inputCls()}`}
-                    placeholder="Temp"
-                  />
-                ) : (
-                  `+${character.hitPointsTemp} temp`
-                )}
+              <div style={{ height: 5, borderRadius: 999, background: 'rgba(255,255,255,0.05)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${hpPct}%`, borderRadius: 999, background: `linear-gradient(90deg, ${hpColor}, ${hpColor}80)`, boxShadow: `0 0 8px ${hpColor}60`, transition: 'width 0.5s ease' }} />
               </div>
-            ) : null}
-          </div>
-
-          {/* AC */}
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-center min-w-[52px]">
-            <div className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wide">AC</div>
-            {editing ? (
-              <input
-                type="number"
-                value={ac}
-                onChange={(e) => setAc(Number(e.target.value))}
-                className={`w-14 text-center ${inputCls()}`}
-              />
-            ) : (
-              <div className="text-base font-bold">{character.armorClass}</div>
-            )}
-          </div>
-
-          {/* Initiative */}
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-center min-w-[52px]">
-            <div className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wide">Init</div>
-            <div className="text-base font-bold">
-              {formatModifier(character.initiativeBonus)}
             </div>
           </div>
 
-          {/* Speed */}
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-center min-w-[52px]">
-            <div className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wide">Speed</div>
-            <div className="text-base font-bold">{character.speed.walk}ft</div>
-          </div>
-        </div>
+          {/* Combat quick stats */}
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            {/* HP edit */}
+            {editing && (
+              <div style={{ ...S.card, minWidth: 120, textAlign: 'center' }}>
+                <div style={S.sectionLabel}>HP</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', justifyContent: 'center' }}>
+                  <input type="number" value={hpCurrent} onChange={(e) => setHpCurrent(Number(e.target.value))} style={{ ...S.input, width: 44, textAlign: 'center', padding: '0.25rem' }} />
+                  <span style={{ opacity: 0.4 }}>/</span>
+                  <input type="number" value={hpMax} onChange={(e) => setHpMax(Number(e.target.value))} style={{ ...S.input, width: 44, textAlign: 'center', padding: '0.25rem' }} />
+                </div>
+                {editing && (
+                  <input type="number" value={hpTemp} onChange={(e) => setHpTemp(Number(e.target.value))} placeholder="Temp" style={{ ...S.input, marginTop: '0.25rem', width: 80, textAlign: 'center', padding: '0.25rem' }} />
+                )}
+              </div>
+            )}
+            {[
+              { label: 'AC', value: editing ? null : String(character.armorClass), editEl: editing ? <input type="number" value={ac} onChange={(e) => setAc(Number(e.target.value))} style={{ ...S.input, width: 60, textAlign: 'center', padding: '0.25rem' }} /> : null, color: 'var(--color-success)' },
+              { label: 'Init', value: formatModifier(character.initiativeBonus), editEl: null, color: 'var(--color-primary-hover)' },
+              { label: 'Speed', value: `${character.speed.walk}ft`, editEl: null, color: 'var(--color-gold)' },
+            ].map(({ label, value, editEl, color }) => (
+              <div key={label} style={{ ...S.card, minWidth: 60, textAlign: 'center', padding: '0.75rem' }}>
+                <div style={S.sectionLabel}>{label}</div>
+                {editEl ?? <div style={{ fontSize: '1.25rem', fontWeight: 700, color, fontFamily: 'var(--font-display)' }}>{value}</div>}
+              </div>
+            ))}
 
-        {/* Edit / Save / Cancel */}
-        <div className="flex gap-2 shrink-0">
-          {editing ? (
-            <>
-              <button
-                onClick={handleSave}
-                disabled={updateMutation.isPending}
-                className={btnPrimary()}
-              >
-                {updateMutation.isPending ? 'Saving…' : 'Save'}
-              </button>
-              <button onClick={() => setEditing(false)} className={btnSecondary()}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() =>
-                  shortRestMutation.mutate(undefined)
-                }
-                disabled={shortRestMutation.isPending}
-                className={btnSecondary()}
-                title="Short Rest"
-              >
-                {shortRestMutation.isPending ? '…' : '🌙 Short'}
-              </button>
-              <button
-                onClick={() => longRestMutation.mutate()}
-                disabled={longRestMutation.isPending}
-                className={btnSecondary()}
-                title="Long Rest"
-              >
-                {longRestMutation.isPending ? '…' : '💤 Long'}
-              </button>
-              <button onClick={() => setEditing(true)} className={btnSecondary()}>
-                Edit
-              </button>
-            </>
-          )}
+            {/* Actions */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignSelf: 'flex-start' }}>
+              {editing ? (
+                <>
+                  <button onClick={handleSave} disabled={updateMutation.isPending} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.45rem 0.875rem' }}>
+                    {updateMutation.isPending ? 'Saving…' : 'Save'}
+                  </button>
+                  <button onClick={() => setEditing(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.45rem 0.875rem' }}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => shortRestMutation.mutate(undefined)} disabled={shortRestMutation.isPending} className="btn-fantasy-ghost" style={{ fontSize: '0.72rem', padding: '0.4rem 0.75rem', whiteSpace: 'nowrap' }}>
+                    {shortRestMutation.isPending ? '…' : '🌙 Short Rest'}
+                  </button>
+                  <button onClick={() => longRestMutation.mutate()} disabled={longRestMutation.isPending} className="btn-fantasy-ghost" style={{ fontSize: '0.72rem', padding: '0.4rem 0.75rem', whiteSpace: 'nowrap' }}>
+                    {longRestMutation.isPending ? '…' : '💤 Long Rest'}
+                  </button>
+                  <button onClick={() => setEditing(true)} className="btn-fantasy-ghost" style={{ fontSize: '0.72rem', padding: '0.4rem 0.75rem' }}>Edit</button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
       {errorMessage && (
-        <div className="rounded-md bg-red-900/50 px-4 py-3 text-sm text-red-300">
+        <div style={{ borderRadius: 8, background: 'rgba(224,82,82,0.1)', border: '1px solid rgba(224,82,82,0.3)', padding: '0.75rem 1rem', fontSize: '0.85rem', color: 'var(--color-danger)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}>
           {errorMessage}
         </div>
       )}
 
-      {/* ── Tabs ── */}
-      <div className="flex gap-1 border-b border-[var(--color-border)] overflow-x-auto">
+      {/* ── Tab bar ──────────────────────────────────────────────────────── */}
+      <div style={{
+        display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--color-border)',
+        overflowX: 'auto', paddingBottom: '0',
+      }}>
         {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition whitespace-nowrap ${
-              activeTab === t.id
-                ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
-          >
+          <button key={t.id} onClick={() => setActiveTab(t.id)} style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+            padding: '0.6rem 1rem', background: 'none', border: 'none', cursor: 'pointer',
+            fontFamily: 'var(--font-display)', fontSize: '0.78rem', letterSpacing: '0.08em',
+            whiteSpace: 'nowrap', transition: 'all 0.2s ease',
+            color: activeTab === t.id ? 'var(--color-primary-hover)' : 'var(--color-text-muted)',
+            borderBottom: `2px solid ${activeTab === t.id ? 'var(--color-primary)' : 'transparent'}`,
+            marginBottom: '-1px',
+          }}>
+            <span style={{ fontSize: '0.7rem', opacity: activeTab === t.id ? 1 : 0.5 }}>{t.icon}</span>
             {t.label}
           </button>
         ))}
       </div>
 
-      {/* ── Tab panels ── */}
-      <div className="min-h-[300px]">
-        {activeTab === 'stats' && (
-          <StatsPanel abilityScores={abilityScores} character={character} />
-        )}
-        {activeTab === 'skills' && (
-          <SkillsPanel
-            abilityScores={abilityScores}
-            skills={skills}
-            proficiencyBonus={character.proficiencyBonus}
-          />
-        )}
-        {activeTab === 'combat' && (
-          <CombatPanel
-            characterId={character.id}
-            attacks={attacks}
-            resources={resources}
-            abilityScores={abilityScores}
-            proficiencyBonus={character.proficiencyBonus}
-          />
-        )}
-        {activeTab === 'spells' && (
-          <SpellsPanel
-            characterId={character.id}
-            spells={spells}
-            srdSpellMap={srdSpellMap}
-            spellSlots={spellSlots}
-            abilityScores={abilityScores}
-            proficiencyBonus={character.proficiencyBonus}
-            classes={classes}
-          />
-        )}
-        {activeTab === 'inventory' && (
-          <InventoryPanel
-            characterId={character.id}
-            items={items}
-            currencies={currencies}
-          />
-        )}
-        {activeTab === 'features' && (
-          <FeaturesPanel characterId={character.id} features={features} />
-        )}
-        {activeTab === 'notes' && (
-          <NotesPanel
-            character={character}
-            notes={notes}
-            setNotes={setNotes}
-            editing={editing}
-            proficiencies={proficiencies}
-            characterId={character.id}
-          />
-        )}
+      {/* ── Tab panels ───────────────────────────────────────────────────── */}
+      <div style={{ minHeight: 300 }}>
+        {activeTab === 'stats'     && <StatsPanel     abilityScores={abilityScores} character={character} />}
+        {activeTab === 'skills'    && <SkillsPanel    abilityScores={abilityScores} skills={skills} proficiencyBonus={character.proficiencyBonus} />}
+        {activeTab === 'combat'    && <CombatPanel    characterId={character.id} attacks={attacks} resources={resources} abilityScores={abilityScores} proficiencyBonus={character.proficiencyBonus} />}
+        {activeTab === 'spells'    && <SpellsPanel    characterId={character.id} spells={spells} srdSpellMap={srdSpellMap} spellSlots={spellSlots} abilityScores={abilityScores} proficiencyBonus={character.proficiencyBonus} classes={classes} />}
+        {activeTab === 'inventory' && <InventoryPanel characterId={character.id} items={items} currencies={currencies} />}
+        {activeTab === 'features'  && <FeaturesPanel  characterId={character.id} features={features} />}
+        {activeTab === 'notes'     && <NotesPanel     character={character} notes={notes} setNotes={setNotes} editing={editing} proficiencies={proficiencies} characterId={character.id} />}
       </div>
     </div>
   );
 }
 
-// ── Stats Panel ─────────────────────────────────────────────────────────────
+// ── Stats Panel ───────────────────────────────────────────────────────────────
 
-function StatsPanel({
-  abilityScores,
-  character,
-}: {
-  abilityScores: CharacterAbilityScores;
-  character: Character;
-}) {
+function StatsPanel({ abilityScores, character }: { abilityScores: CharacterAbilityScores; character: Character }) {
   return (
-    <div className="space-y-6">
-      {/* Ability Scores */}
-      <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Ability Scores
-        </h2>
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+    <div>
+      <PanelSection title="Ability Scores" icon="◆">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.875rem' }}>
           {ABILITY_NAMES.map((ability) => {
             const score = abilityScores[ability];
             const mod = abilityModifier(score);
@@ -451,54 +341,34 @@ function StatsPanel({
             const saveProficient = abilityScores[saveKey] as boolean;
             const saveMod = mod + (saveProficient ? character.proficiencyBonus : 0);
             return (
-              <div
-                key={ability}
-                className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-center"
-              >
-                <div className="text-[10px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+              <div key={ability} style={{
+                ...S.card, textAlign: 'center', position: 'relative', overflow: 'hidden',
+                borderColor: saveProficient ? 'rgba(124,92,191,0.35)' : 'var(--color-border)',
+              }}>
+                {saveProficient && <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: 'linear-gradient(90deg, var(--color-primary), transparent)' }} />}
+                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.2em', color: 'var(--color-text-dim)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
                   {ABILITY_LABELS[ability]}
                 </div>
-                <div className="text-3xl font-bold mt-1">{score}</div>
-                <div className="text-sm text-[var(--color-primary)] font-semibold">
-                  {formatModifier(mod)}
-                </div>
-                <div className="mt-1 text-[10px] text-[var(--color-text-muted)]">
-                  Save{' '}
-                  <span className={saveProficient ? 'text-green-400' : ''}>
-                    {formatModifier(saveMod)}
-                    {saveProficient ? ' ●' : ' ○'}
-                  </span>
+                <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: 'var(--color-text)', lineHeight: 1, marginBottom: '0.25rem' }}>{score}</div>
+                <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-primary-hover)', fontFamily: 'var(--font-display)' }}>{formatModifier(mod)}</div>
+                <div style={{ marginTop: '0.35rem', fontSize: '0.65rem', color: saveProficient ? 'var(--color-success)' : 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>
+                  Save {formatModifier(saveMod)}{saveProficient ? ' ●' : ' ○'}
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
+      </PanelSection>
 
-      {/* Other speeds */}
-      {(character.speed.fly ||
-        character.speed.swim ||
-        character.speed.climb ||
-        character.speed.burrow) && (
-        <div>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Additional Speeds
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            {character.speed.fly && (
-              <StatChip label="Fly" value={`${character.speed.fly} ft`} />
-            )}
-            {character.speed.swim && (
-              <StatChip label="Swim" value={`${character.speed.swim} ft`} />
-            )}
-            {character.speed.climb && (
-              <StatChip label="Climb" value={`${character.speed.climb} ft`} />
-            )}
-            {character.speed.burrow && (
-              <StatChip label="Burrow" value={`${character.speed.burrow} ft`} />
-            )}
+      {(character.speed.fly || character.speed.swim || character.speed.climb || character.speed.burrow) && (
+        <PanelSection title="Additional Speeds" icon="⟡">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            {character.speed.fly   && <StatChip label="Fly"    value={`${character.speed.fly} ft`}    />}
+            {character.speed.swim  && <StatChip label="Swim"   value={`${character.speed.swim} ft`}   />}
+            {character.speed.climb && <StatChip label="Climb"  value={`${character.speed.climb} ft`}  />}
+            {character.speed.burrow&& <StatChip label="Burrow" value={`${character.speed.burrow} ft`} />}
           </div>
-        </div>
+        </PanelSection>
       )}
     </div>
   );
@@ -506,103 +376,56 @@ function StatsPanel({
 
 function StatChip({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-center">
-      <div className="text-xs text-[var(--color-text-muted)]">{label}</div>
-      <div className="font-semibold text-sm">{value}</div>
+    <div style={{ ...S.card, textAlign: 'center', padding: '0.625rem 1rem' }}>
+      <div style={{ fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.15em', color: 'var(--color-text-dim)', textTransform: 'uppercase', marginBottom: '0.2rem' }}>{label}</div>
+      <div style={{ fontSize: '0.9rem', fontWeight: 600, fontFamily: 'var(--font-display)', color: 'var(--color-text)' }}>{value}</div>
     </div>
   );
 }
 
-// ── Skills Panel ─────────────────────────────────────────────────────────────
+// ── Skills Panel ──────────────────────────────────────────────────────────────
 
-function SkillsPanel({
-  abilityScores,
-  skills,
-  proficiencyBonus,
-}: {
-  abilityScores: CharacterAbilityScores;
-  skills: CharacterSkill[];
-  proficiencyBonus: number;
-}) {
-  const skillMap = Object.fromEntries(
-    skills.map((s) => [s.skillName, s]),
-  ) as Record<string, CharacterSkill>;
-
-  const scores: Record<string, number> = {
-    strength: abilityScores.strength,
-    dexterity: abilityScores.dexterity,
-    constitution: abilityScores.constitution,
-    intelligence: abilityScores.intelligence,
-    wisdom: abilityScores.wisdom,
-    charisma: abilityScores.charisma,
-  };
+function SkillsPanel({ abilityScores, skills, proficiencyBonus }: { abilityScores: CharacterAbilityScores; skills: CharacterSkill[]; proficiencyBonus: number }) {
+  const skillMap = Object.fromEntries(skills.map((s) => [s.skillName, s])) as Record<string, CharacterSkill>;
+  const scores: Record<string, number> = { strength: abilityScores.strength, dexterity: abilityScores.dexterity, constitution: abilityScores.constitution, intelligence: abilityScores.intelligence, wisdom: abilityScores.wisdom, charisma: abilityScores.charisma };
 
   return (
-    <div>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-        Skills
-      </h2>
-      <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+    <PanelSection title="Skills" icon="◈">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.25rem' }}>
         {SKILL_NAMES.map((skillName) => {
           const ability = SKILL_ABILITY[skillName];
           const entry = skillMap[skillName];
           const proficient = entry?.proficient ?? false;
           const expertise = entry?.expertise ?? false;
           const base = abilityModifier(scores[ability] ?? 10);
-          const bonus = expertise
-            ? base + proficiencyBonus * 2
-            : proficient
-            ? base + proficiencyBonus
-            : base;
-
+          const bonus = expertise ? base + proficiencyBonus * 2 : proficient ? base + proficiencyBonus : base;
           return (
-            <div
-              key={skillName}
-              className="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--color-surface-alt)]"
-            >
-              <span
-                className={`w-3 h-3 rounded-full border flex-shrink-0 ${
-                  expertise
-                    ? 'bg-yellow-400 border-yellow-400'
-                    : proficient
-                    ? 'bg-[var(--color-primary)] border-[var(--color-primary)]'
-                    : 'border-[var(--color-border)]'
-                }`}
-              />
-              <span className="flex-1 text-sm capitalize">
-                {skillName.replace(/_/g, ' ')}
-              </span>
-              <span className="text-xs text-[var(--color-text-muted)] uppercase">
+            <div key={skillName} style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', padding: '0.5rem 0.75rem', borderRadius: 6, transition: 'background 0.15s ease' }}
+              className="skill-row">
+              <span style={{ width: 10, height: 10, borderRadius: '50%', border: `1px solid ${expertise ? 'var(--color-gold)' : proficient ? 'var(--color-primary)' : 'var(--color-border)'}`, background: expertise ? 'var(--color-gold)' : proficient ? 'var(--color-primary)' : 'transparent', flexShrink: 0, display: 'inline-block' }} />
+              <span style={{ flex: 1, fontSize: '0.82rem', textTransform: 'capitalize', color: 'var(--color-text)', fontFamily: 'var(--font-ui)' }}>{skillName.replace(/_/g, ' ')}</span>
+              <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', color: 'var(--color-text-dim)', textTransform: 'uppercase' }}>
                 {ABILITY_ABBREVIATIONS[ability as keyof typeof ABILITY_ABBREVIATIONS]}
               </span>
-              <span className="text-sm font-semibold w-8 text-right">
+              <span style={{ fontSize: '0.85rem', fontWeight: 600, fontFamily: 'var(--font-display)', width: 32, textAlign: 'right', color: proficient ? 'var(--color-primary-hover)' : 'var(--color-text)' }}>
                 {formatModifier(bonus)}
               </span>
             </div>
           );
         })}
       </div>
-      <p className="mt-3 text-xs text-[var(--color-text-muted)]">
-        ● Proficient · ◆ Expertise (yellow)
+      <p style={{ marginTop: '0.75rem', fontSize: '0.68rem', fontFamily: 'var(--font-display)', letterSpacing: '0.08em', color: 'var(--color-text-dim)' }}>
+        ● Proficient &nbsp;◆ Expertise (gold)
       </p>
-    </div>
+    </PanelSection>
   );
 }
 
-// ── Combat Panel ─────────────────────────────────────────────────────────────
+// ── Combat Panel ──────────────────────────────────────────────────────────────
 
-function CombatPanel({
-  characterId,
-  attacks,
-  resources,
-  abilityScores,
-  proficiencyBonus,
-}: {
-  characterId: string;
-  attacks: CharacterAttack[];
-  resources: CharacterResource[];
-  abilityScores: CharacterAbilityScores;
-  proficiencyBonus: number;
+function CombatPanel({ characterId, attacks, resources, abilityScores, proficiencyBonus }: {
+  characterId: string; attacks: CharacterAttack[]; resources: CharacterResource[];
+  abilityScores: CharacterAbilityScores; proficiencyBonus: number;
 }) {
   const [showAddAttack, setShowAddAttack] = useState(false);
   const [showAddResource, setShowAddResource] = useState(false);
@@ -612,7 +435,6 @@ function CombatPanel({
   const updateResourceMutation = useUpdateResource(characterId);
   const deleteResourceMutation = useDeleteResource(characterId);
 
-  // New attack form
   const [atkName, setAtkName] = useState('');
   const [atkType, setAtkType] = useState('melee_weapon');
   const [atkAbility, setAtkAbility] = useState('str');
@@ -621,333 +443,143 @@ function CombatPanel({
   const [atkDmgType, setAtkDmgType] = useState('');
   const [atkMagicBonus, setAtkMagicBonus] = useState(0);
 
-  // New resource form
   const [resName, setResName] = useState('');
   const [resMax, setResMax] = useState(1);
   const [resRecharge, setResRecharge] = useState<'short_rest' | 'long_rest' | 'dawn'>('long_rest');
 
-  const scores: Record<string, number> = {
-    str: abilityScores.strength,
-    dex: abilityScores.dexterity,
-    con: abilityScores.constitution,
-    int: abilityScores.intelligence,
-    wis: abilityScores.wisdom,
-    cha: abilityScores.charisma,
-  };
-
-  const calcAttackBonus = (atk: CharacterAttack) => {
-    const abilityMod = abilityModifier(scores[atk.ability] ?? 10);
-    return abilityMod + (atk.proficient ? proficiencyBonus : 0) + atk.magicBonus;
-  };
+  const scores: Record<string, number> = { str: abilityScores.strength, dex: abilityScores.dexterity, con: abilityScores.constitution, int: abilityScores.intelligence, wis: abilityScores.wisdom, cha: abilityScores.charisma };
+  const calcAttackBonus = (atk: CharacterAttack) => abilityModifier(scores[atk.ability] ?? 10) + (atk.proficient ? proficiencyBonus : 0) + atk.magicBonus;
 
   const handleAddAttack = async () => {
     if (!atkName) return;
-    const input: CreateAttackInput = {
-      name: atkName,
-      attackType: atkType,
-      ability: atkAbility,
-      proficient: atkProficient,
-      damageDice: atkDmgDice,
-      damageType: atkDmgType || undefined,
-      magicBonus: atkMagicBonus,
-    };
+    const input: CreateAttackInput = { name: atkName, attackType: atkType, ability: atkAbility, proficient: atkProficient, damageDice: atkDmgDice, damageType: atkDmgType || undefined, magicBonus: atkMagicBonus };
     await createAttackMutation.mutateAsync(input);
-    setAtkName('');
-    setShowAddAttack(false);
+    setAtkName(''); setShowAddAttack(false);
   };
 
   const handleAddResource = async () => {
     if (!resName) return;
-    const input: CreateResourceInput = {
-      name: resName,
-      max: resMax,
-      current: resMax,
-      recharge: resRecharge,
-    };
+    const input: CreateResourceInput = { name: resName, max: resMax, current: resMax, recharge: resRecharge };
     await createResourceMutation.mutateAsync(input);
-    setResName('');
-    setShowAddResource(false);
+    setResName(''); setShowAddResource(false);
   };
 
   return (
-    <div className="space-y-6">
+    <div>
       {/* Attacks */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Attacks
-          </h2>
-          <button
-            onClick={() => setShowAddAttack(!showAddAttack)}
-            className={btnSecondary()}
-          >
-            + Add Attack
-          </button>
+      <PanelSection title="Attacks" icon="⚔">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+          <button onClick={() => setShowAddAttack(!showAddAttack)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>+ Add Attack</button>
         </div>
 
         {showAddAttack && (
-          <div className="mb-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                placeholder="Attack name"
-                value={atkName}
-                onChange={(e) => setAtkName(e.target.value)}
-                className={`col-span-2 ${inputCls()}`}
-              />
-              <select
-                value={atkType}
-                onChange={(e) => setAtkType(e.target.value)}
-                className={inputCls()}
-              >
+          <div style={{ ...S.card, marginBottom: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', marginBottom: '0.625rem' }}>
+              <input placeholder="Attack name" value={atkName} onChange={(e) => setAtkName(e.target.value)} style={{ ...S.input, gridColumn: '1 / -1' }} />
+              <select value={atkType} onChange={(e) => setAtkType(e.target.value)} style={S.input}>
                 <option value="melee_weapon">Melee Weapon</option>
                 <option value="ranged_weapon">Ranged Weapon</option>
                 <option value="melee_spell">Melee Spell</option>
                 <option value="ranged_spell">Ranged Spell</option>
               </select>
-              <select
-                value={atkAbility}
-                onChange={(e) => setAtkAbility(e.target.value)}
-                className={inputCls()}
-              >
-                {['str', 'dex', 'con', 'int', 'wis', 'cha'].map((a) => (
-                  <option key={a} value={a}>
-                    {a.toUpperCase()}
-                  </option>
-                ))}
+              <select value={atkAbility} onChange={(e) => setAtkAbility(e.target.value)} style={S.input}>
+                {['str','dex','con','int','wis','cha'].map((a) => <option key={a} value={a}>{a.toUpperCase()}</option>)}
               </select>
-              <input
-                placeholder="Damage (e.g. 1d8)"
-                value={atkDmgDice}
-                onChange={(e) => setAtkDmgDice(e.target.value)}
-                className={inputCls()}
-              />
-              <input
-                placeholder="Damage type (e.g. piercing)"
-                value={atkDmgType}
-                onChange={(e) => setAtkDmgType(e.target.value)}
-                className={inputCls()}
-              />
-              <input
-                type="number"
-                placeholder="Magic bonus"
-                value={atkMagicBonus}
-                onChange={(e) => setAtkMagicBonus(Number(e.target.value))}
-                className={inputCls()}
-              />
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={atkProficient}
-                  onChange={(e) => setAtkProficient(e.target.checked)}
-                />
+              <input placeholder="Damage (1d8)" value={atkDmgDice} onChange={(e) => setAtkDmgDice(e.target.value)} style={S.input} />
+              <input placeholder="Damage type" value={atkDmgType} onChange={(e) => setAtkDmgType(e.target.value)} style={S.input} />
+              <input type="number" placeholder="Magic bonus" value={atkMagicBonus} onChange={(e) => setAtkMagicBonus(Number(e.target.value))} style={S.input} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+                <input type="checkbox" checked={atkProficient} onChange={(e) => setAtkProficient(e.target.checked)} />
                 Proficient
               </label>
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleAddAttack}
-                disabled={createAttackMutation.isPending}
-                className={btnPrimary()}
-              >
-                Add
-              </button>
-              <button
-                onClick={() => setShowAddAttack(false)}
-                className={btnSecondary()}
-              >
-                Cancel
-              </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button onClick={handleAddAttack} disabled={createAttackMutation.isPending} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Add</button>
+              <button onClick={() => setShowAddAttack(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Cancel</button>
             </div>
           </div>
         )}
 
         {attacks.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">No attacks configured.</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>No attacks configured.</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
-            <table className="w-full text-sm">
-              <thead className="bg-[var(--color-surface)] text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="px-3 py-2 text-left">Name</th>
-                  <th className="px-3 py-2 text-left">Type</th>
-                  <th className="px-3 py-2 text-center">Attack</th>
-                  <th className="px-3 py-2 text-center">Damage</th>
-                  <th className="px-3 py-2 text-center">Range</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {attacks.map((atk) => (
-                  <tr key={atk.id} className="hover:bg-[var(--color-surface-alt)]">
-                    <td className="px-3 py-2 font-medium">{atk.name}</td>
-                    <td className="px-3 py-2 text-[var(--color-text-muted)] capitalize">
-                      {atk.attackType.replace(/_/g, ' ')}
-                    </td>
-                    <td className="px-3 py-2 text-center font-semibold text-[var(--color-primary)]">
-                      {formatModifier(calcAttackBonus(atk))}
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      {atk.damageDice}
-                      {atk.damageType && (
-                        <span className="text-[var(--color-text-muted)]">
-                          {' '}{atk.damageType}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-center text-[var(--color-text-muted)]">
-                      {atk.reachRange ?? '—'}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        onClick={() => deleteAttackMutation.mutate(atk.id)}
-                        className="text-[var(--color-danger)] hover:text-red-400 text-xs"
-                      >
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {attacks.map((atk) => (
+              <div key={atk.id} style={{ ...S.card, display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.88rem', fontWeight: 600, flex: 1, minWidth: 120 }}>{atk.name}</span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em', textTransform: 'capitalize' }}>{atk.attackType.replace(/_/g, ' ')}</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-hover)', fontFamily: 'var(--font-display)', minWidth: 36, textAlign: 'center' }}>{formatModifier(calcAttackBonus(atk))}</span>
+                <span style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>{atk.damageDice}{atk.damageType && ` ${atk.damageType}`}</span>
+                <button onClick={() => deleteAttackMutation.mutate(atk.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.75rem', opacity: 0.6, transition: 'opacity 0.15s' }}>✕</button>
+              </div>
+            ))}
           </div>
         )}
-      </div>
+      </PanelSection>
 
-      {/* Class Resources */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Class Resources
-          </h2>
-          <button
-            onClick={() => setShowAddResource(!showAddResource)}
-            className={btnSecondary()}
-          >
-            + Add Resource
-          </button>
+      {/* Resources */}
+      <PanelSection title="Class Resources" icon="⟡">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+          <button onClick={() => setShowAddResource(!showAddResource)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>+ Add Resource</button>
         </div>
 
         {showAddResource && (
-          <div className="mb-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                placeholder="Resource name (e.g. Ki Points)"
-                value={resName}
-                onChange={(e) => setResName(e.target.value)}
-                className={`col-span-2 ${inputCls()}`}
-              />
-              <input
-                type="number"
-                placeholder="Max"
-                value={resMax}
-                onChange={(e) => setResMax(Number(e.target.value))}
-                className={inputCls()}
-                min={1}
-              />
-              <select
-                value={resRecharge}
-                onChange={(e) =>
-                  setResRecharge(
-                    e.target.value as 'short_rest' | 'long_rest' | 'dawn',
-                  )
-                }
-                className={inputCls()}
-              >
+          <div style={{ ...S.card, marginBottom: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', marginBottom: '0.625rem' }}>
+              <input placeholder="Resource name (Ki Points…)" value={resName} onChange={(e) => setResName(e.target.value)} style={{ ...S.input, gridColumn: '1 / -1' }} />
+              <input type="number" placeholder="Max" value={resMax} onChange={(e) => setResMax(Number(e.target.value))} style={S.input} min={1} />
+              <select value={resRecharge} onChange={(e) => setResRecharge(e.target.value as 'short_rest' | 'long_rest' | 'dawn')} style={S.input}>
                 <option value="short_rest">Short Rest</option>
                 <option value="long_rest">Long Rest</option>
                 <option value="dawn">Dawn</option>
               </select>
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleAddResource}
-                disabled={createResourceMutation.isPending}
-                className={btnPrimary()}
-              >
-                Add
-              </button>
-              <button onClick={() => setShowAddResource(false)} className={btnSecondary()}>
-                Cancel
-              </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button onClick={handleAddResource} disabled={createResourceMutation.isPending} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Add</button>
+              <button onClick={() => setShowAddResource(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Cancel</button>
             </div>
           </div>
         )}
 
         {resources.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">No resources tracked.</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>No resources tracked.</p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.75rem' }}>
             {resources.map((res) => (
-              <ResourceCard
-                key={res.id}
-                resource={res}
-                onUse={() =>
-                  updateResourceMutation.mutate({
-                    resourceId: res.id,
-                    input: { current: Math.max(0, res.current - 1) },
-                  })
-                }
-                onRestore={() =>
-                  updateResourceMutation.mutate({
-                    resourceId: res.id,
-                    input: { current: Math.min(res.max, res.current + 1) },
-                  })
-                }
-                onDelete={() => deleteResourceMutation.mutate(res.id)}
-              />
+              <ResourceCard key={res.id} resource={res}
+                onUse={() => updateResourceMutation.mutate({ resourceId: res.id, input: { current: Math.max(0, res.current - 1) } })}
+                onRestore={() => updateResourceMutation.mutate({ resourceId: res.id, input: { current: Math.min(res.max, res.current + 1) } })}
+                onDelete={() => deleteResourceMutation.mutate(res.id)} />
             ))}
           </div>
         )}
-      </div>
+      </PanelSection>
     </div>
   );
 }
 
-function ResourceCard({
-  resource,
-  onUse,
-  onRestore,
-  onDelete,
-}: {
-  resource: CharacterResource;
-  onUse: () => void;
-  onRestore: () => void;
-  onDelete: () => void;
-}) {
+function ResourceCard({ resource, onUse, onRestore, onDelete }: { resource: CharacterResource; onUse: () => void; onRestore: () => void; onDelete: () => void }) {
+  const pct = resource.max > 0 ? (resource.current / resource.max) * 100 : 0;
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-      <div className="flex items-center justify-between mb-2">
+    <div style={{ ...S.card }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.625rem' }}>
         <div>
-          <span className="font-medium text-sm">{resource.name}</span>
-          <span className="ml-2 text-xs text-[var(--color-text-muted)]">
-            ({resource.recharge.replace(/_/g, ' ')})
-          </span>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.85rem', fontWeight: 600 }}>{resource.name}</span>
+          <span style={{ marginLeft: '0.5rem', fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', color: 'var(--color-text-dim)' }}>({resource.recharge.replace(/_/g, ' ')})</span>
         </div>
-        <button onClick={onDelete} className="text-[var(--color-danger)] text-xs hover:text-red-400">✕</button>
+        <button onClick={onDelete} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.75rem', opacity: 0.5 }}>✕</button>
       </div>
-      <div className="flex items-center gap-3">
-        <div className="flex gap-1">
-          {Array.from({ length: resource.max }).map((_, i) => (
-            <div
-              key={i}
-              className={`w-4 h-4 rounded-sm border ${
-                i < resource.current
-                  ? 'bg-[var(--color-primary)] border-[var(--color-primary)]'
-                  : 'border-[var(--color-border)]'
-              }`}
-            />
-          ))}
-        </div>
-        <span className="text-sm font-semibold">
-          {resource.current}/{resource.max}
-        </span>
-        <div className="ml-auto flex gap-1">
-          <button onClick={onUse} className={btnSecondary('!px-2')} disabled={resource.current === 0}>
-            −
-          </button>
-          <button onClick={onRestore} className={btnSecondary('!px-2')} disabled={resource.current === resource.max}>
-            +
-          </button>
+      {/* Pips */}
+      <div style={{ display: 'flex', gap: '0.25rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+        {Array.from({ length: Math.min(resource.max, 20) }).map((_, i) => (
+          <div key={i} style={{ width: 14, height: 14, borderRadius: 3, border: `1px solid ${i < resource.current ? 'var(--color-primary)' : 'var(--color-border)'}`, background: i < resource.current ? 'var(--color-primary)' : 'transparent', transition: 'all 0.2s ease' }} />
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: '0.8rem', fontFamily: 'var(--font-display)', color: 'var(--color-primary-hover)' }}>{resource.current}/{resource.max}</span>
+        <div style={{ display: 'flex', gap: '0.35rem' }}>
+          <button onClick={onUse} disabled={resource.current === 0} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem' }}>−</button>
+          <button onClick={onRestore} disabled={resource.current >= resource.max} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem' }}>+</button>
         </div>
       </div>
     </div>
@@ -956,184 +588,98 @@ function ResourceCard({
 
 // ── Spells Panel ──────────────────────────────────────────────────────────────
 
-function SpellsPanel({
-  characterId,
-  spells,
-  srdSpellMap,
-  spellSlots,
-  abilityScores,
-  proficiencyBonus,
-  classes,
-}: {
-  characterId: string;
-  spells: CharacterSpell[];
-  srdSpellMap: Record<string, SrdSpell>;
-  spellSlots: CharacterSpellSlot[];
-  abilityScores: CharacterAbilityScores;
-  proficiencyBonus: number;
-  classes: CharacterClass[];
+function SpellsPanel({ characterId, spells, srdSpellMap, spellSlots, abilityScores, proficiencyBonus, classes }: {
+  characterId: string; spells: CharacterSpell[]; srdSpellMap: Record<string, SrdSpell>;
+  spellSlots: CharacterSpellSlot[]; abilityScores: CharacterAbilityScores; proficiencyBonus: number; classes: CharacterClass[];
 }) {
   const castSpellMutation = useCastSpell(characterId);
   const removeSpellMutation = useRemoveSpell(characterId);
   const updateSlotMutation = useUpdateSpellSlot(characterId);
 
-  const slotMap = Object.fromEntries(
-    spellSlots.map((s) => [s.slotLevel, s]),
-  ) as Record<number, CharacterSpellSlot>;
-
-  // Group spells by level
+  const slotMap = Object.fromEntries(spellSlots.map((s) => [s.slotLevel, s])) as Record<number, CharacterSpellSlot>;
   const byLevel: Record<number, CharacterSpell[]> = {};
   for (const spell of spells) {
-    const srdSpell = srdSpellMap[spell.spellId];
-    const lvl = srdSpell?.level ?? 0;
+    const lvl = srdSpellMap[spell.spellId]?.level ?? 0;
     if (!byLevel[lvl]) byLevel[lvl] = [];
     byLevel[lvl].push(spell);
   }
-
-  const levels = Object.keys(byLevel)
-    .map(Number)
-    .sort((a, b) => a - b);
+  const levels = Object.keys(byLevel).map(Number).sort((a, b) => a - b);
 
   return (
-    <div className="space-y-4">
-      {/* Spell slots */}
+    <div>
       {spellSlots.length > 0 && (
-        <div>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Spell Slots
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            {spellSlots.map((slot) => (
-              <div
-                key={slot.slotLevel}
-                className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-center min-w-[56px]"
-              >
-                <div className="text-[10px] text-[var(--color-text-muted)]">
-                  {slot.slotLevel === 0 ? 'Cantrip' : `Lv ${slot.slotLevel}`}
+        <PanelSection title="Spell Slots" icon="✦">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            {spellSlots.map((slot) => {
+              const remaining = slot.total - slot.used;
+              const pct = slot.total > 0 ? (remaining / slot.total) * 100 : 0;
+              return (
+                <div key={slot.slotLevel} style={{ ...S.card, minWidth: 70, textAlign: 'center', padding: '0.75rem' }}>
+                  <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.15em', color: 'var(--color-text-dim)', textTransform: 'uppercase', marginBottom: '0.3rem' }}>
+                    {slot.slotLevel === 0 ? 'Cantrip' : `Lv ${slot.slotLevel}`}
+                  </div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: remaining > 0 ? 'var(--color-primary-hover)' : 'var(--color-text-dim)' }}>
+                    {remaining}<span style={{ fontSize: '0.7rem', color: 'var(--color-text-dim)' }}>/{slot.total}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.2rem', justifyContent: 'center', marginTop: '0.35rem' }}>
+                    <button onClick={() => updateSlotMutation.mutate({ slotLevel: slot.slotLevel, used: Math.min(slot.total, slot.used + 1) })} disabled={slot.used >= slot.total}
+                      style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 4, width: 22, height: 22, cursor: 'pointer', fontSize: '0.7rem', color: 'var(--color-text-muted)', transition: 'all 0.15s' }}>−</button>
+                    <button onClick={() => updateSlotMutation.mutate({ slotLevel: slot.slotLevel, used: Math.max(0, slot.used - 1) })} disabled={slot.used === 0}
+                      style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 4, width: 22, height: 22, cursor: 'pointer', fontSize: '0.7rem', color: 'var(--color-text-muted)', transition: 'all 0.15s' }}>+</button>
+                  </div>
                 </div>
-                <div className="text-base font-bold mt-0.5">
-                  {slot.total - slot.used}
-                  <span className="text-xs text-[var(--color-text-muted)]">/{slot.total}</span>
-                </div>
-                <div className="flex gap-0.5 justify-center mt-1">
-                  <button
-                    onClick={() =>
-                      updateSlotMutation.mutate({
-                        slotLevel: slot.slotLevel,
-                        used: Math.min(slot.total, slot.used + 1),
-                      })
-                    }
-                    className="text-[10px] px-1 rounded hover:bg-[var(--color-surface-alt)]"
-                    disabled={slot.used >= slot.total}
-                  >
-                    −
-                  </button>
-                  <button
-                    onClick={() =>
-                      updateSlotMutation.mutate({
-                        slotLevel: slot.slotLevel,
-                        used: Math.max(0, slot.used - 1),
-                      })
-                    }
-                    className="text-[10px] px-1 rounded hover:bg-[var(--color-surface-alt)]"
-                    disabled={slot.used === 0}
-                  >
-                    +
-                  </button>
+              );
+            })}
+          </div>
+        </PanelSection>
+      )}
+
+      <PanelSection title="Spellbook" icon="◈">
+        {levels.length === 0 ? (
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>No spells in spellbook. Use the SRD Spell Browser to add spells.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {levels.map((lvl) => (
+              <div key={lvl}>
+                <p style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.2em', color: 'var(--color-text-dim)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>
+                  {lvl === 0 ? 'Cantrips' : `Level ${lvl}`}
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  {(byLevel[lvl] ?? []).map((spell) => {
+                    const srd = srdSpellMap[spell.spellId];
+                    return (
+                      <div key={spell.id} style={{ ...S.card, display: 'flex', alignItems: 'center', gap: '0.875rem', flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.88rem', fontWeight: 600 }}>{srd?.name ?? spell.spellId}</span>
+                            {srd?.concentration && <span style={{ fontSize: '0.6rem', padding: '0.05rem 0.35rem', borderRadius: 3, background: 'rgba(61,107,191,0.15)', color: '#6b9ce0', border: '1px solid rgba(61,107,191,0.3)' }}>C</span>}
+                            {srd?.ritual && <span style={{ fontSize: '0.6rem', padding: '0.05rem 0.35rem', borderRadius: 3, background: 'rgba(124,92,191,0.15)', color: 'var(--color-primary-hover)', border: '1px solid rgba(124,92,191,0.3)' }}>R</span>}
+                            {spell.prepared && <span style={{ fontSize: '0.6rem', padding: '0.05rem 0.35rem', borderRadius: 3, background: 'rgba(61,184,122,0.12)', color: 'var(--color-success)', border: '1px solid rgba(61,184,122,0.3)' }}>Prep</span>}
+                          </div>
+                          {srd && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em', marginTop: '0.15rem' }}>{srd.castingTime} · {srd.range} · {srd.duration}{srd.school ? ` · ${srd.school}` : ''}</div>}
+                        </div>
+                        {lvl > 0 && slotMap[lvl] && (
+                          <button onClick={() => castSpellMutation.mutate({ spellId: spell.spellId, slotLevel: lvl })}
+                            disabled={castSpellMutation.isPending || (slotMap[lvl]?.used ?? 0) >= (slotMap[lvl]?.total ?? 0)}
+                            className="btn-fantasy" style={{ fontSize: '0.68rem', padding: '0.3rem 0.75rem', whiteSpace: 'nowrap' }}>Cast</button>
+                        )}
+                        <button onClick={() => removeSpellMutation.mutate(spell.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.75rem', opacity: 0.5 }}>✕</button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Spell list */}
-      {levels.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">
-          No spells in spellbook. Use the SRD Browser to find spells.
-        </p>
-      ) : (
-        levels.map((lvl) => (
-          <div key={lvl}>
-            <h3 className="mb-2 text-sm font-semibold text-[var(--color-text-muted)]">
-              {lvl === 0 ? 'Cantrips' : `Level ${lvl} Spells`}
-            </h3>
-            <div className="space-y-1">
-              {(byLevel[lvl] ?? []).map((spell) => {
-                const srd = srdSpellMap[spell.spellId];
-                return (
-                  <div
-                    key={spell.id}
-                    className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm truncate">
-                          {srd?.name ?? spell.spellId}
-                        </span>
-                        {srd?.concentration && (
-                          <span className="text-[10px] rounded bg-blue-900/40 text-blue-300 px-1">C</span>
-                        )}
-                        {srd?.ritual && (
-                          <span className="text-[10px] rounded bg-purple-900/40 text-purple-300 px-1">R</span>
-                        )}
-                        {spell.prepared && (
-                          <span className="text-[10px] rounded bg-green-900/40 text-green-300 px-1">Prep</span>
-                        )}
-                      </div>
-                      {srd && (
-                        <div className="text-xs text-[var(--color-text-muted)]">
-                          {srd.castingTime} · {srd.range} · {srd.duration}
-                          {srd.school && ` · ${srd.school}`}
-                        </div>
-                      )}
-                    </div>
-                    {lvl > 0 && slotMap[lvl] && (
-                      <button
-                        onClick={() =>
-                          castSpellMutation.mutate({
-                            spellId: spell.spellId,
-                            slotLevel: lvl,
-                          })
-                        }
-                        disabled={
-                          castSpellMutation.isPending ||
-                          (slotMap[lvl]?.used ?? 0) >= (slotMap[lvl]?.total ?? 0)
-                        }
-                        className={btnPrimary('!text-[10px] !px-2 !py-1')}
-                        title="Cast"
-                      >
-                        Cast
-                      </button>
-                    )}
-                    <button
-                      onClick={() => removeSpellMutation.mutate(spell.id)}
-                      className="text-[var(--color-danger)] hover:text-red-400 text-xs ml-1"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))
-      )}
+        )}
+      </PanelSection>
     </div>
   );
 }
 
 // ── Inventory Panel ───────────────────────────────────────────────────────────
 
-function InventoryPanel({
-  characterId,
-  items,
-  currencies,
-}: {
-  characterId: string;
-  items: CharacterItem[];
-  currencies?: CharacterCurrencies;
-}) {
+function InventoryPanel({ characterId, items, currencies }: { characterId: string; items: CharacterItem[]; currencies?: CharacterCurrencies }) {
   const addItemMutation = useAddItem(characterId);
   const updateItemMutation = useUpdateItem(characterId);
   const deleteItemMutation = useDeleteItem(characterId);
@@ -1142,7 +688,6 @@ function InventoryPanel({
   const [showAddItem, setShowAddItem] = useState(false);
   const [customName, setCustomName] = useState('');
   const [qty, setQty] = useState(1);
-
   const [editCurrencies, setEditCurrencies] = useState(false);
   const [cp, setCp] = useState(currencies?.copper ?? 0);
   const [sp, setSp] = useState(currencies?.silver ?? 0);
@@ -1150,230 +695,94 @@ function InventoryPanel({
   const [gp, setGp] = useState(currencies?.gold ?? 0);
   const [pp, setPp] = useState(currencies?.platinum ?? 0);
 
-  const handleAddItem = async () => {
-    if (!customName) return;
-    const input: AddItemInput = { customName, quantity: qty };
-    await addItemMutation.mutateAsync(input);
-    setCustomName('');
-    setQty(1);
-    setShowAddItem(false);
-  };
-
-  const handleSaveCurrencies = async () => {
-    const input: UpdateCurrenciesInput = {
-      copper: cp,
-      silver: sp,
-      electrum: ep,
-      gold: gp,
-      platinum: pp,
-    };
-    await updateCurrenciesMutation.mutateAsync(input);
-    setEditCurrencies(false);
-  };
+  const handleAddItem = async () => { if (!customName) return; await addItemMutation.mutateAsync({ customName, quantity: qty } as AddItemInput); setCustomName(''); setQty(1); setShowAddItem(false); };
+  const handleSaveCurrencies = async () => { await updateCurrenciesMutation.mutateAsync({ copper: cp, silver: sp, electrum: ep, gold: gp, platinum: pp } as UpdateCurrenciesInput); setEditCurrencies(false); };
 
   const currencyFields = [
-    { key: 'copper', label: 'CP', value: cp, set: setCp, actual: currencies?.copper },
-    { key: 'silver', label: 'SP', value: sp, set: setSp, actual: currencies?.silver },
-    { key: 'electrum', label: 'EP', value: ep, set: setEp, actual: currencies?.electrum },
-    { key: 'gold', label: 'GP', value: gp, set: setGp, actual: currencies?.gold },
-    { key: 'platinum', label: 'PP', value: pp, set: setPp, actual: currencies?.platinum },
+    { key: 'cp', label: 'CP', value: cp, set: setCp, actual: currencies?.copper, color: '#b87333' },
+    { key: 'sp', label: 'SP', value: sp, set: setSp, actual: currencies?.silver, color: '#aaa' },
+    { key: 'ep', label: 'EP', value: ep, set: setEp, actual: currencies?.electrum, color: '#7a9' },
+    { key: 'gp', label: 'GP', value: gp, set: setGp, actual: currencies?.gold, color: 'var(--color-gold)' },
+    { key: 'pp', label: 'PP', value: pp, set: setPp, actual: currencies?.platinum, color: '#c0c0ff' },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Currencies */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Currency
-          </h2>
-          {editCurrencies ? (
-            <div className="flex gap-2">
-              <button onClick={handleSaveCurrencies} className={btnPrimary()}>
-                Save
-              </button>
-              <button onClick={() => setEditCurrencies(false)} className={btnSecondary()}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button onClick={() => setEditCurrencies(true)} className={btnSecondary()}>
-              Edit
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {currencyFields.map(({ key, label, value, set, actual }) => (
-            <div
-              key={key}
-              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-center min-w-[56px]"
-            >
-              <div className="text-[10px] text-[var(--color-text-muted)] uppercase">{label}</div>
+    <div>
+      <PanelSection title="Currency" icon="◆">
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {currencyFields.map(({ key, label, value, set, actual, color }) => (
+            <div key={key} style={{ ...S.card, minWidth: 64, textAlign: 'center', padding: '0.625rem 0.875rem' }}>
+              <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.15em', color, textTransform: 'uppercase', marginBottom: '0.25rem', opacity: 0.8 }}>{label}</div>
               {editCurrencies ? (
-                <input
-                  type="number"
-                  value={value}
-                  onChange={(e) => set(Number(e.target.value))}
-                  className={`w-14 text-center mt-0.5 ${inputCls()}`}
-                  min={0}
-                />
+                <input type="number" value={value} onChange={(e) => set(Number(e.target.value))} style={{ ...S.input, width: 56, textAlign: 'center', padding: '0.2rem' }} min={0} />
               ) : (
-                <div className="text-base font-bold mt-0.5">{actual ?? 0}</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700, fontFamily: 'var(--font-display)', color }}>{actual ?? 0}</div>
               )}
             </div>
           ))}
+          <div style={{ display: 'flex', gap: '0.5rem', paddingBottom: '2px' }}>
+            {editCurrencies ? (
+              <>
+                <button onClick={handleSaveCurrencies} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Save</button>
+                <button onClick={() => setEditCurrencies(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Cancel</button>
+              </>
+            ) : (
+              <button onClick={() => setEditCurrencies(true)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Edit</button>
+            )}
+          </div>
         </div>
-      </div>
+      </PanelSection>
 
-      {/* Items */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Inventory
-          </h2>
-          <button onClick={() => setShowAddItem(!showAddItem)} className={btnSecondary()}>
-            + Add Item
-          </button>
+      <PanelSection title="Inventory" icon="⬡">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+          <button onClick={() => setShowAddItem(!showAddItem)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>+ Add Item</button>
         </div>
-
         {showAddItem && (
-          <div className="mb-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2">
-            <div className="flex gap-2">
-              <input
-                placeholder="Item name"
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                className={`flex-1 ${inputCls()}`}
-              />
-              <input
-                type="number"
-                placeholder="Qty"
-                value={qty}
-                onChange={(e) => setQty(Number(e.target.value))}
-                className={`w-16 ${inputCls()}`}
-                min={1}
-              />
+          <div style={{ ...S.card, marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input placeholder="Item name" value={customName} onChange={(e) => setCustomName(e.target.value)} style={{ ...S.input, flex: 1 }} />
+              <input type="number" placeholder="Qty" value={qty} onChange={(e) => setQty(Number(e.target.value))} style={{ ...S.input, width: 64 }} min={1} />
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleAddItem}
-                disabled={addItemMutation.isPending}
-                className={btnPrimary()}
-              >
-                Add
-              </button>
-              <button onClick={() => setShowAddItem(false)} className={btnSecondary()}>
-                Cancel
-              </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button onClick={handleAddItem} disabled={addItemMutation.isPending} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Add</button>
+              <button onClick={() => setShowAddItem(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Cancel</button>
             </div>
           </div>
         )}
-
         {items.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">Inventory is empty.</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>Inventory is empty.</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
-            <table className="w-full text-sm">
-              <thead className="bg-[var(--color-surface)] text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="px-3 py-2 text-left">Item</th>
-                  <th className="px-3 py-2 text-center">Qty</th>
-                  <th className="px-3 py-2 text-center">Equipped</th>
-                  <th className="px-3 py-2 text-center">Attuned</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-[var(--color-surface-alt)]">
-                    <td className="px-3 py-2 font-medium">
-                      {item.customName ?? item.itemId ?? '—'}
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          onClick={() =>
-                            updateItemMutation.mutate({
-                              itemId: item.id,
-                              input: {
-                                quantity: Math.max(0, item.quantity - 1),
-                              },
-                            })
-                          }
-                          className="w-5 h-5 rounded hover:bg-[var(--color-surface-alt)] text-xs"
-                        >
-                          −
-                        </button>
-                        <span className="w-6 text-center">{item.quantity}</span>
-                        <button
-                          onClick={() =>
-                            updateItemMutation.mutate({
-                              itemId: item.id,
-                              input: { quantity: item.quantity + 1 },
-                            })
-                          }
-                          className="w-5 h-5 rounded hover:bg-[var(--color-surface-alt)] text-xs"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      <input
-                        type="checkbox"
-                        checked={item.equipped}
-                        onChange={(e) =>
-                          updateItemMutation.mutate({
-                            itemId: item.id,
-                            input: { equipped: e.target.checked },
-                          })
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      <input
-                        type="checkbox"
-                        checked={item.attuned}
-                        onChange={(e) =>
-                          updateItemMutation.mutate({
-                            itemId: item.id,
-                            input: { attuned: e.target.checked },
-                          })
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        onClick={() => deleteItemMutation.mutate(item.id)}
-                        className="text-[var(--color-danger)] hover:text-red-400 text-xs"
-                      >
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            {items.map((item) => (
+              <div key={item.id} style={{ ...S.card, display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', padding: '0.625rem 1rem' }}>
+                <span style={{ flex: 1, fontFamily: 'var(--font-display)', fontSize: '0.85rem', fontWeight: 500, minWidth: 120 }}>{item.customName ?? item.itemId ?? '—'}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button onClick={() => updateItemMutation.mutate({ itemId: item.id, input: { quantity: Math.max(0, item.quantity - 1) } })} style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 4, width: 22, height: 22, cursor: 'pointer', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>−</button>
+                  <span style={{ fontSize: '0.85rem', fontFamily: 'var(--font-display)', width: 28, textAlign: 'center' }}>{item.quantity}</span>
+                  <button onClick={() => updateItemMutation.mutate({ itemId: item.id, input: { quantity: item.quantity + 1 } })} style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 4, width: 22, height: 22, cursor: 'pointer', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>+</button>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={item.equipped} onChange={(e) => updateItemMutation.mutate({ itemId: item.id, input: { equipped: e.target.checked } })} /> Equipped
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={item.attuned} onChange={(e) => updateItemMutation.mutate({ itemId: item.id, input: { attuned: e.target.checked } })} /> Attuned
+                </label>
+                <button onClick={() => deleteItemMutation.mutate(item.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.75rem', opacity: 0.5 }}>✕</button>
+              </div>
+            ))}
           </div>
         )}
-      </div>
+      </PanelSection>
     </div>
   );
 }
 
 // ── Features Panel ────────────────────────────────────────────────────────────
 
-function FeaturesPanel({
-  characterId,
-  features,
-}: {
-  characterId: string;
-  features: CharacterFeature[];
-}) {
+function FeaturesPanel({ characterId, features }: { characterId: string; features: CharacterFeature[] }) {
   const createFeatureMutation = useCreateFeature(characterId);
   const updateFeatureMutation = useUpdateFeature(characterId);
   const deleteFeatureMutation = useDeleteFeature(characterId);
-
   const [showAdd, setShowAdd] = useState(false);
   const [fname, setFname] = useState('');
   const [fdesc, setFdesc] = useState('');
@@ -1383,176 +792,64 @@ function FeaturesPanel({
 
   const handleAdd = async () => {
     if (!fname) return;
-    const input: CreateFeatureInput = {
-      name: fname,
-      description: fdesc || undefined,
-      source: fsource || undefined,
-      usesMax: fusesMax !== '' ? Number(fusesMax) : undefined,
-      recharge: frecharge,
-    };
+    const input: CreateFeatureInput = { name: fname, description: fdesc || undefined, source: fsource || undefined, usesMax: fusesMax !== '' ? Number(fusesMax) : undefined, recharge: frecharge };
     await createFeatureMutation.mutateAsync(input);
-    setFname('');
-    setFdesc('');
-    setFsource('');
-    setFusesMax('');
-    setShowAdd(false);
+    setFname(''); setFdesc(''); setFsource(''); setFusesMax(''); setShowAdd(false);
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Features & Traits
-        </h2>
-        <button onClick={() => setShowAdd(!showAdd)} className={btnSecondary()}>
-          + Add Feature
-        </button>
+    <PanelSection title="Features & Traits" icon="⟡">
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <button onClick={() => setShowAdd(!showAdd)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>+ Add Feature</button>
       </div>
 
       {showAdd && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2">
-          <input
-            placeholder="Feature name"
-            value={fname}
-            onChange={(e) => setFname(e.target.value)}
-            className={`w-full ${inputCls()}`}
-          />
-          <textarea
-            placeholder="Description (optional)"
-            value={fdesc}
-            onChange={(e) => setFdesc(e.target.value)}
-            rows={2}
-            className={`w-full ${inputCls()}`}
-          />
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              placeholder="Source (class/race/feat)"
-              value={fsource}
-              onChange={(e) => setFsource(e.target.value)}
-              className={inputCls()}
-            />
-            <input
-              type="number"
-              placeholder="Max uses (blank = unlimited)"
-              value={fusesMax}
-              onChange={(e) =>
-                setFusesMax(e.target.value === '' ? '' : Number(e.target.value))
-              }
-              className={inputCls()}
-              min={1}
-            />
-            <select
-              value={frecharge}
-              onChange={(e) =>
-                setFrecharge(e.target.value as 'short_rest' | 'long_rest' | 'dawn')
-              }
-              className={inputCls()}
-            >
+        <div style={{ ...S.card, marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <input placeholder="Feature name" value={fname} onChange={(e) => setFname(e.target.value)} style={S.input} />
+          <textarea placeholder="Description (optional)" value={fdesc} onChange={(e) => setFdesc(e.target.value)} rows={2} style={{ ...S.input, resize: 'vertical', fontFamily: 'var(--font-body)' }} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+            <input placeholder="Source (class/race/feat)" value={fsource} onChange={(e) => setFsource(e.target.value)} style={S.input} />
+            <input type="number" placeholder="Max uses" value={fusesMax} onChange={(e) => setFusesMax(e.target.value === '' ? '' : Number(e.target.value))} style={S.input} min={1} />
+            <select value={frecharge} onChange={(e) => setFrecharge(e.target.value as 'short_rest' | 'long_rest' | 'dawn')} style={S.input}>
               <option value="short_rest">Short Rest</option>
               <option value="long_rest">Long Rest</option>
               <option value="dawn">Dawn</option>
             </select>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={handleAdd}
-              disabled={createFeatureMutation.isPending}
-              className={btnPrimary()}
-            >
-              Add
-            </button>
-            <button onClick={() => setShowAdd(false)} className={btnSecondary()}>
-              Cancel
-            </button>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button onClick={handleAdd} disabled={createFeatureMutation.isPending} className="btn-fantasy" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Add</button>
+            <button onClick={() => setShowAdd(false)} className="btn-fantasy-ghost" style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}>Cancel</button>
           </div>
         </div>
       )}
 
       {features.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">No features tracked.</p>
+        <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>No features tracked.</p>
       ) : (
-        <div className="space-y-3">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           {features.map((feat) => (
-            <div
-              key={feat.id}
-              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm">{feat.name}</span>
-                    {feat.source && (
-                      <span className="text-xs text-[var(--color-text-muted)] capitalize">
-                        [{feat.source}]
-                      </span>
-                    )}
+            <div key={feat.id} style={S.card}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.75rem' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.88rem', fontWeight: 600 }}>{feat.name}</span>
+                    {feat.source && <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-display)', letterSpacing: '0.08em', color: 'var(--color-text-dim)', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--color-border)', borderRadius: 999, padding: '0.05rem 0.45rem' }}>{feat.source}</span>}
                   </div>
-                  {feat.description && (
-                    <p className="mt-1 text-xs text-[var(--color-text-muted)] whitespace-pre-wrap">
-                      {feat.description}
-                    </p>
-                  )}
+                  {feat.description && <p style={{ marginTop: '0.35rem', fontSize: '0.82rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{feat.description}</p>}
                 </div>
-                <button
-                  onClick={() => deleteFeatureMutation.mutate(feat.id)}
-                  className="text-[var(--color-danger)] hover:text-red-400 text-xs shrink-0"
-                >
-                  ✕
-                </button>
+                <button onClick={() => deleteFeatureMutation.mutate(feat.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.75rem', opacity: 0.5, flexShrink: 0 }}>✕</button>
               </div>
-
               {feat.usesMax !== null && (
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="flex gap-1">
+                <div style={{ marginTop: '0.625rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '0.2rem' }}>
                     {Array.from({ length: feat.usesMax }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-4 h-4 rounded-sm border ${
-                          i < (feat.usesRemaining ?? 0)
-                            ? 'bg-[var(--color-primary)] border-[var(--color-primary)]'
-                            : 'border-[var(--color-border)]'
-                        }`}
-                      />
+                      <div key={i} style={{ width: 14, height: 14, borderRadius: 3, border: `1px solid ${i < (feat.usesRemaining ?? 0) ? 'var(--color-primary)' : 'var(--color-border)'}`, background: i < (feat.usesRemaining ?? 0) ? 'var(--color-primary)' : 'transparent' }} />
                     ))}
                   </div>
-                  <span className="text-xs text-[var(--color-text-muted)]">
-                    {feat.usesRemaining ?? 0}/{feat.usesMax}
-                  </span>
-                  <div className="ml-auto flex gap-1">
-                    <button
-                      onClick={() =>
-                        updateFeatureMutation.mutate({
-                          featureId: feat.id,
-                          input: {
-                            usesRemaining: Math.max(
-                              0,
-                              (feat.usesRemaining ?? 0) - 1,
-                            ),
-                          },
-                        })
-                      }
-                      className={btnSecondary('!px-2')}
-                      disabled={(feat.usesRemaining ?? 0) === 0}
-                    >
-                      −
-                    </button>
-                    <button
-                      onClick={() =>
-                        updateFeatureMutation.mutate({
-                          featureId: feat.id,
-                          input: {
-                            usesRemaining: Math.min(
-                              feat.usesMax!,
-                              (feat.usesRemaining ?? 0) + 1,
-                            ),
-                          },
-                        })
-                      }
-                      className={btnSecondary('!px-2')}
-                      disabled={(feat.usesRemaining ?? 0) >= feat.usesMax!}
-                    >
-                      +
-                    </button>
+                  <span style={{ fontSize: '0.75rem', fontFamily: 'var(--font-display)', color: 'var(--color-text-muted)' }}>{feat.usesRemaining ?? 0}/{feat.usesMax}</span>
+                  <div style={{ display: 'flex', gap: '0.3rem', marginLeft: 'auto' }}>
+                    <button onClick={() => updateFeatureMutation.mutate({ featureId: feat.id, input: { usesRemaining: Math.max(0, (feat.usesRemaining ?? 0) - 1) } })} disabled={(feat.usesRemaining ?? 0) === 0} className="btn-fantasy-ghost" style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}>−</button>
+                    <button onClick={() => updateFeatureMutation.mutate({ featureId: feat.id, input: { usesRemaining: Math.min(feat.usesMax!, (feat.usesRemaining ?? 0) + 1) } })} disabled={(feat.usesRemaining ?? 0) >= feat.usesMax!} className="btn-fantasy-ghost" style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}>+</button>
                   </div>
                 </div>
               )}
@@ -1560,86 +857,49 @@ function FeaturesPanel({
           ))}
         </div>
       )}
-    </div>
+    </PanelSection>
   );
 }
 
 // ── Notes & Proficiencies Panel ───────────────────────────────────────────────
 
-function NotesPanel({
-  character,
-  notes,
-  setNotes,
-  editing,
-  proficiencies,
-  characterId,
-}: {
-  character: Character;
-  notes: string;
-  setNotes: (v: string) => void;
-  editing: boolean;
-  proficiencies: CharacterProficiency[];
-  characterId: string;
+function NotesPanel({ character, notes, setNotes, editing, proficiencies, characterId }: {
+  character: Character; notes: string; setNotes: (v: string) => void;
+  editing: boolean; proficiencies: CharacterProficiency[]; characterId: string;
 }) {
   const deleteProf = useDeleteProficiency(characterId);
-
-  const byType = proficiencies.reduce<Record<string, CharacterProficiency[]>>(
-    (acc, p) => {
-      if (!acc[p.type]) acc[p.type] = [];
-      (acc[p.type] as CharacterProficiency[]).push(p);
-      return acc;
-    },
-    {},
-  );
+  const byType = proficiencies.reduce<Record<string, CharacterProficiency[]>>((acc, p) => {
+    if (!acc[p.type]) acc[p.type] = [];
+    (acc[p.type] as CharacterProficiency[]).push(p);
+    return acc;
+  }, {});
 
   return (
-    <div className="space-y-6">
-      {/* Notes */}
-      <div>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Notes
-        </h2>
+    <div>
+      <PanelSection title="Notes" icon="᚛">
         {editing ? (
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={6}
-            className={`w-full ${inputCls()}`}
-          />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={7}
+            style={{ ...S.input, resize: 'vertical', fontFamily: 'var(--font-body)', fontSize: '0.9rem', lineHeight: 1.7 }} />
         ) : (
-          <p className="whitespace-pre-wrap text-sm text-[var(--color-text-muted)]">
-            {character.notes || 'No notes yet.'}
+          <p style={{ fontSize: '0.9rem', color: character.notes ? 'var(--color-text-muted)' : 'var(--color-text-dim)', fontFamily: 'var(--font-body)', lineHeight: 1.7, fontStyle: character.notes ? 'normal' : 'italic', whiteSpace: 'pre-wrap' }}>
+            {character.notes || 'No notes yet. Click Edit in the header to add notes.'}
           </p>
         )}
-      </div>
+      </PanelSection>
 
-      {/* Proficiencies */}
-      <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-          Proficiencies & Languages
-        </h2>
+      <PanelSection title="Proficiencies & Languages" icon="⟡">
         {proficiencies.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">None listed.</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>None listed.</p>
         ) : (
-          <div className="space-y-3">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {Object.entries(byType).map(([type, profs]) => (
               <div key={type}>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-1 capitalize">
-                  {type}
-                </h3>
-                <div className="flex flex-wrap gap-2">
+                <p style={{ fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.2em', color: 'var(--color-text-dim)', textTransform: 'capitalize' as const, marginBottom: '0.5rem' }}>{type}</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {profs.map((p) => (
-                    <span
-                      key={p.id}
-                      className="flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-xs"
-                    >
+                    <span key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', borderRadius: 999, border: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.2rem 0.75rem', fontSize: '0.78rem', fontFamily: 'var(--font-display)', letterSpacing: '0.04em', color: 'var(--color-text-muted)' }}>
                       {p.name}
-                      <button
-                        onClick={() => deleteProf.mutate(p.id)}
-                        className="text-[var(--color-danger)] hover:text-red-400 ml-0.5"
-                      >
-                        ×
-                      </button>
+                      <button onClick={() => deleteProf.mutate(p.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', fontSize: '0.7rem', opacity: 0.5, padding: 0, lineHeight: 1 }}>×</button>
                     </span>
                   ))}
                 </div>
@@ -1647,7 +907,7 @@ function NotesPanel({
             ))}
           </div>
         )}
-      </div>
+      </PanelSection>
     </div>
   );
 }
