@@ -1,26 +1,14 @@
 // ---------------------------------------------------------------------------
-// GameplayHud — Compact, always-visible gameplay overlay — Phase A + B + C + D
+// GameplayHud — Compact, always-visible gameplay overlay (Phase A–E)
 //
 // Anchored top-right of the map viewport.
-// Shows identity strip, HP/THP bar, AC, speed, ability modifier badges,
-// attack quick-list, spell-slot pips (clickable), prepared spells list
-// (with cast button), equipped items, class resource pips (clickable),
-// and rest actions.
-// Collapsible to a micro-bar (portrait + HP + AC inline).
+// Collapsed → micro-bar (portrait + name + HP + AC, click to expand).
+// Expanded  → identity strip, vitals, ability badges, skills, attacks,
+//             spell-slot pips, resources, prepared spells, equipped items,
+//             rest actions, inventory panel.
 //
-// Role behaviour:
-//   Player  — auto-visible once `activeCharacterId` resolves; dismissible
-//              to micro-bar but never fully hidden while a character is active.
-//   DM      — renders only when `activeCharacterId` is non-null (i.e. DM has
-//              selected a character via token click or party row); closable
-//              (sets `activeCharacterId` to null via `onClose`).
-//
-// Phase D additions (HUD interactions):
-//   • Spell-slot pips: left-click to expend, right-click / Shift+click to restore.
-//   • Resource pips:   left-click to expend, right-click / Shift+click to restore.
-//   • Prepared-spell cast button: click to cast (cantrip = no slot; leveled =
-//     slot-level picker popover).
-//   • Rest buttons (Short / Long) with confirmation.
+// Visual: dark-fantasy glassmorphism — matches FloatingPanel / SessionTopBar
+//   aesthetic with Cinzel headers, violet/gold accent line, glow effects.
 // ---------------------------------------------------------------------------
 
 import { useState, useRef } from 'react';
@@ -164,9 +152,9 @@ function hpPercent(current: number, max: number): number {
 }
 
 function hpBarColor(pct: number): string {
-  if (pct > 60) return 'bg-green-500';
-  if (pct > 30) return 'bg-yellow-500';
-  return 'bg-red-500';
+  if (pct > 60) return 'gameplay-hud-hp-fill--high';
+  if (pct > 30) return 'gameplay-hud-hp-fill--mid';
+  return 'gameplay-hud-hp-fill--low';
 }
 
 /** Short school abbreviation for overlay badges. */
@@ -187,7 +175,7 @@ function schoolAbbr(school: string | null | undefined): string {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-/** Large collapsed state: portrait initial + name + HP bar + AC + Speed. */
+/** Collapsed micro-bar: portrait + name + HP + AC. */
 function MicroBar({
   character,
   classes,
@@ -204,11 +192,14 @@ function MicroBar({
   return (
     <button
       onClick={onExpand}
-      className="flex w-full items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-95 px-3 py-2 text-left shadow-xl transition hover:border-[var(--color-primary)] hover:border-opacity-60"
+      className="gameplay-hud-micro w-full text-left"
       aria-label="Expand character HUD"
     >
-      {/* Portrait initial */}
-      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] text-sm font-bold text-[var(--color-primary)]">
+      {/* Portrait */}
+      <div
+        className="gameplay-hud-portrait flex-shrink-0"
+        style={{ width: 32, height: 32, fontSize: 13, border: '2px solid rgba(124,92,191,0.4)' }}
+      >
         {character.portraitUrl ? (
           <img
             src={character.portraitUrl}
@@ -216,44 +207,74 @@ function MicroBar({
             className="h-full w-full rounded-full object-cover"
           />
         ) : (
-          character.name.charAt(0).toUpperCase()
+          <span style={{ fontFamily: 'var(--font-display)' }}>
+            {character.name.charAt(0).toUpperCase()}
+          </span>
         )}
       </div>
 
-      {/* Name + class */}
+      {/* Name + class + HP */}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
-          <span className="truncate text-xs font-semibold text-[var(--color-text)]">
+          <span
+            className="truncate text-xs font-semibold"
+            style={{ color: 'var(--color-text)', fontFamily: 'var(--font-ui)' }}
+          >
             {character.name}
           </span>
           {classLabel && (
-            <span className="text-[10px] text-[var(--color-text-muted)]">{classLabel}</span>
+            <span
+              style={{
+                fontSize: 10,
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-ui)',
+              }}
+            >
+              {classLabel}
+            </span>
           )}
         </div>
-        {/* HP bar */}
         <div className="mt-1 flex items-center gap-1.5">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]">
+          <div className="gameplay-hud-hp-track flex-1" style={{ height: 4 }}>
             <div
-              className={`h-full rounded-full transition-all ${hpBarColor(pct)}`}
+              className={`gameplay-hud-hp-fill ${hpBarColor(pct)}`}
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className="text-[10px] tabular-nums text-[var(--color-text-muted)]">
+          <span
+            style={{ fontSize: 10, color: 'var(--color-text-muted)', fontFamily: 'var(--font-ui)' }}
+          >
             {character.hitPointsCurrent}/{character.hitPointsMax}
           </span>
         </div>
       </div>
 
-      {/* AC badge */}
-      <div className="flex flex-shrink-0 flex-col items-center rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5">
-        <span className="text-xs font-bold text-[var(--color-text)]">{character.armorClass}</span>
-        <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
-          AC
+      {/* AC */}
+      <div
+        className="gameplay-hud-stat-box flex-shrink-0 flex-col"
+        style={{ gap: 0, padding: '3px 8px' }}
+      >
+        <span className="gameplay-hud-stat-value" style={{ fontSize: 13 }}>
+          {character.armorClass}
         </span>
+        <span className="gameplay-hud-stat-label">AC</span>
       </div>
 
-      {/* Chevron expand hint */}
-      <span className="text-[10px] text-[var(--color-text-muted)]">▲</span>
+      {/* Expand chevron */}
+      <svg
+        viewBox="0 0 10 6"
+        fill="none"
+        className="h-2 w-2.5 flex-shrink-0"
+        style={{ color: 'var(--color-text-muted)' }}
+      >
+        <path
+          d="M1 1L5 5L9 1"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </button>
   );
 }
@@ -274,9 +295,9 @@ function IdentityStrip({
     : '—';
 
   return (
-    <div className="flex items-center gap-2.5 pb-2.5">
+    <div className="flex items-center gap-2.5">
       {/* Portrait */}
-      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border-2 border-[var(--color-primary)] border-opacity-40 bg-[var(--color-bg)] text-base font-bold text-[var(--color-primary)]">
+      <div className="gameplay-hud-portrait flex-shrink-0">
         {character.portraitUrl ? (
           <img
             src={character.portraitUrl}
@@ -284,19 +305,42 @@ function IdentityStrip({
             className="h-full w-full rounded-full object-cover"
           />
         ) : (
-          character.name.charAt(0).toUpperCase()
+          <span style={{ fontFamily: 'var(--font-display)' }}>
+            {character.name.charAt(0).toUpperCase()}
+          </span>
         )}
       </div>
 
       {/* Identity text */}
       <div className="min-w-0 flex-1">
         {isDm && (
-          <div className="mb-0.5 text-[9px] uppercase tracking-widest text-amber-400 opacity-80">
+          <div
+            className="mb-0.5"
+            style={{
+              fontSize: 8,
+              letterSpacing: '0.14em',
+              textTransform: 'uppercase',
+              fontFamily: 'var(--font-ui)',
+              color: 'rgba(201,168,76,0.75)',
+            }}
+          >
             Inspecting
           </div>
         )}
-        <div className="truncate text-sm font-bold text-[var(--color-text)]">{character.name}</div>
-        <div className="text-[10px] text-[var(--color-text-muted)]">
+        <div
+          className="truncate font-bold"
+          style={{ fontSize: 14, color: 'var(--color-text)', fontFamily: 'var(--font-display)' }}
+        >
+          {character.name}
+        </div>
+        <div
+          style={{
+            fontSize: 10,
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-body)',
+            fontStyle: 'italic',
+          }}
+        >
           {[character.race, classLabel].filter(Boolean).join(' · ')}
         </div>
       </div>
@@ -327,37 +371,59 @@ function VitalsBar({
   };
 
   return (
-    <div className="space-y-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] bg-opacity-50 px-2.5 py-2">
+    <div
+      className="rounded-md space-y-1.5"
+      style={{
+        padding: '8px 10px',
+        background: 'rgba(10,14,24,0.5)',
+        border: '1px solid rgba(30,40,64,0.7)',
+      }}
+    >
       {/* HP row */}
       <div className="flex items-center gap-2">
-        <span className="w-5 text-[9px] uppercase tracking-wide text-[var(--color-text-muted)]">
+        <span
+          className="w-5 shrink-0"
+          style={{
+            fontSize: 8,
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
           HP
         </span>
         <div className="flex-1">
-          <div className="mb-0.5 flex justify-between text-[10px] tabular-nums text-[var(--color-text-muted)]">
-            <span className="font-semibold text-[var(--color-text)]">
-              {character.hitPointsCurrent}
-              <span className="font-normal text-[var(--color-text-muted)]">
-                /{character.hitPointsMax}
+          <div
+            className="mb-1 flex justify-between"
+            style={{ fontSize: 10, fontFamily: 'var(--font-ui)' }}
+          >
+            <span>
+              <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>
+                {character.hitPointsCurrent}
               </span>
+              <span style={{ color: 'var(--color-text-muted)' }}>/{character.hitPointsMax}</span>
             </span>
             {character.hitPointsTemp > 0 && (
-              <span className="text-blue-400">+{character.hitPointsTemp} THP</span>
+              <span style={{ color: '#60a5fa', fontWeight: 600 }}>
+                +{character.hitPointsTemp} THP
+              </span>
             )}
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--color-border)]">
+          <div className="gameplay-hud-hp-track">
             <div
-              className={`h-full rounded-full transition-all ${hpBarColor(pct)}`}
+              className={`gameplay-hud-hp-fill ${hpBarColor(pct)}`}
               style={{ width: `${pct}%` }}
             />
           </div>
-          {/* Temp HP bar overlay */}
           {character.hitPointsTemp > 0 && (
-            <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-[var(--color-border)]">
+            <div className="mt-0.5 gameplay-hud-hp-track" style={{ height: 3 }}>
               <div
-                className="h-full rounded-full bg-blue-500 transition-all"
+                className="gameplay-hud-hp-fill"
                 style={{
                   width: `${Math.min(100, (character.hitPointsTemp / character.hitPointsMax) * 100)}%`,
+                  background: 'linear-gradient(90deg,#3b82f6,#60a5fa)',
+                  boxShadow: '0 0 6px rgba(96,165,250,0.4)',
                 }}
               />
             </div>
@@ -365,54 +431,94 @@ function VitalsBar({
         </div>
       </div>
 
-      {/* AC + Speed row */}
-      <div className="flex gap-2">
-        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1">
-          <span className="text-base leading-none">🛡</span>
-          <div className="flex flex-col">
-            <span className="text-sm font-bold leading-none text-[var(--color-text)]">
-              {character.armorClass}
-            </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
-              AC
-            </span>
-          </div>
+      {/* Stat boxes row: AC · Speed · Initiative · PB */}
+      <div className="flex gap-1.5">
+        {/* AC */}
+        <div className="gameplay-hud-stat-box flex-col" style={{ gap: 1, flex: 1 }}>
+          <svg
+            viewBox="0 0 16 18"
+            fill="none"
+            className="h-3 w-3"
+            style={{ color: 'rgba(201,168,76,0.65)' }}
+          >
+            <path
+              d="M8 1L1 4V9C1 13.4 4.1 16.7 8 18C11.9 16.7 15 13.4 15 9V4L8 1Z"
+              fill="currentColor"
+              opacity="0.15"
+              stroke="currentColor"
+              strokeWidth="1.2"
+            />
+          </svg>
+          <span className="gameplay-hud-stat-value">{character.armorClass}</span>
+          <span className="gameplay-hud-stat-label">AC</span>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1">
-          <span className="text-base leading-none">💨</span>
-          <div className="flex flex-col">
-            <span className="text-sm font-bold leading-none text-[var(--color-text)]">
-              {walkSpeed}ft
-            </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
-              Speed
-            </span>
-          </div>
+        {/* Speed */}
+        <div className="gameplay-hud-stat-box flex-col" style={{ gap: 1, flex: 1 }}>
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            className="h-3 w-3"
+            style={{ color: 'rgba(124,92,191,0.65)' }}
+          >
+            <path
+              d="M2 8C2 4.7 4.7 2 8 2C11.3 2 14 4.7 14 8"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+            <path d="M8 8L11 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx="8" cy="8" r="1" fill="currentColor" />
+          </svg>
+          <span className="gameplay-hud-stat-value">{walkSpeed}ft</span>
+          <span className="gameplay-hud-stat-label">Spd</span>
         </div>
 
+        {/* Initiative — clickable */}
         <button
           type="button"
           onClick={onRollInitiative || onRollDice ? handleInitiativeClick : undefined}
           title={onRollInitiative || onRollDice ? 'Click to roll initiative' : undefined}
-          className={`flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 ${onRollInitiative || onRollDice ? 'cursor-pointer hover:border-amber-400 hover:bg-amber-900 hover:bg-opacity-20 transition-colors' : ''}`}
+          className={`gameplay-hud-stat-box flex-col ${onRollInitiative || onRollDice ? 'gameplay-hud-stat-box--clickable' : ''}`}
+          style={{ gap: 1, flex: 1 }}
         >
-          <span className="text-base leading-none">⚡</span>
-          <div className="flex flex-col">
-            <span className="text-sm font-bold leading-none text-[var(--color-text)]">
-              {formatModifier(character.initiativeBonus ?? 0)}
-            </span>
-            <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
-              Init
-            </span>
-          </div>
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            className="h-3 w-3"
+            style={{ color: 'rgba(201,168,76,0.65)' }}
+          >
+            <polygon
+              points="8,1 10,6 15,6 11,10 13,15 8,12 3,15 5,10 1,6 6,6"
+              fill="currentColor"
+              opacity="0.15"
+              stroke="currentColor"
+              strokeWidth="1.1"
+            />
+          </svg>
+          <span className="gameplay-hud-stat-value">
+            {formatModifier(character.initiativeBonus ?? 0)}
+          </span>
+          <span className="gameplay-hud-stat-label">Init</span>
         </button>
 
-        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1">
-          <span className="text-[9px] font-bold text-[var(--color-text-muted)]">PB</span>
-          <span className="text-sm font-bold leading-none text-[var(--color-text)]">
+        {/* Proficiency Bonus */}
+        <div className="gameplay-hud-stat-box flex-col" style={{ gap: 1, flex: 1 }}>
+          <span
+            style={{
+              fontSize: 8,
+              fontWeight: 700,
+              fontFamily: 'var(--font-display)',
+              color: 'rgba(124,92,191,0.65)',
+              letterSpacing: '0.06em',
+            }}
+          >
+            PB
+          </span>
+          <span className="gameplay-hud-stat-value">
             {formatModifier(character.proficiencyBonus ?? 2)}
           </span>
+          <span className="gameplay-hud-stat-label">Prof</span>
         </div>
       </div>
     </div>
@@ -428,7 +534,7 @@ function AbilityModBadges({
   onRollDice?: (notation: string, label: string) => void;
 }) {
   return (
-    <div className="flex gap-1.5">
+    <div className="flex gap-1">
       {ABILITY_NAMES.map((ability) => {
         const score = abilityScores[ability];
         const mod = abilityModifier(score);
@@ -443,16 +549,23 @@ function AbilityModBadges({
             title={
               onRollDice ? `${label}: ${score} — click to roll ${notation}` : `${label}: ${score}`
             }
-            className={`flex flex-1 flex-col items-center rounded border border-[var(--color-border)] bg-[var(--color-bg)] py-1 ${onRollDice ? 'cursor-pointer hover:border-[var(--color-primary)] hover:bg-[var(--color-surface-alt)] transition-colors' : ''}`}
+            className={`gameplay-hud-ability-badge ${onRollDice ? '' : 'cursor-default'}`}
           >
             <span
-              className={`text-xs font-bold leading-none ${
-                mod >= 0 ? 'text-green-400' : 'text-red-400'
-              }`}
+              className="text-xs font-bold leading-none"
+              style={{ color: mod >= 0 ? '#4ade80' : '#f87171', fontFamily: 'var(--font-display)' }}
             >
               {formatModifier(mod)}
             </span>
-            <span className="mt-0.5 text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+            <span
+              style={{
+                fontSize: 7,
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-ui)',
+              }}
+            >
               {abbr}
             </span>
           </button>
@@ -484,13 +597,33 @@ function SkillsList({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="mb-1 flex w-full items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+        className="mb-1 flex w-full items-center justify-between transition-colors"
       >
-        <span>Skills</span>
-        <span className="text-[8px] opacity-60">{open ? '▲ hide' : '▼ show'}</span>
+        <span
+          style={{
+            fontSize: 8,
+            fontWeight: 600,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
+          Skills
+        </span>
+        <span
+          style={{
+            fontSize: 8,
+            color: 'var(--color-text-muted)',
+            opacity: 0.6,
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
+          {open ? '▲ hide' : '▼ show'}
+        </span>
       </button>
       {open && (
-        <div className="max-h-[180px] space-y-0.5 overflow-y-auto">
+        <div className="max-h-[180px] space-y-px overflow-y-auto">
           {SKILL_NAMES.map((skillName) => {
             const entry = profMap.get(skillName);
             const proficient = entry?.proficient ?? false;
@@ -511,26 +644,43 @@ function SkillsList({
                 type="button"
                 onClick={onRollDice ? () => onRollDice(notation, `${skillName} check`) : undefined}
                 title={onRollDice ? `Click to roll ${skillName} (${notation})` : undefined}
-                className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 text-[10px] ${onRollDice ? 'cursor-pointer hover:bg-[var(--color-surface-alt)]' : 'cursor-default'} transition-colors`}
+                className={`flex w-full items-center justify-between rounded px-1.5 py-0.5 transition-colors ${onRollDice ? 'cursor-pointer hover:bg-[rgba(30,40,64,0.5)]' : 'cursor-default'}`}
               >
-                <div className="flex items-center gap-1">
-                  {/* Proficiency / expertise dot */}
+                <div className="flex items-center gap-1.5">
                   <span
-                    className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                      expertise
-                        ? 'bg-amber-400'
+                    className="inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                    style={{
+                      background: expertise
+                        ? '#fcd34d'
                         : proficient
-                          ? 'bg-[var(--color-primary)]'
-                          : 'border border-[var(--color-border)] bg-transparent'
-                    }`}
+                          ? 'var(--color-primary)'
+                          : 'transparent',
+                      border: expertise || proficient ? 'none' : '1px solid rgba(30,40,64,0.8)',
+                      boxShadow: expertise
+                        ? '0 0 4px rgba(252,211,77,0.5)'
+                        : proficient
+                          ? '0 0 4px rgba(124,92,191,0.4)'
+                          : 'none',
+                    }}
                     title={expertise ? 'Expertise' : proficient ? 'Proficient' : 'Not proficient'}
                   />
-                  <span className="text-[var(--color-text)]">{skillName}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      color: 'var(--color-text)',
+                      fontFamily: 'var(--font-ui)',
+                    }}
+                  >
+                    {skillName}
+                  </span>
                 </div>
                 <span
-                  className={`font-bold tabular-nums ${
-                    bonus >= 0 ? 'text-green-400' : 'text-red-400'
-                  }`}
+                  className="font-bold tabular-nums"
+                  style={{
+                    fontSize: 10,
+                    fontFamily: 'var(--font-display)',
+                    color: bonus >= 0 ? '#4ade80' : '#f87171',
+                  }}
                 >
                   {formatModifier(bonus)}
                 </span>
@@ -543,30 +693,64 @@ function SkillsList({
   );
 }
 
-/** Quick attack list — max 4 rows, scrollable. */
+/** Quick attack list. */
 function AttacksList({ attacks }: { attacks: CharacterAttack[] }) {
   if (attacks.length === 0) return null;
 
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+      <div
+        className="mb-1"
+        style={{
+          fontSize: 8,
+          fontWeight: 600,
+          letterSpacing: '0.14em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
         Attacks
       </div>
-      <div className="max-h-[80px] space-y-0.5 overflow-y-auto">
+      <div className="max-h-[80px] space-y-px overflow-y-auto">
         {attacks.slice(0, 8).map((atk) => (
           <div
             key={atk.id}
-            className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
+            className="flex items-center justify-between rounded px-1.5 py-0.5 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
             title={
               [atk.attackType, atk.reachRange, atk.damageType, atk.notes]
                 .filter(Boolean)
                 .join(' · ') || undefined
             }
           >
-            <span className="truncate font-medium text-[var(--color-text)]">{atk.name}</span>
-            <div className="ml-2 flex shrink-0 items-center gap-1.5 text-[var(--color-text-muted)]">
-              {atk.damageDice && <span className="text-amber-400">{atk.damageDice}</span>}
-              {atk.damageType && <span className="text-[9px] opacity-70">{atk.damageType}</span>}
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 500,
+                color: 'var(--color-text)',
+                fontFamily: 'var(--font-ui)',
+              }}
+            >
+              {atk.name}
+            </span>
+            <div className="ml-2 flex shrink-0 items-center gap-1.5">
+              {atk.damageDice && (
+                <span
+                  style={{
+                    fontSize: 10,
+                    color: '#fcd34d',
+                    fontFamily: 'var(--font-display)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {atk.damageDice}
+                </span>
+              )}
+              {atk.damageType && (
+                <span style={{ fontSize: 9, color: 'var(--color-text-muted)', opacity: 0.7 }}>
+                  {atk.damageType}
+                </span>
+              )}
             </div>
           </div>
         ))}
@@ -625,11 +809,7 @@ function SpellSlotPip({
           ? `Level ${slotLevel} slot (${remaining}/${total}) — click to expend`
           : `Level ${slotLevel} slot (${remaining}/${total}) — Shift+click or right-click to restore`
       }
-      className={`h-3 w-3 rounded-full border transition-all ${
-        filled
-          ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-70 hover:bg-opacity-100 active:scale-90'
-          : 'border-[var(--color-border)] bg-transparent hover:border-[var(--color-primary)] hover:border-opacity-50'
-      } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+      className={`gameplay-hud-pip ${filled ? 'gameplay-hud-pip--filled' : ''} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
     />
   );
 }
@@ -681,11 +861,7 @@ function ResourcePip({
           ? `${resourceName} (${current}/${max}) — click to expend`
           : `${resourceName} (${current}/${max}) — Shift+click or right-click to restore`
       }
-      className={`h-3 w-3 rounded-sm border transition-all ${
-        filled
-          ? 'border-amber-500 bg-amber-500 bg-opacity-70 hover:bg-opacity-100 active:scale-90'
-          : 'border-[var(--color-border)] bg-transparent hover:border-amber-500 hover:border-opacity-50'
-      } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+      className={`gameplay-hud-resource-pip ${filled ? 'gameplay-hud-resource-pip--filled' : ''} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
     />
   );
 }
@@ -708,10 +884,30 @@ function SpellSlotsDisplay({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
-        <span>Spell Slots</span>
+      <div className="mb-1.5 flex items-center justify-between">
+        <span
+          style={{
+            fontSize: 8,
+            fontWeight: 600,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
+          Spell Slots
+        </span>
         {isInteractive && (
-          <span className="text-[8px] opacity-50">click=expend · ⇧click=restore</span>
+          <span
+            style={{
+              fontSize: 8,
+              color: 'var(--color-text-muted)',
+              opacity: 0.5,
+              fontFamily: 'var(--font-ui)',
+            }}
+          >
+            click=expend · ⇧click=restore
+          </span>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -719,7 +915,16 @@ function SpellSlotsDisplay({
           const remaining = slot.total - slot.used;
           return (
             <div key={slot.slotLevel} className="flex items-center gap-0.5">
-              <span className="text-[9px] text-[var(--color-text-muted)]">{slot.slotLevel}</span>
+              <span
+                style={{
+                  fontSize: 8,
+                  color: 'var(--color-text-muted)',
+                  fontFamily: 'var(--font-display)',
+                  fontWeight: 600,
+                }}
+              >
+                {slot.slotLevel}
+              </span>
               {Array.from({ length: slot.total }).map((_, i) => {
                 const filled = i < remaining;
                 if (isInteractive) {
@@ -741,11 +946,16 @@ function SpellSlotsDisplay({
                 return (
                   <span
                     key={i}
-                    className={`inline-block h-2.5 w-2.5 rounded-full border ${
+                    className="gameplay-hud-pip"
+                    style={
                       filled
-                        ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-70'
-                        : 'border-[var(--color-border)] bg-transparent'
-                    }`}
+                        ? {
+                            background: 'rgba(124,92,191,0.7)',
+                            borderColor: 'rgba(124,92,191,0.9)',
+                            boxShadow: '0 0 6px rgba(124,92,191,0.4)',
+                          }
+                        : {}
+                    }
                     title={`Level ${slot.slotLevel}: ${remaining}/${slot.total}`}
                   />
                 );
@@ -827,15 +1037,34 @@ function PreparedSpellsList({
 
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+      <div
+        className="mb-1"
+        style={{
+          fontSize: 8,
+          fontWeight: 600,
+          letterSpacing: '0.14em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
         Spells
       </div>
       <div className="max-h-[160px] space-y-1 overflow-y-auto">
         {levels.map((lvl) => (
           <div key={lvl}>
-            {/* Level header */}
-            <div className="mb-0.5 text-[8px] uppercase tracking-wider text-[var(--color-text-muted)] opacity-70">
-              {lvl === 0 ? 'Cantrips' : `Lv ${lvl}`}
+            <div
+              className="mb-0.5"
+              style={{
+                fontSize: 8,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: 'var(--color-text-muted)',
+                opacity: 0.6,
+                fontFamily: 'var(--font-display)',
+              }}
+            >
+              {lvl === 0 ? 'Cantrips' : `Level ${lvl}`}
             </div>
             {(byLevel[lvl] ?? []).map((spell) => {
               const srd = srdSpellMap[spell.spellId];
@@ -851,19 +1080,37 @@ function PreparedSpellsList({
               return (
                 <div key={spell.id}>
                   <div
-                    className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
+                    className="flex items-center justify-between rounded px-1.5 py-0.5 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
                     title={tooltipParts.join(' · ') || undefined}
                   >
-                    <span className="truncate font-medium text-[var(--color-text)]">{name}</span>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 500,
+                        color: 'var(--color-text)',
+                        fontFamily: 'var(--font-ui)',
+                      }}
+                    >
+                      {name}
+                    </span>
                     <div className="ml-1 flex shrink-0 items-center gap-0.5">
                       {school && (
-                        <span className="text-[8px] text-[var(--color-text-muted)] opacity-70">
+                        <span
+                          style={{ fontSize: 8, color: 'var(--color-text-muted)', opacity: 0.7 }}
+                        >
                           {school}
                         </span>
                       )}
                       {srd?.concentration && (
                         <span
-                          className="inline-block rounded bg-blue-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-blue-300"
+                          className="inline-block rounded px-0.5"
+                          style={{
+                            fontSize: 8,
+                            fontWeight: 700,
+                            background: 'rgba(59,130,246,0.15)',
+                            color: '#93c5fd',
+                            border: '1px solid rgba(59,130,246,0.25)',
+                          }}
                           title="Concentration"
                         >
                           C
@@ -871,7 +1118,14 @@ function PreparedSpellsList({
                       )}
                       {srd?.ritual && (
                         <span
-                          className="inline-block rounded bg-purple-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-purple-300"
+                          className="inline-block rounded px-0.5"
+                          style={{
+                            fontSize: 8,
+                            fontWeight: 700,
+                            background: 'rgba(124,92,191,0.15)',
+                            color: '#c4b5fd',
+                            border: '1px solid rgba(124,92,191,0.25)',
+                          }}
                           title="Ritual"
                         >
                           R
@@ -879,7 +1133,14 @@ function PreparedSpellsList({
                       )}
                       {spell.alwaysPrepared && (
                         <span
-                          className="inline-block rounded bg-amber-900 bg-opacity-50 px-0.5 text-[8px] font-semibold text-amber-300"
+                          className="inline-block rounded px-0.5"
+                          style={{
+                            fontSize: 8,
+                            fontWeight: 700,
+                            background: 'rgba(201,168,76,0.15)',
+                            color: '#fcd34d',
+                            border: '1px solid rgba(201,168,76,0.25)',
+                          }}
                           title="Always prepared"
                         >
                           ★
@@ -890,11 +1151,18 @@ function PreparedSpellsList({
                           type="button"
                           disabled={disabled}
                           onClick={() => handleCastClick(spell, lvl)}
-                          className={`ml-1 rounded border px-1 py-0.5 text-[8px] font-semibold transition-all ${
-                            isPickerOpen
-                              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] bg-opacity-20 text-[var(--color-primary)]'
-                              : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
-                          } ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                          className={`ml-1 rounded px-1 py-px transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                          style={{
+                            fontSize: 8,
+                            fontWeight: 700,
+                            border: isPickerOpen
+                              ? '1px solid rgba(124,92,191,0.7)'
+                              : '1px solid rgba(30,40,64,0.7)',
+                            background: isPickerOpen ? 'rgba(124,92,191,0.15)' : 'transparent',
+                            color: isPickerOpen
+                              ? 'var(--color-primary)'
+                              : 'var(--color-text-muted)',
+                          }}
                           title={lvl === 0 ? 'Cast cantrip' : 'Cast — choose slot level'}
                         >
                           {lvl === 0 ? 'Cast' : isPickerOpen ? '▾' : '▶'}
@@ -903,10 +1171,18 @@ function PreparedSpellsList({
                     </div>
                   </div>
 
-                  {/* Slot level picker — shown inline below the spell row */}
                   {isPickerOpen && onCastSpell && lvl > 0 && (
-                    <div className="mb-1 ml-3 flex flex-wrap gap-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-1">
-                      <span className="w-full text-[8px] text-[var(--color-text-muted)]">
+                    <div
+                      className="mb-1 ml-3 flex flex-wrap gap-1 rounded p-1"
+                      style={{
+                        border: '1px solid rgba(30,40,64,0.7)',
+                        background: 'rgba(10,14,24,0.7)',
+                      }}
+                    >
+                      <span
+                        className="w-full"
+                        style={{ fontSize: 8, color: 'var(--color-text-muted)' }}
+                      >
                         Cast at level:
                       </span>
                       {availableSlotLevels
@@ -920,13 +1196,21 @@ function PreparedSpellsList({
                               onCastSpell(spell.spellId, s.slotLevel);
                               setSlotPickerSpellId(null);
                             }}
-                            className="rounded border border-[var(--color-primary)] border-opacity-50 bg-[var(--color-primary)] bg-opacity-10 px-1.5 py-0.5 text-[9px] font-semibold text-[var(--color-primary)] transition hover:bg-opacity-25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded px-1.5 py-0.5 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                            style={{
+                              fontSize: 9,
+                              fontWeight: 700,
+                              fontFamily: 'var(--font-display)',
+                              border: '1px solid rgba(124,92,191,0.4)',
+                              background: 'rgba(124,92,191,0.1)',
+                              color: 'var(--color-primary)',
+                            }}
                           >
                             Lv {s.slotLevel}
                           </button>
                         ))}
                       {availableSlotLevels.filter((s) => s.slotLevel >= lvl).length === 0 && (
-                        <span className="text-[8px] text-red-400">No slots available</span>
+                        <span style={{ fontSize: 8, color: '#f87171' }}>No slots available</span>
                       )}
                     </div>
                   )}
@@ -954,27 +1238,51 @@ function EquippedItemsList({ items }: { items: CharacterItem[] }) {
 
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+      <div
+        className="mb-1"
+        style={{
+          fontSize: 8,
+          fontWeight: 600,
+          letterSpacing: '0.14em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
         Equipped
       </div>
-      <div className="max-h-[80px] space-y-0.5 overflow-y-auto">
+      <div className="max-h-[80px] space-y-px overflow-y-auto">
         {equipped.map((item) => {
           const displayName = item.customName ?? item.itemId ?? 'Unknown item';
           return (
             <div
               key={item.id}
-              className="flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] hover:bg-[var(--color-surface-alt)]"
+              className="flex items-center justify-between rounded px-1.5 py-0.5 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
               title={item.notes ?? undefined}
             >
-              <span className="truncate font-medium text-[var(--color-text)]">
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 500,
+                  color: 'var(--color-text)',
+                  fontFamily: 'var(--font-ui)',
+                }}
+              >
                 {displayName}
                 {item.quantity > 1 && (
-                  <span className="ml-1 text-[var(--color-text-muted)]">×{item.quantity}</span>
+                  <span style={{ color: 'var(--color-text-muted)' }}> ×{item.quantity}</span>
                 )}
               </span>
               {item.attuned && (
                 <span
-                  className="ml-1 shrink-0 inline-block rounded bg-violet-900 bg-opacity-50 px-1 text-[8px] font-semibold text-violet-300"
+                  className="ml-1 shrink-0 inline-block rounded px-1"
+                  style={{
+                    fontSize: 8,
+                    fontWeight: 700,
+                    background: 'rgba(124,92,191,0.15)',
+                    color: '#c4b5fd',
+                    border: '1px solid rgba(124,92,191,0.25)',
+                  }}
                   title="Attuned"
                 >
                   Att
@@ -1004,16 +1312,44 @@ function ResourceTracker({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
-        <span>Resources</span>
+      <div className="mb-1.5 flex items-center justify-between">
+        <span
+          style={{
+            fontSize: 8,
+            fontWeight: 600,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
+          Resources
+        </span>
         {isInteractive && (
-          <span className="text-[8px] opacity-50">click=expend · ⇧click=restore</span>
+          <span
+            style={{
+              fontSize: 8,
+              color: 'var(--color-text-muted)',
+              opacity: 0.5,
+              fontFamily: 'var(--font-ui)',
+            }}
+          >
+            click=expend · ⇧click=restore
+          </span>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
         {resources.map((res) => (
-          <div key={res.id} className="flex items-center gap-1">
-            <span className="text-[10px] text-[var(--color-text-muted)]">{res.name}</span>
+          <div key={res.id} className="flex items-center gap-1.5">
+            <span
+              style={{
+                fontSize: 10,
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-ui)',
+              }}
+            >
+              {res.name}
+            </span>
             <div className="flex gap-0.5">
               {Array.from({ length: Math.min(res.max, 10) }).map((_, i) => {
                 const filled = i < res.current;
@@ -1036,17 +1372,28 @@ function ResourceTracker({
                 return (
                   <span
                     key={i}
-                    className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                    className="gameplay-hud-resource-pip"
+                    style={
                       filled
-                        ? 'border-amber-500 bg-amber-500 bg-opacity-70'
-                        : 'border-[var(--color-border)] bg-transparent'
-                    }`}
+                        ? {
+                            background: 'rgba(201,168,76,0.65)',
+                            borderColor: 'rgba(201,168,76,0.9)',
+                            boxShadow: '0 0 6px rgba(201,168,76,0.3)',
+                          }
+                        : {}
+                    }
                     title={`${res.name}: ${res.current}/${res.max}`}
                   />
                 );
               })}
               {res.max > 10 && (
-                <span className="text-[9px] text-[var(--color-text-muted)]">
+                <span
+                  style={{
+                    fontSize: 9,
+                    color: 'var(--color-text-muted)',
+                    fontFamily: 'var(--font-ui)',
+                  }}
+                >
                   {res.current}/{res.max}
                 </span>
               )}
@@ -1085,28 +1432,61 @@ function RestActions({
 
   return (
     <div>
-      <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+      <div
+        className="mb-1"
+        style={{
+          fontSize: 8,
+          fontWeight: 600,
+          letterSpacing: '0.14em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-muted)',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
         Rest
       </div>
 
       {confirm ? (
-        // Confirmation mini-dialog
-        <div className="flex items-center gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5">
-          <span className="flex-1 text-[9px] text-[var(--color-text-muted)]">
+        <div
+          className="flex items-center gap-1.5 rounded p-1.5"
+          style={{ border: '1px solid rgba(30,40,64,0.7)', background: 'rgba(10,14,24,0.6)' }}
+        >
+          <span
+            className="flex-1"
+            style={{
+              fontSize: 9,
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-body)',
+              fontStyle: 'italic',
+            }}
+          >
             {confirm === 'short' ? '🌙 Take a short rest?' : '💤 Take a long rest?'}
           </span>
           <button
             type="button"
             onClick={handleConfirm}
             disabled={disabled}
-            className="rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white transition hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded px-2 py-0.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              background: 'rgba(124,92,191,0.8)',
+              color: 'white',
+              border: '1px solid rgba(124,92,191,0.6)',
+            }}
           >
             Yes
           </button>
           <button
             type="button"
             onClick={() => setConfirm(null)}
-            className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)]"
+            className="rounded px-2 py-0.5 transition-all"
+            style={{
+              fontSize: 9,
+              border: '1px solid rgba(30,40,64,0.7)',
+              color: 'var(--color-text-muted)',
+              background: 'transparent',
+            }}
           >
             No
           </button>
@@ -1118,8 +1498,24 @@ function RestActions({
               type="button"
               disabled={disabled}
               onClick={() => setConfirm('short')}
-              className="flex-1 rounded border border-[var(--color-border)] px-2 py-1 text-[9px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-primary)] hover:border-opacity-50 hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex-1 rounded px-2 py-1 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+              style={{
+                fontSize: 9,
+                fontWeight: 500,
+                fontFamily: 'var(--font-ui)',
+                border: '1px solid rgba(30,40,64,0.7)',
+                color: 'var(--color-text-muted)',
+                background: 'transparent',
+              }}
               title="Short Rest — recover short-rest resources"
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,92,191,0.4)';
+                (e.currentTarget as HTMLElement).style.color = 'var(--color-text)';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(30,40,64,0.7)';
+                (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+              }}
             >
               🌙 Short Rest
             </button>
@@ -1129,8 +1525,24 @@ function RestActions({
               type="button"
               disabled={disabled}
               onClick={() => setConfirm('long')}
-              className="flex-1 rounded border border-[var(--color-border)] px-2 py-1 text-[9px] font-medium text-[var(--color-text-muted)] transition hover:border-[var(--color-primary)] hover:border-opacity-50 hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex-1 rounded px-2 py-1 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+              style={{
+                fontSize: 9,
+                fontWeight: 500,
+                fontFamily: 'var(--font-ui)',
+                border: '1px solid rgba(30,40,64,0.7)',
+                color: 'var(--color-text-muted)',
+                background: 'transparent',
+              }}
               title="Long Rest — recover all HP, slots and resources"
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(201,168,76,0.4)';
+                (e.currentTarget as HTMLElement).style.color = 'var(--color-text)';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(30,40,64,0.7)';
+                (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+              }}
             >
               💤 Long Rest
             </button>
@@ -1157,17 +1569,26 @@ type CurrencyKey = (typeof CURRENCY_DENOM)[number]['key'];
 /** Read-only horizontal currency strip. */
 function CurrencyDisplay({ currencies }: { currencies: CharacterCurrencies }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-1.5">
       {CURRENCY_DENOM.map(({ key, label, title, color }) => (
         <div
           key={key}
           title={title}
-          className="flex items-center gap-0.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5"
+          className="flex items-center gap-0.5 rounded px-1.5 py-0.5"
+          style={{ border: '1px solid rgba(30,40,64,0.7)', background: 'rgba(10,14,24,0.5)' }}
         >
-          <span className={`text-[10px] font-bold tabular-nums ${color}`}>
+          <span style={{ fontSize: 10, fontWeight: 700, color, fontFamily: 'var(--font-display)' }}>
             {currencies[key as CurrencyKey] ?? 0}
           </span>
-          <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+          <span
+            style={{
+              fontSize: 8,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-ui)',
+            }}
+          >
             {label}
           </span>
         </div>
@@ -1229,17 +1650,28 @@ function CurrencyEditor({
   if (!editing) {
     return (
       <div className="flex items-center gap-2">
-        <div className="flex flex-1 flex-wrap gap-2">
+        <div className="flex flex-1 flex-wrap gap-1.5">
           {CURRENCY_DENOM.map(({ key, label, title, color }) => (
             <div
               key={key}
               title={title}
-              className="flex items-center gap-0.5 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5"
+              className="flex items-center gap-0.5 rounded px-1.5 py-0.5"
+              style={{ border: '1px solid rgba(30,40,64,0.7)', background: 'rgba(10,14,24,0.5)' }}
             >
-              <span className={`text-[10px] font-bold tabular-nums ${color}`}>
+              <span
+                style={{ fontSize: 10, fontWeight: 700, color, fontFamily: 'var(--font-display)' }}
+              >
                 {currencies[key as CurrencyKey] ?? 0}
               </span>
-              <span className="text-[8px] uppercase tracking-wide text-[var(--color-text-muted)]">
+              <span
+                style={{
+                  fontSize: 8,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: 'var(--color-text-muted)',
+                  fontFamily: 'var(--font-ui)',
+                }}
+              >
                 {label}
               </span>
             </div>
@@ -1249,7 +1681,21 @@ function CurrencyEditor({
           type="button"
           disabled={disabled}
           onClick={() => setEditing(true)}
-          className="shrink-0 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="shrink-0 rounded px-1.5 py-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          style={{
+            fontSize: 9,
+            border: '1px solid rgba(30,40,64,0.7)',
+            color: 'var(--color-text-muted)',
+            background: 'transparent',
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,92,191,0.4)';
+            (e.currentTarget as HTMLElement).style.color = 'var(--color-primary)';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.borderColor = 'rgba(30,40,64,0.7)';
+            (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+          }}
         >
           ✎
         </button>
@@ -1262,7 +1708,17 @@ function CurrencyEditor({
       <div className="flex flex-wrap gap-1.5">
         {CURRENCY_DENOM.map(({ key, label, color }) => (
           <div key={key} className="flex flex-col items-center gap-0.5">
-            <span className={`text-[8px] font-semibold uppercase ${color}`}>{label}</span>
+            <span
+              style={{
+                fontSize: 8,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                color,
+                fontFamily: 'var(--font-display)',
+              }}
+            >
+              {label}
+            </span>
             <input
               type="number"
               min={0}
@@ -1270,7 +1726,15 @@ function CurrencyEditor({
               onChange={(e) =>
                 setDraft((d) => ({ ...d, [key]: Math.max(0, parseInt(e.target.value, 10) || 0) }))
               }
-              className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none"
+              className="w-14 rounded px-1 py-0.5 text-center"
+              style={{
+                fontSize: 10,
+                color: 'var(--color-text)',
+                background: 'rgba(10,14,24,0.7)',
+                border: '1px solid rgba(30,40,64,0.8)',
+                outline: 'none',
+                fontFamily: 'var(--font-ui)',
+              }}
             />
           </div>
         ))}
@@ -1280,14 +1744,27 @@ function CurrencyEditor({
           type="button"
           disabled={disabled}
           onClick={handleSave}
-          className="flex-1 rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex-1 rounded py-0.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+          style={{
+            fontSize: 9,
+            fontWeight: 700,
+            background: 'rgba(124,92,191,0.8)',
+            color: 'white',
+            border: '1px solid rgba(124,92,191,0.6)',
+          }}
         >
           Save
         </button>
         <button
           type="button"
           onClick={handleCancel}
-          className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]"
+          className="rounded px-2 py-0.5 transition-all"
+          style={{
+            fontSize: 9,
+            border: '1px solid rgba(30,40,64,0.7)',
+            color: 'var(--color-text-muted)',
+            background: 'transparent',
+          }}
         >
           Cancel
         </button>
@@ -1323,7 +1800,7 @@ function FullItemList({
   }
 
   return (
-    <div className="max-h-[200px] space-y-0.5 overflow-y-auto">
+    <div className="max-h-[200px] space-y-px overflow-y-auto">
       {items.map((item) => {
         const displayName = item.customName ?? item.itemId ?? 'Unknown item';
         const isEditingQty = editingQtyId === item.id;
@@ -1332,7 +1809,7 @@ function FullItemList({
         return (
           <div
             key={item.id}
-            className="rounded px-1.5 py-1 text-[10px] hover:bg-[var(--color-surface-alt)]"
+            className="rounded px-1.5 py-1 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
           >
             <div className="flex items-center gap-1">
               {/* Equip toggle */}
@@ -1342,11 +1819,16 @@ function FullItemList({
                   disabled={disabled}
                   title={item.equipped ? 'Unequip' : 'Equip'}
                   onClick={() => onUpdateItem(item.id, { equipped: !item.equipped })}
-                  className={`shrink-0 rounded px-1 py-0.5 text-[8px] font-semibold transition ${
-                    item.equipped
-                      ? 'bg-green-900 bg-opacity-60 text-green-300 hover:bg-red-900 hover:bg-opacity-50 hover:text-red-300'
-                      : 'border border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-green-600 hover:text-green-400'
-                  } disabled:cursor-not-allowed disabled:opacity-50`}
+                  className="shrink-0 rounded px-1 py-0.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{
+                    fontSize: 8,
+                    fontWeight: 700,
+                    background: item.equipped ? 'rgba(34,197,94,0.15)' : 'transparent',
+                    border: item.equipped
+                      ? '1px solid rgba(34,197,94,0.35)'
+                      : '1px solid rgba(30,40,64,0.7)',
+                    color: item.equipped ? '#86efac' : 'var(--color-text-muted)',
+                  }}
                 >
                   {item.equipped ? 'Eq' : '—'}
                 </button>
@@ -1354,9 +1836,12 @@ function FullItemList({
 
               {/* Item name */}
               <span
-                className={`min-w-0 flex-1 truncate font-medium ${
-                  item.equipped ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
-                }`}
+                className="min-w-0 flex-1 truncate font-medium"
+                style={{
+                  fontSize: 10,
+                  fontFamily: 'var(--font-ui)',
+                  color: item.equipped ? 'var(--color-text)' : 'var(--color-text-muted)',
+                }}
                 title={item.notes ?? displayName}
               >
                 {displayName}
@@ -1364,12 +1849,21 @@ function FullItemList({
 
               {/* Attuned badge */}
               {item.attuned && (
-                <span className="shrink-0 rounded bg-violet-900 bg-opacity-50 px-1 text-[8px] font-semibold text-violet-300">
+                <span
+                  className="shrink-0 rounded px-1"
+                  style={{
+                    fontSize: 8,
+                    fontWeight: 700,
+                    background: 'rgba(124,92,191,0.15)',
+                    color: '#c4b5fd',
+                    border: '1px solid rgba(124,92,191,0.25)',
+                  }}
+                >
                   Att
                 </span>
               )}
 
-              {/* Quantity — click to edit if writable */}
+              {/* Quantity */}
               {isEditingQty ? (
                 <input
                   type="number"
@@ -1385,11 +1879,17 @@ function FullItemList({
                     if (e.key === 'Enter') {
                       onUpdateItem?.(item.id, { quantity: qtyDraft });
                       setEditingQtyId(null);
-                    } else if (e.key === 'Escape') {
-                      setEditingQtyId(null);
-                    }
+                    } else if (e.key === 'Escape') setEditingQtyId(null);
                   }}
-                  className="w-10 rounded border border-[var(--color-primary)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:outline-none"
+                  className="w-10 rounded px-1 py-0.5 text-center"
+                  style={{
+                    fontSize: 10,
+                    color: 'var(--color-text)',
+                    background: 'rgba(10,14,24,0.7)',
+                    border: '1px solid rgba(124,92,191,0.5)',
+                    outline: 'none',
+                    fontFamily: 'var(--font-ui)',
+                  }}
                 />
               ) : (
                 <button
@@ -1402,11 +1902,8 @@ function FullItemList({
                       setEditingQtyId(item.id);
                     }
                   }}
-                  className={`shrink-0 text-[var(--color-text-muted)] ${
-                    onUpdateItem
-                      ? 'cursor-pointer hover:text-[var(--color-text)]'
-                      : 'cursor-default'
-                  } disabled:opacity-50`}
+                  className={`shrink-0 ${onUpdateItem ? 'cursor-pointer' : 'cursor-default'} disabled:opacity-50`}
+                  style={{ fontSize: 10, color: 'var(--color-text-muted)' }}
                 >
                   ×{item.quantity}
                 </button>
@@ -1419,7 +1916,16 @@ function FullItemList({
                   disabled={disabled}
                   title="Remove item"
                   onClick={() => onDeleteItem(item.id)}
-                  className="shrink-0 rounded px-1 py-0.5 text-[8px] text-[var(--color-text-muted)] hover:bg-red-900 hover:bg-opacity-40 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="shrink-0 rounded px-1 py-0.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{ fontSize: 8, color: 'var(--color-text-muted)' }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.background = 'rgba(224,82,82,0.2)';
+                    (e.currentTarget as HTMLElement).style.color = '#f87171';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.background = 'transparent';
+                    (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+                  }}
                 >
                   ✕
                 </button>
@@ -1458,8 +1964,19 @@ function AddItemForm({
   return (
     <div>
       {open ? (
-        <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-2 space-y-1.5">
-          <p className="text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+        <div
+          className="rounded p-2 space-y-1.5"
+          style={{ border: '1px solid rgba(30,40,64,0.8)', background: 'rgba(10,14,24,0.6)' }}
+        >
+          <p
+            style={{
+              fontSize: 9,
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-display)',
+            }}
+          >
             Add Item
           </p>
           <input
@@ -1472,16 +1989,31 @@ function AddItemForm({
               if (e.key === 'Enter') handleSubmit();
               if (e.key === 'Escape') setOpen(false);
             }}
-            className="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-[10px] text-[var(--color-text)] placeholder-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:outline-none"
+            className="w-full rounded px-2 py-1"
+            style={{
+              fontSize: 10,
+              color: 'var(--color-text)',
+              background: 'rgba(14,19,32,0.8)',
+              border: '1px solid rgba(30,40,64,0.8)',
+              outline: 'none',
+              fontFamily: 'var(--font-ui)',
+            }}
           />
           <div className="flex items-center gap-1.5">
-            <label className="text-[9px] text-[var(--color-text-muted)]">Qty</label>
+            <label style={{ fontSize: 9, color: 'var(--color-text-muted)' }}>Qty</label>
             <input
               type="number"
               min={1}
               value={qty}
               onChange={(e) => setQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-              className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-center text-[10px] text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-none"
+              className="w-14 rounded px-1 py-0.5 text-center"
+              style={{
+                fontSize: 10,
+                color: 'var(--color-text)',
+                background: 'rgba(10,14,24,0.7)',
+                border: '1px solid rgba(30,40,64,0.8)',
+                outline: 'none',
+              }}
             />
           </div>
           <div className="flex gap-1.5">
@@ -1489,14 +2021,27 @@ function AddItemForm({
               type="button"
               disabled={disabled || !name.trim()}
               onClick={handleSubmit}
-              className="flex-1 rounded bg-[var(--color-primary)] bg-opacity-80 px-2 py-0.5 text-[9px] font-semibold text-white hover:bg-opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex-1 rounded py-0.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+              style={{
+                fontSize: 9,
+                fontWeight: 700,
+                background: 'rgba(124,92,191,0.8)',
+                color: 'white',
+                border: '1px solid rgba(124,92,191,0.6)',
+              }}
             >
               Add
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]"
+              className="rounded px-2 py-0.5 transition-all"
+              style={{
+                fontSize: 9,
+                border: '1px solid rgba(30,40,64,0.7)',
+                color: 'var(--color-text-muted)',
+                background: 'transparent',
+              }}
             >
               Cancel
             </button>
@@ -1507,7 +2052,21 @@ function AddItemForm({
           type="button"
           disabled={disabled}
           onClick={() => setOpen(true)}
-          className="flex w-full items-center gap-1 rounded border border-dashed border-[var(--color-border)] px-2 py-1 text-[9px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center gap-1 rounded px-2 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          style={{
+            fontSize: 9,
+            color: 'var(--color-text-muted)',
+            border: '1px dashed rgba(30,40,64,0.7)',
+            background: 'transparent',
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,92,191,0.4)';
+            (e.currentTarget as HTMLElement).style.color = 'var(--color-primary)';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.borderColor = 'rgba(30,40,64,0.7)';
+            (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+          }}
         >
           <span>＋</span> Add item
         </button>
@@ -1545,7 +2104,17 @@ function InventoryPanel({
     <div className="space-y-2.5">
       {/* Currency section */}
       <div>
-        <div className="mb-1 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
+        <div
+          className="mb-1"
+          style={{
+            fontSize: 8,
+            fontWeight: 600,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            fontFamily: 'var(--font-ui)',
+          }}
+        >
           Currency
         </div>
         {currencies ? (
@@ -1555,19 +2124,45 @@ function InventoryPanel({
             <CurrencyDisplay currencies={currencies} />
           )
         ) : (
-          <p className="text-[10px] italic text-[var(--color-text-muted)]">No currency data.</p>
+          <p
+            className="italic"
+            style={{
+              fontSize: 10,
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-body)',
+            }}
+          >
+            No currency data.
+          </p>
         )}
       </div>
 
       {/* Divider */}
-      <div className="border-t border-[var(--color-border)] border-opacity-50" />
+      <div
+        style={{
+          height: 1,
+          background:
+            'linear-gradient(90deg,transparent 0%,rgba(30,40,64,0.8) 20%,rgba(30,40,64,0.8) 80%,transparent 100%)',
+        }}
+      />
 
       {/* Items section */}
       <div>
-        <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-widest text-[var(--color-text-muted)]">
-          <span>All Items ({items.length})</span>
+        <div className="mb-1 flex items-center justify-between">
+          <span
+            style={{
+              fontSize: 8,
+              fontWeight: 600,
+              letterSpacing: '0.14em',
+              textTransform: 'uppercase',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-ui)',
+            }}
+          >
+            All Items ({items.length})
+          </span>
           {isOwner && (
-            <span className="text-[8px] opacity-50">
+            <span style={{ fontSize: 8, color: 'var(--color-text-muted)', opacity: 0.5 }}>
               {items.filter((i) => i.equipped).length} equipped
             </span>
           )}
@@ -1583,7 +2178,13 @@ function InventoryPanel({
       {/* Add item form — players only */}
       {onAddItem && (
         <>
-          <div className="border-t border-[var(--color-border)] border-opacity-50" />
+          <div
+            style={{
+              height: 1,
+              background:
+                'linear-gradient(90deg,transparent 0%,rgba(30,40,64,0.8) 20%,rgba(30,40,64,0.8) 80%,transparent 100%)',
+            }}
+          />
           <AddItemForm onAddItem={onAddItem} disabled={disabled} />
         </>
       )}
@@ -1648,7 +2249,10 @@ export function GameplayHud({
   if (isLoading) {
     return (
       <div className="pointer-events-none absolute right-3 top-3 z-20 w-[320px] animate-pulse">
-        <div className="h-12 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-80" />
+        <div
+          className="h-12 rounded-xl"
+          style={{ border: '1px solid rgba(30,40,64,0.8)', background: 'rgba(14,19,32,0.9)' }}
+        />
       </div>
     );
   }
@@ -1664,6 +2268,18 @@ export function GameplayHud({
   // Show the Inventory button if the character has items/currencies or the player can add items
   const hasInventoryData = items.length > 0 || !!currencies || !!onAddItem;
 
+  // Shared divider element
+  const Divider = () => (
+    <div
+      style={{
+        height: 1,
+        background:
+          'linear-gradient(90deg,transparent 0%,rgba(30,40,64,0.8) 20%,rgba(30,40,64,0.8) 80%,transparent 100%)',
+        flexShrink: 0,
+      }}
+    />
+  );
+
   return (
     <div className="absolute right-3 top-3 z-20 w-[320px] max-w-[calc(100vw-1.5rem)]">
       {collapsed ? (
@@ -1671,52 +2287,80 @@ export function GameplayHud({
         <MicroBar character={character} classes={classes} onExpand={() => setCollapsed(false)} />
       ) : (
         // ── Expanded HUD ──────────────────────────────────────────────────
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-97 shadow-2xl backdrop-blur-sm">
-          {/* Header row */}
+        <div className="gameplay-hud">
+          {/* Header */}
           <div
-            className="flex cursor-pointer items-center justify-between rounded-t-lg border-b border-[var(--color-border)] px-3 py-2 hover:bg-[var(--color-surface-alt)]"
+            className="gameplay-hud-header"
             onClick={handleCollapse}
             role="button"
             aria-label="Collapse character HUD"
           >
-            <span className="text-[9px] font-semibold uppercase tracking-widest text-[var(--color-primary)]">
-              {showInventory
-                ? '🎒 Inventory'
-                : isDm
-                  ? '👁 Inspecting Character'
-                  : '⚔ Character HUD'}
+            {/* Cinzel title */}
+            <span className={`gameplay-hud-title flex-1 ${isDm ? 'gameplay-hud-title--dm' : ''}`}>
+              {showInventory ? 'Inventory' : isDm ? 'Inspecting' : 'Character'}
             </span>
+
             <div className="flex items-center gap-2">
-              {isMutating && (
-                <span
-                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-primary)]"
-                  title="Saving…"
-                />
-              )}
+              {/* Mutating indicator */}
+              {isMutating && <span className="gameplay-hud-spinner" title="Saving…" />}
+
               {showInventory ? (
-                // Back button to return to standard expanded view
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowInventory(false);
                   }}
-                  className="rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[9px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                  className="rounded px-1.5 py-0.5 transition-all"
+                  style={{
+                    fontSize: 9,
+                    border: '1px solid rgba(30,40,64,0.7)',
+                    color: 'var(--color-text-muted)',
+                    background: 'transparent',
+                  }}
                   aria-label="Back to character HUD"
                 >
                   ← Back
                 </button>
               ) : (
-                <span className="text-[10px] text-[var(--color-text-muted)]">▼ collapse</span>
+                <svg
+                  viewBox="0 0 10 6"
+                  fill="none"
+                  className="h-2 w-2.5"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  <path
+                    d="M9 1L5 5L1 1"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               )}
+
+              {/* DM close button */}
               {isDm && onClose && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     onClose();
                   }}
-                  className="rounded px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)] hover:bg-red-900 hover:bg-opacity-40 hover:text-red-400"
+                  className="rounded px-1.5 py-0.5 transition-all"
+                  style={{
+                    fontSize: 10,
+                    color: 'var(--color-text-muted)',
+                    background: 'transparent',
+                  }}
                   aria-label="Close HUD"
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.background = 'rgba(224,82,82,0.2)';
+                    (e.currentTarget as HTMLElement).style.color = '#f87171';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.background = 'transparent';
+                    (e.currentTarget as HTMLElement).style.color = 'var(--color-text-muted)';
+                  }}
                 >
                   ✕
                 </button>
@@ -1724,10 +2368,13 @@ export function GameplayHud({
             </div>
           </div>
 
+          {/* Accent gradient line */}
+          <div className="gameplay-hud-accent" />
+
           {/* Body */}
           <div className="flex max-h-[70vh] flex-col gap-2.5 overflow-y-auto p-3">
             {showInventory ? (
-              // ── Inventory panel view ─────────────────────────────────────
+              // ── Inventory panel view ───────────────────────────────────
               <InventoryPanel
                 items={items}
                 currencies={currencies}
@@ -1738,7 +2385,7 @@ export function GameplayHud({
                 disabled={isMutating}
               />
             ) : (
-              // ── Standard expanded view ───────────────────────────────────
+              // ── Standard expanded view ─────────────────────────────────
               <>
                 {/* Identity */}
                 <IdentityStrip character={character} classes={classes} isDm={isDm} />
@@ -1750,12 +2397,12 @@ export function GameplayHud({
                   onRollDice={onRollDice}
                 />
 
-                {/* Ability mods */}
+                {/* Ability mod badges */}
                 {abilityScores && (
                   <AbilityModBadges abilityScores={abilityScores} onRollDice={onRollDice} />
                 )}
 
-                {/* Skills */}
+                {/* Skills collapsible */}
                 {abilityScores && (
                   <SkillsList
                     abilityScores={abilityScores}
@@ -1765,25 +2412,51 @@ export function GameplayHud({
                   />
                 )}
 
-                {/* ── Equipment section ──────────────────────────────────── */}
+                {/* ── Equipment ────────────────────────────────────────── */}
                 {(hasEquipped || hasInventoryData) && (
                   <>
-                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                    <div className="flex items-center justify-between">
-                      {hasEquipped ? (
-                        <EquippedItemsList items={items} />
-                      ) : (
-                        <span className="text-[10px] italic text-[var(--color-text-muted)]">
-                          No equipped items
-                        </span>
-                      )}
-                      {/* Inventory toggle button */}
+                    <Divider />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        {hasEquipped ? (
+                          <EquippedItemsList items={items} />
+                        ) : (
+                          <span
+                            className="italic"
+                            style={{
+                              fontSize: 10,
+                              color: 'var(--color-text-muted)',
+                              fontFamily: 'var(--font-body)',
+                            }}
+                          >
+                            No equipped items
+                          </span>
+                        )}
+                      </div>
                       {hasInventoryData && (
                         <button
                           type="button"
                           onClick={() => setShowInventory(true)}
-                          className="ml-2 shrink-0 rounded border border-[var(--color-border)] px-2 py-0.5 text-[9px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition"
+                          className="shrink-0 rounded px-2 py-0.5 transition-all"
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 500,
+                            border: '1px solid rgba(30,40,64,0.7)',
+                            color: 'var(--color-text-muted)',
+                            background: 'transparent',
+                          }}
                           title="Open full inventory"
+                          onMouseEnter={(e) => {
+                            (e.currentTarget as HTMLElement).style.borderColor =
+                              'rgba(124,92,191,0.4)';
+                            (e.currentTarget as HTMLElement).style.color = 'var(--color-primary)';
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLElement).style.borderColor =
+                              'rgba(30,40,64,0.7)';
+                            (e.currentTarget as HTMLElement).style.color =
+                              'var(--color-text-muted)';
+                          }}
                         >
                           🎒 Inventory
                         </button>
@@ -1792,15 +2465,11 @@ export function GameplayHud({
                   </>
                 )}
 
-                {/* ── Combat section ─────────────────────────────────────── */}
-                {hasCombatData && (
-                  <div className="border-t border-[var(--color-border)] border-opacity-50" />
-                )}
+                {/* ── Combat ───────────────────────────────────────────── */}
+                {hasCombatData && <Divider />}
 
-                {/* Attacks */}
                 {attacks.length > 0 && <AttacksList attacks={attacks} />}
 
-                {/* Spell slots — interactive when callback is supplied */}
                 {spellSlots.length > 0 && (
                   <SpellSlotsDisplay
                     spellSlots={spellSlots}
@@ -1809,7 +2478,6 @@ export function GameplayHud({
                   />
                 )}
 
-                {/* Resources — interactive when callback is supplied */}
                 {resources.length > 0 && (
                   <ResourceTracker
                     resources={resources}
@@ -1818,10 +2486,10 @@ export function GameplayHud({
                   />
                 )}
 
-                {/* ── Prepared spells section ────────────────────────────── */}
+                {/* ── Prepared spells ───────────────────────────────────── */}
                 {hasPreparedSpells && (
                   <>
-                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                    <Divider />
                     <PreparedSpellsList
                       spells={spells}
                       srdSpellMap={srdSpellMap}
@@ -1832,10 +2500,10 @@ export function GameplayHud({
                   </>
                 )}
 
-                {/* ── Rest actions section ───────────────────────────────── */}
+                {/* ── Rest ─────────────────────────────────────────────── */}
                 {hasRestActions && (
                   <>
-                    <div className="border-t border-[var(--color-border)] border-opacity-50" />
+                    <Divider />
                     <RestActions
                       onShortRest={onShortRest}
                       onLongRest={onLongRest}
