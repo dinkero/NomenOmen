@@ -16,6 +16,7 @@ import {
 import { useMaps, useCreateMap, useDeleteMap, useUploadMapImage } from '../hooks/useMaps';
 import { useCharacters } from '../hooks/useCharacters';
 import { CampaignPlayerList } from '../components/campaign/CampaignPlayerList';
+import { CharacterSelectCard } from '../components/character/CharacterSelectCard';
 import { useAuthStore } from '../stores/authStore';
 import { useCampaignLobby } from '../hooks/useCampaignLobby';
 import { useSessionStore } from '../stores/sessionStore';
@@ -309,36 +310,66 @@ export function CampaignPage() {
       {/* ── Player Character Selector (non-DM) ────────────────────────────── */}
       {!isDM && (
         <div className="animate-reveal-up delay-200" style={{ marginBottom: '2.5rem' }}>
-          <SectionTitle icon="✦" title="Your Champion" />
-          <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.25rem 1.5rem' }}>
-            {charactersQuery.isLoading ? (
-              <RuneLoader label="Loading characters…" />
-            ) : charactersQuery.data?.characters?.length === 0 ? (
-              <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-body)', fontStyle: 'italic' }}>
-                No characters found.{' '}
-                <Link to="/characters/new" style={{ color: 'var(--color-primary-hover)', textDecoration: 'none' }}>Create one first →</Link>
-              </p>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <select
-                  value={myPlayer?.characterId ?? ''}
-                  onChange={(e) => handleCharacterSelect(e.target.value)}
-                  disabled={assignCharacterMutation.isPending}
-                  className="fantasy-input"
-                  style={{ flex: 1 }}
-                >
-                  <option value="">— No character selected —</option>
-                  {(charactersQuery.data?.characters ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} (Level {c.level})</option>
-                  ))}
-                </select>
-                {assignCharacterMutation.isPending && <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>Saving…</span>}
-                {myPlayer?.characterId && !assignCharacterMutation.isPending && (
-                  <span style={{ fontSize: '0.78rem', color: 'var(--color-success)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>✓ Set</span>
-                )}
-              </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.25rem' }}>
+            <span style={{ fontSize: '1rem', color: 'var(--color-gold)', animation: 'twinkle 3s ease-in-out infinite' }}>✦</span>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 600, letterSpacing: '0.1em', color: 'var(--color-text)' }}>
+              Your Champion
+            </h2>
+            <div style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, var(--color-border-glow), transparent)' }} />
+            {/* Status indicator */}
+            {assignCharacterMutation.isPending && (
+              <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', border: '1.5px solid var(--color-primary)', borderTopColor: 'transparent', display: 'inline-block', animation: 'rune-spin 0.8s linear infinite' }} />
+                Saving…
+              </span>
+            )}
+            {myPlayer?.characterId && !assignCharacterMutation.isPending && (
+              <span style={{ fontSize: '0.72rem', color: 'var(--color-success)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>✓ Champion set</span>
             )}
           </div>
+
+          {charactersQuery.isLoading ? (
+            <RuneLoader label="Loading characters…" />
+          ) : (charactersQuery.data?.characters?.length ?? 0) === 0 ? (
+            <div style={{
+              padding: '2.5rem', textAlign: 'center',
+              border: '1px dashed rgba(124,92,191,0.2)', borderRadius: 10,
+              background: 'rgba(124,92,191,0.02)',
+            }}>
+              <div style={{ fontSize: '2rem', marginBottom: '0.75rem', opacity: 0.3 }}>⚔</div>
+              <p style={{ fontSize: '0.88rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.05em', marginBottom: '1.25rem' }}>
+                No characters found. Forge your hero first.
+              </p>
+              <Link to="/characters/new" className="btn-fantasy" style={{ textDecoration: 'none', fontSize: '0.82rem' }}>
+                Create Character
+              </Link>
+            </div>
+          ) : (
+            <>
+              <p style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)', fontFamily: 'var(--font-display)', letterSpacing: '0.06em', marginBottom: '1rem' }}>
+                Select the hero you will bring into this campaign. Click a card to choose — click again to deselect.
+              </p>
+              <div
+                role="radiogroup"
+                aria-label="Choose your character"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+                  gap: '1.25rem',
+                }}
+              >
+                {(charactersQuery.data?.characters ?? []).map((c) => (
+                  <CharacterSelectCard
+                    key={c.id}
+                    character={c}
+                    selected={myPlayer?.characterId === c.id}
+                    onSelect={handleCharacterSelect}
+                    disabled={assignCharacterMutation.isPending}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
