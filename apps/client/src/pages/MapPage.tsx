@@ -755,33 +755,22 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   //                 drives MapCanvas in real-time without persisting.
   //                 null means "use values from map object directly".
   //
-  // The panel is open whenever activeTool === 'grid'.
+  // gridPanelOpen is derived from openPanels — declared after openPanels below.
 
-  const gridPanelOpen = activeTool === 'grid';
   const [gridPreview, setGridPreview] = useState<GridPreviewState | null>(null);
   // Grid opacity persists across panel open/close for the session (not saved to DB).
   const [sessionGridOpacity, setSessionGridOpacity] = useState<number | undefined>(undefined);
 
-  // When the DM switches away from the 'grid' tool, clear the preview so the
-  // canvas reverts to persisted values without requiring an explicit Cancel.
+  // Clear wall selection whenever the drawing tool changes.
   useEffect(() => {
-    if (activeTool !== 'grid') {
-      setGridPreview(null);
-    }
-    // Clear wall selection whenever the tool changes (e.g. from select to wall)
     setSelectedWallId(null);
   }, [activeTool]);
 
   const handleToolChange = useCallback(
     (tool: DmTool) => {
-      // Selecting 'grid' again while open closes the panel (toggle behaviour)
-      if (tool === 'grid' && activeTool === 'grid') {
-        setActiveTool('select');
-      } else {
-        setActiveTool(tool);
-      }
+      setActiveTool(tool);
     },
-    [activeTool],
+    [],
   );
 
   const handleGridPreview = useCallback((values: GridPreviewState) => {
@@ -807,7 +796,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           onSuccess: () => {
             // Clear preview and close grid panel
             setGridPreview(null);
-            setActiveTool('select');
+            handleClosePanel('grid');
           },
         },
       );
@@ -817,7 +806,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const handleGridCancel = useCallback(() => {
     setGridPreview(null);
-    setActiveTool('select');
+    handleClosePanel('grid');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Fog / Wall / Light tool options ──────────────────────────────────────
@@ -1203,13 +1193,19 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     () => new Set<OverlayPanelId>(['party']),
   );
 
+  // Derived from openPanels — true when the Grid dock button is toggled on.
+  const gridPanelOpen = openPanels.has('grid');
+
+  // Clear grid preview whenever the grid panel closes.
+  useEffect(() => {
+    if (!gridPanelOpen) {
+      setGridPreview(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gridPanelOpen]);
+
   const handleTogglePanel = useCallback(
     (id: OverlayPanelId) => {
-      // 'grid' dock button maps to the DmToolbar grid tool — toggle it separately
-      if (id === 'grid') {
-        handleToolChange('grid');
-        return;
-      }
       setOpenPanels((prev) => {
         const next = new Set(prev);
         if (next.has(id)) {
@@ -1220,7 +1216,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         return next;
       });
     },
-    [handleToolChange],
+    [],
   );
 
   const handleClosePanel = useCallback((id: OverlayPanelId) => {
@@ -1231,20 +1227,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     });
   }, []);
 
-  // Keep the dock's 'grid' button state in sync with the DmToolbar's activeTool.
-  // This ensures the ⊞ Grid dock button is highlighted when grid editing is active,
-  // and the grid panel in openPanels accurately reflects the toolbar state.
-  useEffect(() => {
-    setOpenPanels((prev) => {
-      const shouldHaveGrid = activeTool === 'grid';
-      const hasGrid = prev.has('grid');
-      if (shouldHaveGrid === hasGrid) return prev;
-      const next = new Set(prev);
-      if (shouldHaveGrid) next.add('grid');
-      else next.delete('grid');
-      return next;
-    });
-  }, [activeTool]);
+  // (Grid panel is controlled purely by openPanels — no sync with activeTool needed.)
 
   // ── Active character selection — drives the RightPanel sheet ─────────────
   //
@@ -1768,18 +1751,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             onClose={() => setSelectedTokenId(null)}
           />
 
-          {/* Grid settings panel — opens when the ⊞ Grid tool is active */}
-          {gridPanelOpen && (
-            <DmGridPanel
-              map={map}
-              onPreview={handleGridPreview}
-              onApply={handleGridApply}
-              onCancel={handleGridCancel}
-              isSaving={updateMapMutation.isPending}
-              initialOpacity={sessionGridOpacity}
-            />
-          )}
-
           {/* Fog tool panel — opens when the ☁ Fog tool is active */}
           {activeTool === 'fog' && (
             <DmFogPanel
@@ -1975,6 +1946,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onTogglePanel={handleTogglePanel}
         isDm={session.isDm}
         mapName={session.mapName}
+        gridPanel={
+          session.isDm && map ? (
+            <DmGridPanel
+              map={map}
+              onPreview={handleGridPreview}
+              onApply={handleGridApply}
+              onCancel={handleGridCancel}
+              isSaving={updateMapMutation.isPending}
+              initialOpacity={sessionGridOpacity}
+            />
+          ) : undefined
+        }
       />
     </div>
   );

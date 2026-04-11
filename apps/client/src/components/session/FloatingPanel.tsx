@@ -1,33 +1,18 @@
 // ---------------------------------------------------------------------------
 // FloatingPanel — reusable draggable, dismissible overlay container
-//
-// Usage:
-//   <FloatingPanel title="Chat" icon="💬" onClose={() => setOpen(false)}
-//                  defaultPosition={{ x: 20, y: 400 }} width={340}>
-//     {children}
-//   </FloatingPanel>
-//
-// • Dragging is handled via the title-bar handle (pointer events).
-// • Closing is done via the × button (calls onClose).
-// • No portal — the panel lives inside the map's relative container so
-//   z-index stacking is contained to the session viewport.
+// Redesigned with glassmorphism, animated slide-in, and polished header.
 // ---------------------------------------------------------------------------
 
-import { useState, useRef, useCallback, type ReactNode } from 'react';
+import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 
 export interface FloatingPanelProps {
   title: string;
   icon?: string;
-  /** Width of the panel in pixels. Defaults to 280. */
   width?: number;
-  /** Initial position relative to the containing element (top-left). */
   defaultPosition?: { x: number; y: number };
-  /** Called when the × button is clicked. */
   onClose: () => void;
-  /** Extra class names added to the outer wrapper. */
   className?: string;
   children: ReactNode;
-  /** If set, renders a fixed height for the panel body. Overflows scroll. */
   bodyHeight?: number | string;
 }
 
@@ -42,12 +27,24 @@ export function FloatingPanel({
   bodyHeight,
 }: FloatingPanelProps) {
   const [pos, setPos] = useState(defaultPosition);
+  const [mounted, setMounted] = useState(false);
+  const [closing, setClosing] = useState(false);
   const dragging = useRef(false);
   const origin = useRef({ x: 0, y: 0 });
   const startPos = useRef({ x: 0, y: 0 });
 
+  // Mount animation
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(onClose, 220);
+  }, [onClose]);
+
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    // Only drag from the handle (the bar itself, not child buttons)
     if ((e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
     dragging.current = true;
@@ -73,33 +70,43 @@ export function FloatingPanel({
 
   return (
     <div
-      className={`absolute z-30 flex flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl ${className}`}
+      className={`floating-panel ${mounted ? 'floating-panel--visible' : ''} ${closing ? 'floating-panel--closing' : ''} ${className}`}
       style={{ width, left: pos.x, top: pos.y }}
     >
-      {/* ── Drag handle / title bar ─────────────────────────────────────── */}
+      {/* ── Drag handle / title bar ─────────────────────────────────── */}
       <div
-        className="flex h-8 shrink-0 cursor-grab items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 select-none active:cursor-grabbing"
+        className="floating-panel-header"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       >
-        <div className="flex items-center gap-1.5">
-          {icon && <span className="text-sm leading-none">{icon}</span>}
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-[var(--color-text-muted)]">
-            {title}
-          </span>
+        {/* Drag grip dots */}
+        <span className="floating-panel-grip" aria-hidden>
+          <span /><span /><span /><span /><span /><span />
+        </span>
+
+        <div className="floating-panel-title">
+          {icon && <span className="floating-panel-icon">{icon}</span>}
+          <span className="floating-panel-title-text">{title}</span>
         </div>
+
         <button
-          onClick={onClose}
+          onClick={handleClose}
           title="Close panel"
-          className="flex h-5 w-5 items-center justify-center rounded text-[var(--color-text-muted)] transition hover:bg-[var(--color-border)] hover:text-[var(--color-text)]"
+          className="floating-panel-close"
         >
-          ✕
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-3 w-3">
+            <line x1="1" y1="1" x2="13" y2="13" />
+            <line x1="13" y1="1" x2="1" y2="13" />
+          </svg>
         </button>
       </div>
 
-      {/* ── Panel body ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col" style={bodyStyle}>
+      {/* ── Accent line under header ────────────────────────────────── */}
+      <div className="floating-panel-accent-line" />
+
+      {/* ── Panel body ──────────────────────────────────────────────── */}
+      <div className="floating-panel-body flex flex-col" style={bodyStyle}>
         {children}
       </div>
     </div>

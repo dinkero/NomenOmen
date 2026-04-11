@@ -1172,3 +1172,1230 @@ main > * {
   padding: 1.75rem 1.5rem 1.5rem;
   text-align: center;
 }
+
+/* ==========================================================================
+   MAP SESSION UI — Redesigned Components
+   Glassmorphism + Fantasy theme for DmToolbar, SessionTopBar, SessionDock,
+   FloatingPanel
+   ========================================================================== */
+
+/* ── Keyframes for new map UI ──────────────────────────────────────────── */
+
+@keyframes map-ui-slide-down {
+  from { opacity: 0; transform: translateY(-12px); }
+  to   { opacity: 1; transform: translateY(0);     }
+}
+
+@keyframes map-ui-slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+@keyframes map-ui-slide-right {
+  from { opacity: 0; transform: translateX(18px); }
+  to   { opacity: 1; transform: translateX(0);    }
+}
+
+@keyframes map-ui-fade-out-up {
+  from { opacity: 1; transform: translateY(0);     }
+  to   { opacity: 0; transform: translateY(-10px); }
+}
+
+@keyframes map-ui-fade-out-down {
+  from { opacity: 1; transform: translateY(0);    }
+  to   { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes map-ui-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0)    scale(1);    }
+}
+
+@keyframes map-ui-panel-out {
+  from { opacity: 1; transform: translateY(0)    scale(1);    }
+  to   { opacity: 0; transform: translateY(10px) scale(0.97); }
+}
+
+@keyframes map-ui-tooltip-pop {
+  from { opacity: 0; transform: translateX(6px) scale(0.93); }
+  to   { opacity: 1; transform: translateX(0)   scale(1);    }
+}
+
+@keyframes map-ui-tooltip-up {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(0.93); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0)   scale(1);    }
+}
+
+@keyframes status-dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0.7); }
+  50%       { box-shadow: 0 0 0 5px rgba(52,211,153,0);  }
+}
+
+@keyframes leave-btn-hover {
+  from { gap: 6px; }
+  to   { gap: 8px; }
+}
+
+@keyframes orb-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ── SESSION TOPBAR ──────────────────────────────────────────────────────── */
+
+.session-topbar {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  z-index: 20;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  background: linear-gradient(
+    to bottom,
+    rgba(8, 11, 18, 0.96) 0%,
+    rgba(14, 19, 32, 0.90) 100%
+  );
+  border-bottom: 1px solid rgba(30, 40, 64, 0.8);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow:
+    0 1px 0 rgba(124,92,191,0.08),
+    0 4px 24px rgba(0,0,0,0.5);
+  animation: map-ui-slide-down 0.35s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+.session-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.session-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.session-topbar-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(30, 40, 64, 0.9);
+  flex-shrink: 0;
+}
+
+/* Campaign + map names */
+.session-topbar-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.session-topbar-campaign {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-topbar-mapname {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-topbar-mapname svg {
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+/* Role badges */
+.session-topbar-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.session-topbar-badge--dm {
+  background: rgba(201,168,76,0.12);
+  border: 1px solid rgba(201,168,76,0.25);
+  color: #e2bc5e;
+}
+
+.session-topbar-badge--player {
+  background: rgba(124,92,191,0.12);
+  border: 1px solid rgba(124,92,191,0.25);
+  color: #a78bfa;
+}
+
+.session-topbar-badge-orb {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.session-topbar-badge-orb--dm {
+  background: #c9a84c;
+  box-shadow: 0 0 6px rgba(201,168,76,0.8);
+}
+
+.session-topbar-badge-orb--player {
+  background: #7c5cbf;
+  box-shadow: 0 0 6px rgba(124,92,191,0.8);
+}
+
+/* Map selector */
+.session-topbar-map-selector {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-topbar-map-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(201,168,76,0.75);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.session-topbar-map-select-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.session-topbar-map-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(20,25,40,0.8);
+  border: 1px solid rgba(30,40,64,0.9);
+  border-radius: 6px;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 4px 24px 4px 8px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  max-width: 140px;
+}
+
+.session-topbar-map-select:focus,
+.session-topbar-map-select:hover {
+  border-color: rgba(124,92,191,0.5);
+  box-shadow: 0 0 0 2px rgba(124,92,191,0.12);
+}
+
+.session-topbar-map-caret {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+  color: var(--color-text-muted);
+  transition: transform 0.2s;
+}
+
+.session-topbar-map-caret--open {
+  transform: rotate(180deg);
+}
+
+/* DM info strip */
+.session-topbar-dm-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-topbar-dm-stat {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: rgba(232,228,217,0.55);
+}
+
+.session-topbar-dm-stat-label {
+  color: rgba(201,168,76,0.5);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
+.session-topbar-dm-dot {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: rgba(30,40,64,1);
+  flex-shrink: 0;
+}
+
+.session-topbar-dm-editing {
+  font-size: 10px;
+  color: #f59e0b;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Online status indicator */
+.session-topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.session-topbar-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 5px rgba(52,211,153,0.6);
+  transition: box-shadow 0.3s;
+}
+
+.session-topbar-status-dot--pulse {
+  animation: status-dot-pulse 0.6s ease-out;
+}
+
+.session-topbar-status-text {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(52,211,153,0.8);
+}
+
+/* Generic icon button (settings) */
+.session-topbar-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(30,40,64,0.8);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  flex-shrink: 0;
+}
+
+.session-topbar-icon-btn:hover {
+  background: rgba(30,40,64,0.9);
+  color: var(--color-text);
+  border-color: rgba(124,92,191,0.4);
+}
+
+/* ── Leave Session button (top-right) ────────────────────────────────────── */
+.session-topbar-leave {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(224, 82, 82, 0.3);
+  background: rgba(224, 82, 82, 0.08);
+  color: rgba(224, 82, 82, 0.8);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    gap 0.2s;
+  flex-shrink: 0;
+}
+
+.session-topbar-leave:hover {
+  background: rgba(224, 82, 82, 0.18);
+  color: #f87171;
+  border-color: rgba(224, 82, 82, 0.55);
+  box-shadow: 0 0 12px rgba(224, 82, 82, 0.2);
+  gap: 7px;
+}
+
+.session-topbar-leave--leaving {
+  opacity: 0;
+  transform: translateX(10px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+/* ── DM TOOLBAR ──────────────────────────────────────────────────────────── */
+
+.dm-toolbar {
+  /* wrapper — just positions the rail */
+}
+
+.dm-toolbar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 5px;
+  border-radius: 14px;
+  border: 1px solid rgba(30,40,64,0.9);
+  background: linear-gradient(
+    180deg,
+    rgba(14,19,32,0.97) 0%,
+    rgba(10,14,24,0.97) 100%
+  );
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(124,92,191,0.06),
+    0 8px 32px rgba(0,0,0,0.6),
+    inset 0 1px 0 rgba(255,255,255,0.04);
+  animation: map-ui-slide-right 0.4s cubic-bezier(0.22,1,0.36,1) both;
+  animation-delay: 0.1s;
+}
+
+.dm-toolbar-label {
+  font-family: var(--font-display);
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(201,168,76,0.6);
+  padding: 2px 0 4px;
+}
+
+.dm-toolbar-divider {
+  width: 22px;
+  height: 1px;
+  background: rgba(30,40,64,0.8);
+  margin: 2px 0;
+  border-radius: 1px;
+}
+
+.dm-toolbar-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dm-toolbar-active-label {
+  font-family: var(--font-ui);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(122,133,153,0.6);
+  padding: 4px 0 2px;
+  text-align: center;
+}
+
+/* Individual tool button wrapper (for tooltip positioning) */
+.dm-tool-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Tooltip — appears to the left */
+.dm-tool-tooltip {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(14,19,32,0.97);
+  border: 1px solid rgba(30,40,64,0.9);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: map-ui-tooltip-pop 0.18s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+.dm-tool-tooltip::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 5px solid transparent;
+  border-right: none;
+  border-left-color: rgba(30,40,64,0.9);
+}
+
+.dm-tool-tooltip-name {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.dm-tool-tooltip-shortcut {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(201,168,76,0.8);
+  background: rgba(201,168,76,0.08);
+  border: 1px solid rgba(201,168,76,0.2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  text-transform: uppercase;
+}
+
+/* Tool button */
+.dm-tool-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s,
+    transform 0.15s;
+  overflow: hidden;
+}
+
+.dm-tool-btn:hover {
+  background: rgba(30,40,64,0.7);
+  border-color: rgba(62,78,122,0.5);
+  transform: scale(1.07);
+}
+
+.dm-tool-btn--active {
+  background: rgba(var(--tool-color, 124,92,191), 0.12) !important;
+  border-color: color-mix(in srgb, var(--tool-color, #7c5cbf) 50%, transparent) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tool-color, #7c5cbf) 25%, transparent),
+    0 0 12px color-mix(in srgb, var(--tool-color, #7c5cbf) 20%, transparent),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  transform: scale(1.05);
+}
+
+/* Active indicator glowing orb */
+.dm-tool-active-orb {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  opacity: 0.9;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.dm-tool-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  transition: color 0.18s;
+}
+
+.dm-tool-icon--active {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.dm-tool-btn:not(.dm-tool-btn--active):hover .dm-tool-icon {
+  color: var(--color-text);
+}
+
+/* ── SESSION DOCK ────────────────────────────────────────────────────────── */
+
+.session-dock {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 14px 14px 0 0;
+  border: 1px solid rgba(30,40,64,0.9);
+  border-bottom: none;
+  background: linear-gradient(
+    to top,
+    rgba(14,19,32,0.98) 0%,
+    rgba(10,14,24,0.95) 100%
+  );
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(124,92,191,0.05),
+    0 -4px 24px rgba(0,0,0,0.5);
+  animation: map-ui-slide-up 0.4s cubic-bezier(0.22,1,0.36,1) both;
+  animation-delay: 0.15s;
+}
+
+.session-dock-mapname {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 110px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  letter-spacing: 0.04em;
+}
+
+.session-dock-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(30,40,64,0.9);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+/* Button wrapper for tooltip */
+.session-dock-btn-wrapper {
+  position: relative;
+}
+
+/* Tooltip — appears above */
+.session-dock-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgba(14,19,32,0.97);
+  border: 1px solid rgba(30,40,64,0.9);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-text);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  animation: map-ui-tooltip-up 0.18s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+.session-dock-tooltip::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-bottom: none;
+  border-top-color: rgba(30,40,64,0.9);
+}
+
+/* Dock button */
+.session-dock-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s,
+    transform 0.15s;
+  overflow: hidden;
+}
+
+.session-dock-btn:hover {
+  background: rgba(30,40,64,0.6);
+  border-color: rgba(62,78,122,0.4);
+  transform: translateY(-1px);
+}
+
+.session-dock-btn--active {
+  background: rgba(var(--dock-color, 124,92,191), 0.12) !important;
+  border-color: color-mix(in srgb, var(--dock-color, #7c5cbf) 50%, transparent) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dock-color, #7c5cbf) 20%, transparent),
+    0 0 10px color-mix(in srgb, var(--dock-color, #7c5cbf) 15%, transparent);
+}
+
+.session-dock-btn-icon {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  transition: color 0.18s;
+  flex-shrink: 0;
+}
+
+.session-dock-btn--active .session-dock-btn-icon {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.session-dock-btn:not(.session-dock-btn--active):hover .session-dock-btn-icon {
+  color: var(--color-text);
+}
+
+.session-dock-btn-label {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  transition: color 0.18s;
+}
+
+.session-dock-btn--active .session-dock-btn-label {
+  color: var(--color-text);
+}
+
+/* Active indicator dot at bottom of button */
+.session-dock-btn-indicator {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+/* ── FLOATING PANEL ──────────────────────────────────────────────────────── */
+
+.floating-panel {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(30,40,64,0.9);
+  background: linear-gradient(
+    160deg,
+    rgba(14,19,32,0.97) 0%,
+    rgba(10,14,24,0.97) 100%
+  );
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow:
+    0 0 0 1px rgba(124,92,191,0.07),
+    0 8px 40px rgba(0,0,0,0.65),
+    inset 0 1px 0 rgba(255,255,255,0.04);
+  /* Mount animation driven by --visible class */
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition:
+    opacity 0.22s cubic-bezier(0.22,1,0.36,1),
+    transform 0.22s cubic-bezier(0.22,1,0.36,1);
+}
+
+.floating-panel--visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.floating-panel--closing {
+  opacity: 0 !important;
+  transform: translateY(8px) scale(0.97) !important;
+}
+
+/* Header / drag handle */
+.floating-panel-header {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 8px 0 6px;
+  cursor: grab;
+  user-select: none;
+  background: rgba(20,25,40,0.5);
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.floating-panel-header:active {
+  cursor: grabbing;
+}
+
+/* Six-dot grip */
+.floating-panel-grip {
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(3, 3px);
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.3;
+  transition: opacity 0.15s;
+}
+
+.floating-panel-header:hover .floating-panel-grip {
+  opacity: 0.6;
+}
+
+.floating-panel-grip span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  display: block;
+}
+
+.floating-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.floating-panel-icon {
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.floating-panel-title-text {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(232,228,217,0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Close button */
+.floating-panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+  flex-shrink: 0;
+}
+
+.floating-panel-close:hover {
+  background: rgba(224,82,82,0.15);
+  color: #f87171;
+  border-color: rgba(224,82,82,0.3);
+}
+
+/* Accent gradient line under header */
+.floating-panel-accent-line {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(124,92,191,0.5) 30%,
+    rgba(201,168,76,0.3) 70%,
+    transparent 100%
+  );
+  flex-shrink: 0;
+}
+
+/* Body */
+.floating-panel-body {
+  /* content flows naturally */
+}
+
+
+/* ── SESSION DOCK ROOT (wraps tray + bar together) ───────────────────────── */
+
+/*
+  The dock used to be a single .session-dock element positioned at bottom-center.
+  Now it is wrapped in .session-dock-root so the grid tray can stack above it
+  while the whole unit stays anchored to the bottom center.
+*/
+.session-dock-root {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Override the old absolute positioning on the bar itself — it now flows
+   inside the root flex column instead. */
+.session-dock-root .session-dock {
+  position: static;
+  transform: none;
+  bottom: auto;
+  left: auto;
+  /* keep the existing rounded-top shape */
+}
+
+/* ── GRID PANEL TRAY ─────────────────────────────────────────────────────── */
+
+@keyframes grid-tray-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scaleY(0.94);
+    transform-origin: bottom center;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+    transform-origin: bottom center;
+  }
+}
+
+.session-dock-grid-tray {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  animation: grid-tray-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── GRID PANEL DRAWER (inside the tray) ────────────────────────────────── */
+
+.grid-panel-drawer {
+  width: 420px;
+  border-radius: 12px 12px 0 0;
+  border: 1px solid rgba(30, 40, 64, 0.9);
+  border-bottom: none;
+  background: linear-gradient(
+    160deg,
+    rgba(14, 19, 32, 0.98) 0%,
+    rgba(10, 14, 24, 0.98) 100%
+  );
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow:
+    0 0 0 1px rgba(96, 165, 250, 0.07),
+    0 -6px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  /* Entry animation driven by --visible class */
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.grid-panel-drawer--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Header ─────────────────────────────────────── */
+
+.grid-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  background: rgba(20, 25, 42, 0.6);
+  flex-shrink: 0;
+}
+
+.grid-panel-header-icon {
+  display: flex;
+  align-items: center;
+  color: #60a5fa;
+  opacity: 0.85;
+}
+
+.grid-panel-header-title {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(232, 228, 217, 0.75);
+  flex: 1;
+}
+
+.grid-panel-dirty-badge {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* Accent line under header */
+.grid-panel-accent {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(96, 165, 250, 0.5) 30%,
+    rgba(201, 168, 76, 0.25) 70%,
+    transparent 100%
+  );
+}
+
+/* ── Body — 3-column top row (Cell, Offset X, Offset Y) ── */
+
+.grid-panel-body {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  padding: 12px 14px 8px;
+  align-items: start;
+}
+
+/* Individual column */
+.grid-panel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 12px;
+  border-right: 1px solid rgba(30, 40, 64, 0.6);
+}
+
+.grid-panel-col:first-child {
+  padding-left: 0;
+}
+
+.grid-panel-col:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+/* ── Opacity — full-width row below the 3 cols ─────────── */
+
+.grid-panel-opacity-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid rgba(30, 40, 64, 0.5);
+}
+
+.grid-panel-opacity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.grid-panel-label {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.grid-panel-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.grid-panel-range {
+  font-size: 8px;
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+.grid-panel-value {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  color: #60a5fa;
+}
+
+/* +/- input row */
+.grid-panel-control {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.grid-panel-input {
+  width: 48px;
+  background: rgba(10, 14, 24, 0.8);
+  border: 1px solid rgba(30, 40, 64, 0.9);
+  border-radius: 5px;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  padding: 3px 4px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  /* Remove number input arrows */
+  -moz-appearance: textfield;
+}
+
+.grid-panel-input::-webkit-outer-spin-button,
+.grid-panel-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.grid-panel-input:focus {
+  border-color: rgba(96, 165, 250, 0.5);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.12);
+}
+
+.grid-panel-unit {
+  font-size: 9px;
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+.grid-panel-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid rgba(30, 40, 64, 0.8);
+  background: rgba(20, 25, 40, 0.6);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+
+.grid-panel-nudge:hover {
+  background: rgba(96, 165, 250, 0.12);
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+/* Sliders */
+.grid-panel-slider {
+  width: 100%;
+  accent-color: #60a5fa;
+  cursor: pointer;
+  height: 3px;
+}
+
+/* ── Footer ───────────────────────────────────── */
+
+.grid-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 14px 12px;
+  border-top: 1px solid rgba(30, 40, 64, 0.5);
+}
+
+.grid-panel-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, border-color 0.18s, box-shadow 0.18s, opacity 0.18s;
+}
+
+.grid-panel-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.grid-panel-btn--apply {
+  background: rgba(96, 165, 250, 0.15);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #93c5fd;
+}
+
+.grid-panel-btn--apply:not(:disabled):hover {
+  background: rgba(96, 165, 250, 0.25);
+  border-color: rgba(96, 165, 250, 0.6);
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.2);
+  color: #bfdbfe;
+}
+
+.grid-panel-btn--cancel {
+  background: transparent;
+  border: 1px solid rgba(30, 40, 64, 0.8);
+  color: var(--color-text-muted);
+}
+
+.grid-panel-btn--cancel:not(:disabled):hover {
+  background: rgba(224, 82, 82, 0.08);
+  border-color: rgba(224, 82, 82, 0.3);
+  color: #f87171;
+}
+
+.grid-panel-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(96, 165, 250, 0.3);
+  border-top-color: #60a5fa;
+  animation: rune-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+

@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// SessionTopBar — slim top bar overlay for the VTT game session — Phase 2
+// SessionTopBar — slim top bar overlay for the VTT game session — Redesigned
 //
-// Rendered as `absolute` positioned at the top of the map viewport container
-// so the PixiJS canvas fills the full viewport height behind it.
-// Backdrop-blur and semi-transparent background keep it legible over the map.
+// Glassmorphism panel with animated status indicators, role badges,
+// and polished map selector. A "Leave Session" back button sits top-right.
 // ---------------------------------------------------------------------------
 
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import type { SessionInfo } from './types';
 import type { GameMap } from '../../types';
@@ -23,140 +23,184 @@ export interface DmMapInfo {
 
 interface SessionTopBarProps {
   session: SessionInfo;
-  /** Full list of campaign maps — shown in the DM map selector. */
   maps?: GameMap[];
-  /** Called when the DM selects a different active map. */
   onMapChange?: (mapId: string | null) => void;
-  /** Called when the settings button is clicked. */
   onSettingsClick?: () => void;
-  /** DM-only diagnostic info shown in the top bar. */
   dmMapInfo?: DmMapInfo;
 }
 
-/** Compact badge used in the top bar. */
-function Badge({ label, value }: { label: string; value: string }) {
+function MapIcon() {
   return (
-    <span className="hidden items-center gap-1 text-xs text-[var(--color-text-muted)] sm:flex">
-      <span className="text-[var(--color-text-muted)] opacity-60">{label}</span>
-      <span className="font-medium text-[var(--color-text)]">{value}</span>
-    </span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+      <line x1="9" y1="3" x2="9" y2="18" />
+      <line x1="15" y1="6" x2="15" y2="21" />
+    </svg>
   );
 }
 
-export function SessionTopBar({
-  session,
-  maps,
-  onMapChange,
-  onSettingsClick,
-  dmMapInfo,
-}: SessionTopBarProps) {
-  const navigate = useNavigate();
+function SettingsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
 
-  // Use navigate() instead of <Link> so the navigation is programmatic.
-  // `replace: true` replaces the current history entry so the browser Back
-  // button doesn't loop back into the session, and ensures React Router
-  // performs a clean route transition (unmounts MapPage, mounts CampaignPage).
+function LeaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  );
+}
+
+export function SessionTopBar({ session, maps, onMapChange, onSettingsClick, dmMapInfo }: SessionTopBarProps) {
+  const navigate = useNavigate();
+  const [pulse, setPulse] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  // Subtle online pulse every 4s
+  useEffect(() => {
+    const t = setInterval(() => {
+      setPulse(true);
+      setTimeout(() => setPulse(false), 600);
+    }, 4000);
+    return () => clearInterval(t);
+  }, []);
+
   const handleBack = () => {
-    navigate(`/campaigns/${session.campaignId}`, { replace: true });
+    setLeaving(true);
+    setTimeout(() => {
+      navigate(`/campaigns/${session.campaignId}`, { replace: true });
+    }, 220);
   };
 
-  return (
-    <header className="absolute left-0 right-0 top-0 z-20 flex h-11 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 px-3 backdrop-blur-sm">
-      {/* ── Left: back button + names ──────────────────────────────────── */}
-      <div className="flex min-w-0 items-center gap-3">
-        <button
-          onClick={handleBack}
-          className="shrink-0 rounded border border-[var(--color-border)] px-2 py-1 text-xs transition hover:bg-[var(--color-surface-alt)]"
-          title="Back to campaign"
-          type="button"
-        >
-          ←
-        </button>
+  const selectedMapName = maps?.find(m => m.id === session.mapId)?.name ?? session.mapName;
 
-        {/* Campaign + map name */}
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-[10px] text-[var(--color-text-muted)]">
-            {session.campaignName}
+  return (
+    <header className="session-topbar">
+      {/* ── Left cluster ─────────────────────────────────────────────── */}
+      <div className="session-topbar-left">
+        {/* Campaign / map title */}
+        <div className="session-topbar-titles">
+          <span className="session-topbar-campaign">{session.campaignName}</span>
+          <span className="session-topbar-mapname">
+            <MapIcon />
+            {selectedMapName || '—'}
           </span>
-          <span className="truncate text-xs font-semibold leading-tight">{session.mapName}</span>
         </div>
 
-        {/* Separator */}
-        <span className="hidden h-5 w-px bg-[var(--color-border)] sm:block" />
+        {/* Vertical divider */}
+        <div className="session-topbar-sep" />
 
-        {/* Role badge — DM gets a highlighted indicator */}
+        {/* Role badge */}
         {session.isDm ? (
-          <span className="hidden shrink-0 items-center gap-1 sm:flex">
-            <span className="rounded bg-amber-500 bg-opacity-20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-100">
-              DM
-            </span>
+          <span className="session-topbar-badge session-topbar-badge--dm">
+            <span className="session-topbar-badge-orb session-topbar-badge-orb--dm" />
+            Dungeon Master
           </span>
         ) : (
-          <Badge label="Role:" value="Player" />
+          <span className="session-topbar-badge session-topbar-badge--player">
+            <span className="session-topbar-badge-orb session-topbar-badge-orb--player" />
+            Player
+          </span>
         )}
 
-        {/* DM-only: active map selector — moved here for quick access */}
+        {/* DM map selector */}
         {session.isDm && maps && maps.length > 0 && onMapChange && (
           <>
-            <span className="hidden h-5 w-px bg-[var(--color-border)] sm:block" />
-            <div className="hidden items-center gap-1.5 sm:flex">
-              <span className="text-[10px] text-amber-400 opacity-80">⊞ Map:</span>
-              <select
-                value={session.mapId ?? ''}
-                onChange={(e) => onMapChange(e.target.value || null)}
-                className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]"
-                title="Change active map (DM only)"
-              >
-                <option value="">— None —</option>
-                {maps.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+            <div className="session-topbar-sep hidden sm:block" />
+            <div className="session-topbar-map-selector hidden sm:flex">
+              <span className="session-topbar-map-label">
+                <MapIcon />
+                Map
+              </span>
+              <div className="session-topbar-map-select-wrapper">
+                <select
+                  value={session.mapId ?? ''}
+                  onChange={(e) => onMapChange(e.target.value || null)}
+                  className="session-topbar-map-select"
+                  title="Change active map (DM only)"
+                  onFocus={() => setMapOpen(true)}
+                  onBlur={() => setMapOpen(false)}
+                >
+                  <option value="">— None —</option>
+                  {maps.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </select>
+                <span className={`session-topbar-map-caret ${mapOpen ? 'session-topbar-map-caret--open' : ''}`}>
+                  <svg viewBox="0 0 10 6" fill="currentColor" className="h-2 w-2">
+                    <path d="M0 0l5 6 5-6z" />
+                  </svg>
+                </span>
+              </div>
             </div>
           </>
         )}
       </div>
 
-      {/* ── Right: DM diagnostic info + status + settings ──────────────── */}
-      <div className="flex shrink-0 items-center gap-2">
-        {/* DM diagnostic: grid + token info */}
+      {/* ── Right cluster ─────────────────────────────────────────────── */}
+      <div className="session-topbar-right">
+        {/* DM grid info strip */}
         {session.isDm && dmMapInfo && (
-          <div className="hidden items-center gap-2 text-[10px] text-[var(--color-text-muted)] sm:flex">
-            <span className="h-4 w-px bg-[var(--color-border)]" />
-            <span className="font-medium text-yellow-100 opacity-70">DM</span>
-            <span>
+          <div className="session-topbar-dm-info hidden sm:flex">
+            <span className="session-topbar-dm-stat">
+              <span className="session-topbar-dm-stat-label">Grid</span>
               {dmMapInfo.gridWidth}×{dmMapInfo.gridHeight}
             </span>
-            <span>cell {dmMapInfo.gridCellPx}px</span>
-            {dmMapInfo.gridOffsetX || dmMapInfo.gridOffsetY ? (
-              <span>
-                offset ({dmMapInfo.gridOffsetX},{dmMapInfo.gridOffsetY})
-              </span>
-            ) : null}
-            <span>
+            <span className="session-topbar-dm-dot" />
+            <span className="session-topbar-dm-stat">
+              <span className="session-topbar-dm-stat-label">Cell</span>
+              {dmMapInfo.gridCellPx}px
+            </span>
+            <span className="session-topbar-dm-dot" />
+            <span className="session-topbar-dm-stat">
               {dmMapInfo.tokenCount} token{dmMapInfo.tokenCount !== 1 ? 's' : ''}
             </span>
-            {dmMapInfo.gridEditing && <span className="text-amber-400">● Grid editing</span>}
+            {dmMapInfo.gridEditing && (
+              <>
+                <span className="session-topbar-dm-dot" />
+                <span className="session-topbar-dm-editing">● Grid Edit</span>
+              </>
+            )}
           </div>
         )}
 
-        {/* Online indicator */}
-        <span className="hidden items-center gap-1 text-xs text-green-400 sm:flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-          Online
-        </span>
+        {/* Online status */}
+        <div className="session-topbar-status">
+          <span className={`session-topbar-status-dot ${pulse ? 'session-topbar-status-dot--pulse' : ''}`} />
+          <span className="session-topbar-status-text hidden sm:inline">Live</span>
+        </div>
 
+        {/* Settings */}
         {onSettingsClick && (
-          <button
-            onClick={onSettingsClick}
-            title="Session settings"
-            className="flex h-7 w-7 items-center justify-center rounded border border-[var(--color-border)] text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
-          >
-            ⚙
-          </button>
+          <>
+            <div className="session-topbar-sep" />
+            <button onClick={onSettingsClick} title="Session settings" className="session-topbar-icon-btn">
+              <SettingsIcon />
+            </button>
+          </>
         )}
+
+        {/* Vertical separator */}
+        <div className="session-topbar-sep" />
+
+        {/* ── Leave Session button (top-right) ──────────────────────── */}
+        <button
+          onClick={handleBack}
+          title="Leave session — back to campaign lobby"
+          type="button"
+          className={`session-topbar-leave ${leaving ? 'session-topbar-leave--leaving' : ''}`}
+        >
+          <LeaveIcon />
+          <span className="hidden sm:inline">Leave</span>
+        </button>
       </div>
     </header>
   );

@@ -483,46 +483,68 @@ export function getPresetById(id: string): TokenPreset | undefined {
 //
 // Convert a react-icons component to a `data:image/svg+xml;base64,...` URL
 // that PixiJS can load as a texture via Assets.load().
-// The resulting string is passed as `imageUrl` when creating tokens so the
-// canvas sprite reflects the same icon shown in the Token Bar.
+//
+// We render at a high internal resolution (256 px) so the icon remains crisp
+// when PixiJS scales the sprite up to fill a grid cell.  The SVG only carries
+// the icon paths on a transparent background — the coloured circle, border,
+// and glow are painted by TokenSprite._render() using PixiJS Graphics so they
+// match the token-panel circles exactly.
 
 /**
- * Render a react-icons component to an SVG data URL.
+ * Render a react-icons component to a high-resolution SVG data URL.
  *
- * The icon is placed on a transparent background, sized to `size` pixels,
- * with the icon centred and scaled to fill the available area.
+ * The output is a 256 × 256 SVG containing only the icon paths on a
+ * transparent background.  TokenSprite draws the coloured circle underneath
+ * and clips the sprite to a circle mask, so the final result mirrors the
+ * token-panel circles exactly.
  *
- * We wrap the icon in a plain <svg> container with an explicit viewBox so
- * PixiJS receives a self-contained SVG with deterministic dimensions.
+ * We preserve the original icon viewBox so coordinate systems don't shift.
  */
-export function presetToImageUrl(preset: TokenPreset, size = 64): string {
-  // Render the icon SVG element to a string.
-  // react-icons renders its own <svg> element, so we get the raw SVG markup.
+export function presetToImageUrl(preset: TokenPreset, size = 256): string {
+  // Render the icon SVG element to a static markup string.
   const innerSvg = renderToStaticMarkup(
     createElement(preset.icon, { color: preset.iconColor, size }),
   );
 
-  // Extract only the inner content of the <svg> element (the <path> / <g> children)
-  // and re-wrap in a container with an explicit size and viewBox.
-  // This avoids nested <svg> issues in some PixiJS/browser combinations.
-  const pathsMatch = innerSvg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/);
-  const inner = pathsMatch ? pathsMatch[1] : innerSvg;
+  // react-icons uses fill="currentColor" / stroke="currentColor" on its paths.
+  // PixiJS does not resolve CSS `color` inheritance when loading SVG textures,
+  // so `currentColor` is treated as black.  We must replace every occurrence
+  // with the literal hex colour so the paths render correctly on the canvas.
+  const resolvedSvg = innerSvg
+    .replace(/fill="currentColor"/g, `fill="${preset.iconColor}"`)
+    .replace(/stroke="currentColor"/g, `stroke="${preset.iconColor}"`);
 
-  // Extract viewBox from the inner SVG so we preserve the icon's coordinate system
-  const viewBoxMatch = innerSvg.match(/viewBox="([^"]+)"/);
+  // Extract the inner content of the <svg> element (paths / groups).
+  const pathsMatch = resolvedSvg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/);
+  const inner = pathsMatch ? pathsMatch[1] : resolvedSvg;
+
+  // Preserve the icon's original viewBox so paths render correctly.
+  const viewBoxMatch = resolvedSvg.match(/viewBox="([^"]+)"/);
   const viewBox = viewBoxMatch ? viewBoxMatch[1] : `0 0 ${size} ${size}`;
 
-  const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">${inner}</svg>`;
+  // Build a self-contained, high-resolution SVG with explicit fill/stroke colours.
+  const wrapped = [
+    `<svg xmlns="http://www.w3.org/2000/svg"`,
+    ` width="${size}" height="${size}"`,
+    ` viewBox="${viewBox}"`,
+    ` fill="${preset.iconColor}"`,
+    ` shape-rendering="geometricPrecision"`,
+    ` text-rendering="optimizeLegibility"`,
+    `>`,
+    inner,
+    `</svg>`,
+  ].join('');
 
-  // Base64-encode and return as a data URL
+  // Base64-encode and return as a data URL.
   const b64 = btoa(unescape(encodeURIComponent(wrapped)));
   return `data:image/svg+xml;base64,${b64}`;
 }
 
 /**
- * Look up a preset by ID and return its SVG data URL, or null if not found.
+ * Look up a preset by ID and return its high-resolution SVG data URL,
+ * or null if the preset is not found.
  */
-export function getPresetImageUrl(presetId: string, size = 64): string | null {
+export function getPresetImageUrl(presetId: string, size = 256): string | null {
   const preset = getPresetById(presetId);
   if (!preset) return null;
   return presetToImageUrl(preset, size);
