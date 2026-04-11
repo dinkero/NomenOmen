@@ -749,6 +749,46 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     return () => window.removeEventListener('keydown', handler);
   }, [session.isDm]);
 
+  // DM tool keyboard shortcuts: S=select, W=wall, F=fog, L=light, E=eraser, P=ping
+  useEffect(() => {
+    if (!session.isDm) return;
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      switch (e.key) {
+        case 's':
+        case 'S':
+          setActiveTool('select');
+          break;
+        case 'w':
+        case 'W':
+          setActiveTool('wall');
+          break;
+        case 'f':
+        case 'F':
+          setActiveTool('fog');
+          break;
+        case 'l':
+        case 'L':
+          setActiveTool('light');
+          break;
+        case 'e':
+        case 'E':
+          setActiveTool('eraser');
+          break;
+        case 'p':
+        case 'P':
+          setActiveTool('ping');
+          break;
+        case 'Escape':
+          setActiveTool('select');
+          break;
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [session.isDm]);
+
   // ── DM grid settings panel ────────────────────────────────────────────────
   //
   // `gridPreview` — local override values while the panel is open;
@@ -766,12 +806,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     setSelectedWallId(null);
   }, [activeTool]);
 
-  const handleToolChange = useCallback(
-    (tool: DmTool) => {
-      setActiveTool(tool);
-    },
-    [],
-  );
+  const handleToolChange = useCallback((tool: DmTool) => {
+    setActiveTool(tool);
+  }, []);
 
   const handleGridPreview = useCallback((values: GridPreviewState) => {
     setGridPreview(values);
@@ -807,7 +844,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleGridCancel = useCallback(() => {
     setGridPreview(null);
     handleClosePanel('grid');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Fog / Wall / Light tool options ──────────────────────────────────────
@@ -1204,20 +1241,17 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gridPanelOpen]);
 
-  const handleTogglePanel = useCallback(
-    (id: OverlayPanelId) => {
-      setOpenPanels((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) {
-          next.delete(id);
-        } else {
-          next.add(id);
-        }
-        return next;
-      });
-    },
-    [],
-  );
+  const handleTogglePanel = useCallback((id: OverlayPanelId) => {
+    setOpenPanels((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
 
   const handleClosePanel = useCallback((id: OverlayPanelId) => {
     setOpenPanels((prev) => {
