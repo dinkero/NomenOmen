@@ -323,19 +323,22 @@ export class TokenSprite extends Container {
       : (TOKEN_COLORS[tokenType] ?? 0x888888);
 
     // ── Background circle ─────────────────────────────────────────────────
-    // Fill: tokenColor at ~10% alpha   → matches `${color}1a` CSS
-    // Stroke: tokenColor at 100% alpha → matches `border-2 border-[color]`
+    // Fill: near-black (app bg colour) — same for every token type
+    // Stroke: tokenColor at full opacity — the coloured ring is the identity
+    // Outer halo: tokenColor at very low alpha for a subtle glow aura
     this._bg.clear();
-    this._bg.setFillStyle({ color, alpha: 0.15 });
+
+    // Outer soft glow halo (barely visible, just enough to bleed colour)
+    this._bg.setFillStyle({ color, alpha: 0.06 });
+    this._bg.circle(cx, cy, r + 6);
+    this._bg.fill();
+
+    // Token color fill at 20% opacity — same hue as the border, darkened 80%
+    this._bg.setFillStyle({ color: 0x000000, alpha: 0.30 });
     this._bg.setStrokeStyle({ width: 3, color, alpha: 1 });
     this._bg.circle(cx, cy, r);
     this._bg.fill();
     this._bg.stroke();
-
-    // Outer soft glow halo (matches box-shadow hover glow in the panel)
-    this._bg.setFillStyle({ color, alpha: 0.08 });
-    this._bg.circle(cx, cy, r + 5);
-    this._bg.fill();
 
     // ── Selection ring ────────────────────────────────────────────────────
     // Two rings for depth, pulsed by the ticker
