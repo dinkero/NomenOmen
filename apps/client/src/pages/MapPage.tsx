@@ -583,6 +583,28 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         : undefined;
   const playerTokenId = playerToken?.id;
 
+  // DEBUG: Fog/vision diagnostic — remove after fixing
+  if (import.meta.env.DEV) {
+    console.debug('[MapPage] fog/vision diagnostic', {
+      isDm,
+      sessionIsDm: session.isDm,
+      userId,
+      myPlayer: myPlayer ? { userId: myPlayer.userId, characterId: myPlayer.characterId } : null,
+      myCharacterId,
+      playerTokenId,
+      playerTokenLabel: playerToken?.label,
+      tokenCount: tokens.length,
+      characterTokens: tokens
+        .filter((t) => t.tokenType === 'character')
+        .map((t) => ({ id: t.id, label: t.label, characterId: t.characterId, visible: t.visible })),
+      fogRegionCount: fogRegions.length,
+      campaignPlayers: (campaignQuery.data?.players ?? []).map((p) => ({
+        userId: p.userId,
+        characterId: p.characterId,
+      })),
+    });
+  }
+
   // ── Canvas interaction handlers ───────────────────────────────────────────
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
@@ -766,12 +788,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     setSelectedWallId(null);
   }, [activeTool]);
 
-  const handleToolChange = useCallback(
-    (tool: DmTool) => {
-      setActiveTool(tool);
-    },
-    [],
-  );
+  const handleToolChange = useCallback((tool: DmTool) => {
+    setActiveTool(tool);
+  }, []);
 
   const handleGridPreview = useCallback((values: GridPreviewState) => {
     setGridPreview(values);
@@ -807,7 +826,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleGridCancel = useCallback(() => {
     setGridPreview(null);
     handleClosePanel('grid');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Fog / Wall / Light tool options ──────────────────────────────────────
@@ -1204,20 +1223,17 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gridPanelOpen]);
 
-  const handleTogglePanel = useCallback(
-    (id: OverlayPanelId) => {
-      setOpenPanels((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) {
-          next.delete(id);
-        } else {
-          next.add(id);
-        }
-        return next;
-      });
-    },
-    [],
-  );
+  const handleTogglePanel = useCallback((id: OverlayPanelId) => {
+    setOpenPanels((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
 
   const handleClosePanel = useCallback((id: OverlayPanelId) => {
     setOpenPanels((prev) => {
@@ -1656,8 +1672,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     gridPreview?.gridOpacity ?? sessionGridOpacity ?? rtGridOpacity ?? map.gridOpacity;
 
   // Players only see visible tokens; DM sees all tokens (invisible ones rendered
-  // at reduced opacity inside TokenSprite).
-  const canvasTokens = session.isDm ? tokens : tokens.filter((t) => t.visible !== false);
+  // at reduced opacity inside TokenSprite).  The player's own token is always
+  // included — even if marked invisible — so the fog-of-war sight circle can
+  // be computed from its position.
+  const canvasTokens = session.isDm
+    ? tokens
+    : tokens.filter((t) => t.visible !== false || t.id === playerTokenId);
 
   return (
     <div

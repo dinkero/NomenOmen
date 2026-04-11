@@ -22,7 +22,7 @@
 //             existing light to delete it.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import {
   Application,
   Container,
@@ -114,6 +114,13 @@ export function MapCanvas({
   drawingCallbacks,
   incomingPings = [],
 }: MapCanvasProps) {
+  // Flips to `true` once the async PixiJS `app.init()` promise resolves and all
+  // layers (token, fog, wall, etc.) have been created and added to the stage.
+  // This is used as a dependency in the sync effects so they re-run after init,
+  // fixing a race condition where the fog layer exists but player sight hasn't
+  // been computed yet (because the sync effects ran before the init promise resolved).
+  const [pixiReady, setPixiReady] = useState(false);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const worldRef = useRef<Container | null>(null);
@@ -295,6 +302,21 @@ export function MapCanvas({
         fogLayerRef.current = fogLayer;
         fogLayer.sync(fogRegions);
 
+        // Immediately compute player sight during init so fog cutouts are
+        // visible as soon as the canvas appears.  The sync effects
+        // (triggered by `pixiReady`) will also run on the next render, but
+        // computing sight here avoids a single-frame flash of opaque fog.
+        if (!isDm && playerTokenId) {
+          const pt = tokens.find((t) => t.id === playerTokenId);
+          if (pt) {
+            const cx = (map.gridOffsetX ?? 0) + (pt.x + (pt.width ?? 1) / 2) * map.gridCellPx;
+            const cy = (map.gridOffsetY ?? 0) + (pt.y + (pt.height ?? 1) / 2) * map.gridCellPx;
+            const radiusPx = (30 / 5) * map.gridCellPx;
+            const poly = computeVisibilityPolygon(cx, cy, radiusPx, walls);
+            fogLayer.setPlayerSight(cx, cy, radiusPx, poly);
+          }
+        }
+
         // ── Wall layer (zIndex 40 — DM only, rendered always, alpha 0 for players)
         const wallLayer = new WallLayer();
         wallLayer.zIndex = 40;
@@ -326,6 +348,11 @@ export function MapCanvas({
         app.stage.on('pointerup', _onStagePointerUp);
         app.stage.on('pointerupoutside', _onStagePointerUp);
         app.stage.on('wheel', _onWheel as (e: FederatedWheelEvent) => void);
+
+        // Signal that PixiJS and all layers are ready.  The sync effects
+        // (tokens, fog, walls, etc.) include `pixiReady` in their deps so
+        // they re-run now that the layer refs are populated.
+        setPixiReady(true);
       });
 
     // ── Pointer helpers ────────────────────────────────────────────────────
@@ -765,6 +792,7 @@ export function MapCanvas({
 
     return () => {
       destroyed = true;
+      setPixiReady(false);
       resizeObs.disconnect();
       if (appRef.current) {
         appRef.current.destroy(true);
@@ -927,6 +955,15 @@ export function MapCanvas({
 
     // Update player sight in FogLayer whenever tokens or walls change.
     // For players (not DM), compute a wall-occluded visibility polygon around their token.
+    if (import.meta.env.DEV) {
+      console.debug('[MapCanvas] sight sync check', {
+        isDm,
+        playerTokenId,
+        tokenCount: tokens.length,
+        fogLayerExists: !!fogLayerRef.current,
+        foundPlayerToken: !!tokens.find((t) => t.id === playerTokenId),
+      });
+    }
     if (!isDm && playerTokenId && fogLayerRef.current) {
       const playerToken = tokens.find((t) => t.id === playerTokenId);
       if (playerToken) {
@@ -949,7 +986,7 @@ export function MapCanvas({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tokens, isDm, playerTokenId, map.gridCellPx, map.gridOffsetX, map.gridOffsetY]);
+  }, [tokens, isDm, playerTokenId, map.gridCellPx, map.gridOffsetX, map.gridOffsetY, pixiReady]);
 
   useEffect(() => {
     if (!tokenLayerRef.current) return;
@@ -960,13 +997,13 @@ export function MapCanvas({
       wallLayerRef.current.alpha = isDm ? 1 : 0;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerTokenId, isDm]);
+  }, [playerTokenId, isDm, pixiReady]);
 
   // ── Sync fog regions ─────────────────────────────────────────────────────
 
   useEffect(() => {
     fogLayerRef.current?.sync(fogRegions);
-  }, [fogRegions]);
+  }, [fogRegions, pixiReady]);
 
   // ── Sync walls ───────────────────────────────────────────────────────────
 
@@ -993,13 +1030,13 @@ export function MapCanvas({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walls]);
+  }, [walls, pixiReady]);
 
   // ── Sync light sources ───────────────────────────────────────────────────
 
   useEffect(() => {
     lightLayerRef.current?.sync(lightSources);
-  }, [lightSources]);
+  }, [lightSources, pixiReady]);
 
   // ── Incoming pings (from socket) ─────────────────────────────────────────
   // Each new entry in incomingPings triggers an animated ping on the canvas.
