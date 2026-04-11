@@ -11,6 +11,7 @@ import {
   srdSpells,
   srdItems,
   srdClasses,
+  srdClassFeatures,
   srdRaces,
   srdBackgrounds,
   srdFeats,
@@ -210,9 +211,7 @@ function toSrdConditionDto(row: typeof srdConditions.$inferSelect): SrdCondition
 
 // ── Spells ─────────────────────────────────────────────────────────────────
 
-export async function listSpells(
-  query: SrdSpellQuerySchema,
-): Promise<SrdSpellListResponse> {
+export async function listSpells(query: SrdSpellQuerySchema): Promise<SrdSpellListResponse> {
   const db = getDb();
 
   // Build WHERE conditions dynamically
@@ -222,21 +221,28 @@ export async function listSpells(
   if (query.school) whereConditions.push(ilike(srdSpells.school, `%${query.school}%`));
   if (query.concentration !== undefined)
     whereConditions.push(eq(srdSpells.concentration, query.concentration));
-  if (query.ritual !== undefined)
-    whereConditions.push(eq(srdSpells.ritual, query.ritual));
+  if (query.ritual !== undefined) whereConditions.push(eq(srdSpells.ritual, query.ritual));
 
   const offset = (query.page - 1) * query.limit;
 
-  const baseQuery = whereConditions.length > 0
-    ? db.select().from(srdSpells).where(and(...whereConditions))
-    : db.select().from(srdSpells);
+  const baseQuery =
+    whereConditions.length > 0
+      ? db
+          .select()
+          .from(srdSpells)
+          .where(and(...whereConditions))
+      : db.select().from(srdSpells);
 
   const rows = await baseQuery.limit(query.limit).offset(offset);
 
   // Count total (simplified — can be optimised with COUNT query if needed)
-  const allRows = whereConditions.length > 0
-    ? await db.select({ id: srdSpells.id }).from(srdSpells).where(and(...whereConditions))
-    : await db.select({ id: srdSpells.id }).from(srdSpells);
+  const allRows =
+    whereConditions.length > 0
+      ? await db
+          .select({ id: srdSpells.id })
+          .from(srdSpells)
+          .where(and(...whereConditions))
+      : await db.select({ id: srdSpells.id }).from(srdSpells);
 
   // If class filter provided, filter in memory (JSON contains query varies by DB)
   let filtered = rows;
@@ -265,9 +271,7 @@ export async function getSpell(spellId: string): Promise<SrdSpellResponse> {
 
 // ── Items ──────────────────────────────────────────────────────────────────
 
-export async function listItems(
-  query: SrdItemQuerySchema,
-): Promise<SrdItemListResponse> {
+export async function listItems(query: SrdItemQuerySchema): Promise<SrdItemListResponse> {
   const db = getDb();
 
   const whereConditions = [];
@@ -277,18 +281,23 @@ export async function listItems(
 
   const offset = (query.page - 1) * query.limit;
 
-  const rows = whereConditions.length > 0
-    ? await db
-        .select()
-        .from(srdItems)
-        .where(and(...whereConditions))
-        .limit(query.limit)
-        .offset(offset)
-    : await db.select().from(srdItems).limit(query.limit).offset(offset);
+  const rows =
+    whereConditions.length > 0
+      ? await db
+          .select()
+          .from(srdItems)
+          .where(and(...whereConditions))
+          .limit(query.limit)
+          .offset(offset)
+      : await db.select().from(srdItems).limit(query.limit).offset(offset);
 
-  const allRows = whereConditions.length > 0
-    ? await db.select({ id: srdItems.id }).from(srdItems).where(and(...whereConditions))
-    : await db.select({ id: srdItems.id }).from(srdItems);
+  const allRows =
+    whereConditions.length > 0
+      ? await db
+          .select({ id: srdItems.id })
+          .from(srdItems)
+          .where(and(...whereConditions))
+      : await db.select({ id: srdItems.id }).from(srdItems);
 
   return {
     items: rows.map(toSrdItemDto),
@@ -324,9 +333,7 @@ export async function getClass(classId: string): Promise<SrdClassResponse> {
 
 // ── Races ──────────────────────────────────────────────────────────────────
 
-export async function listRaces(query?: {
-  search?: string;
-}): Promise<{ races: SrdRace[] }> {
+export async function listRaces(query?: { search?: string }): Promise<{ races: SrdRace[] }> {
   const db = getDb();
 
   const rows = query?.search
@@ -365,9 +372,7 @@ export async function listBackgrounds(query?: {
   return { backgrounds: rows.map(toSrdBackgroundDto) };
 }
 
-export async function getBackground(
-  backgroundId: string,
-): Promise<{ background: SrdBackground }> {
+export async function getBackground(backgroundId: string): Promise<{ background: SrdBackground }> {
   const db = getDb();
   const row = await db.query.srdBackgrounds.findFirst({
     where: eq(srdBackgrounds.id, backgroundId),
@@ -378,9 +383,7 @@ export async function getBackground(
 
 // ── Feats ──────────────────────────────────────────────────────────────────
 
-export async function listFeats(query?: {
-  search?: string;
-}): Promise<{ feats: SrdFeat[] }> {
+export async function listFeats(query?: { search?: string }): Promise<{ feats: SrdFeat[] }> {
   const db = getDb();
 
   const rows = query?.search
@@ -419,13 +422,63 @@ export async function listConditions(query?: {
   return { conditions: rows.map(toSrdConditionDto) };
 }
 
-export async function getCondition(
-  conditionId: string,
-): Promise<{ condition: SrdCondition }> {
+export async function getCondition(conditionId: string): Promise<{ condition: SrdCondition }> {
   const db = getDb();
   const row = await db.query.srdConditions.findFirst({
     where: eq(srdConditions.id, conditionId),
   });
   if (!row) throw new NotFoundError('Condition not found');
   return { condition: toSrdConditionDto(row) };
+}
+
+// ── Class Features ──────────────────────────────────────────────────────────
+
+export interface SrdClassFeature {
+  id: string;
+  classId: string;
+  subclassName: string | null;
+  name: string;
+  level: number;
+  description: string | null;
+  hasUses: boolean;
+  usesFormula: string | null;
+  recharge: string;
+}
+
+function toSrdClassFeatureDto(row: typeof srdClassFeatures.$inferSelect): SrdClassFeature {
+  return {
+    id: row.id,
+    classId: row.classId,
+    subclassName: row.subclassName ?? null,
+    name: row.name,
+    level: row.level,
+    description: row.description ?? null,
+    hasUses: row.hasUses,
+    usesFormula: row.usesFormula ?? null,
+    recharge: row.recharge,
+  };
+}
+
+/**
+ * Return all class features for a given SRD class, optionally filtered to
+ * features first unlocked at a specific level (for the level-up wizard).
+ */
+export async function listClassFeatures(
+  classId: string,
+  opts?: { level?: number },
+): Promise<{ features: SrdClassFeature[] }> {
+  const db = getDb();
+
+  const whereConditions: ReturnType<typeof eq>[] = [eq(srdClassFeatures.classId, classId)];
+  if (opts?.level !== undefined) {
+    whereConditions.push(eq(srdClassFeatures.level, opts.level));
+  }
+
+  const rows = await db
+    .select()
+    .from(srdClassFeatures)
+    .where(and(...whereConditions))
+    .orderBy(srdClassFeatures.level, srdClassFeatures.name);
+
+  return { features: rows.map(toSrdClassFeatureDto) };
 }

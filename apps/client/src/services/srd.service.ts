@@ -39,8 +39,7 @@ export function listSpells(query?: SrdSpellQuery): Promise<SrdSpellListResponse>
     if (query.level !== undefined) params.set('level', String(query.level));
     if (query.school) params.set('school', query.school);
     if (query.class) params.set('class', query.class);
-    if (query.concentration !== undefined)
-      params.set('concentration', String(query.concentration));
+    if (query.concentration !== undefined) params.set('concentration', String(query.concentration));
     if (query.ritual !== undefined) params.set('ritual', String(query.ritual));
     if (query.search) params.set('search', query.search);
     if (query.page !== undefined) params.set('page', String(query.page));
@@ -99,4 +98,30 @@ export function listSrdBackgrounds(search?: string): Promise<{ backgrounds: unkn
 
 export function getSrdBackground(id: string): Promise<{ background: unknown }> {
   return apiFetch<{ background: unknown }>(`/srd/backgrounds/${id}`);
+}
+
+// ── Class Features ────────────────────────────────────────────────────────────
+
+export interface SrdClassFeature {
+  id: string;
+  classId: string;
+  subclassName: string | null;
+  name: string;
+  level: number;
+  description: string | null;
+  hasUses: boolean;
+  usesFormula: string | null;
+  recharge: string;
+}
+
+export function listClassFeatures(
+  classId: string,
+  opts?: { level?: number },
+): Promise<{ features: SrdClassFeature[] }> {
+  const params = new URLSearchParams();
+  if (opts?.level !== undefined) params.set('level', String(opts.level));
+  const qs = params.toString();
+  return apiFetch<{ features: SrdClassFeature[] }>(
+    `/srd/classes/${classId}/features${qs ? `?${qs}` : ''}`,
+  );
 }

@@ -87,3 +87,14 @@ export function useSrdBackground(id: string) {
     staleTime: 60 * 60 * 1000,
   });
 }
+
+// ── Class Features ────────────────────────────────────────────────────────────
+
+export function useSrdClassFeatures(classId: string, opts?: { level?: number }) {
+  return useQuery({
+    queryKey: ['srd', 'classes', classId, 'features', opts],
+    queryFn: () => srdService.listClassFeatures(classId, opts),
+    enabled: !!classId,
+    staleTime: 60 * 60 * 1000, // reference data
+  });
+}

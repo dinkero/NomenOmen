@@ -46,9 +46,7 @@ export function getCharacter(id: string): Promise<CharacterDetailResponse> {
   return apiFetch<CharacterDetailResponse>(`/characters/${id}`);
 }
 
-export function createCharacter(
-  input: CreateCharacterInput,
-): Promise<CharacterDetailResponse> {
+export function createCharacter(input: CreateCharacterInput): Promise<CharacterDetailResponse> {
   return apiFetch<CharacterDetailResponse>('/characters', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -111,9 +109,7 @@ export interface PdfImportPreview {
 }
 
 /** Submit a PDF file for parsing. Returns a job ID. */
-export async function submitPdfImport(
-  file: File,
-): Promise<PdfImportJobResponse> {
+export async function submitPdfImport(file: File): Promise<PdfImportJobResponse> {
   const { accessToken } = (await import('../stores/authStore')).useAuthStore.getState();
   const formData = new FormData();
   formData.append('file', file);
@@ -188,10 +184,7 @@ export function getSpellbook(id: string): Promise<{ spells: CharacterSpell[] }> 
   return apiFetch<{ spells: CharacterSpell[] }>(`/characters/${id}/spellbook`);
 }
 
-export function addSpell(
-  id: string,
-  input: AddSpellInput,
-): Promise<CharacterSpell> {
+export function addSpell(id: string, input: AddSpellInput): Promise<CharacterSpell> {
   return apiFetch<CharacterSpell>(`/characters/${id}/spellbook`, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -222,23 +215,16 @@ export function castSpell(
   spellId: string,
   slotLevel?: number,
 ): Promise<{ spellSlots: CharacterSpellSlot[] }> {
-  return apiFetch<{ spellSlots: CharacterSpellSlot[] }>(
-    `/characters/${id}/cast-spell/${spellId}`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ slotLevel }),
-    },
-  );
+  return apiFetch<{ spellSlots: CharacterSpellSlot[] }>(`/characters/${id}/cast-spell/${spellId}`, {
+    method: 'POST',
+    body: JSON.stringify({ slotLevel }),
+  });
 }
 
 // ── Milestone 2: Spell slots ───────────────────────────────────────────────
 
-export function getSpellSlots(
-  id: string,
-): Promise<{ spellSlots: CharacterSpellSlot[] }> {
-  return apiFetch<{ spellSlots: CharacterSpellSlot[] }>(
-    `/characters/${id}/spell-slots`,
-  );
+export function getSpellSlots(id: string): Promise<{ spellSlots: CharacterSpellSlot[] }> {
+  return apiFetch<{ spellSlots: CharacterSpellSlot[] }>(`/characters/${id}/spell-slots`);
 }
 
 export function updateSpellSlot(
@@ -257,10 +243,7 @@ export function getAttacks(id: string): Promise<{ attacks: CharacterAttack[] }> 
   return apiFetch<{ attacks: CharacterAttack[] }>(`/characters/${id}/attacks`);
 }
 
-export function createAttack(
-  id: string,
-  input: CreateAttackInput,
-): Promise<CharacterAttack> {
+export function createAttack(id: string, input: CreateAttackInput): Promise<CharacterAttack> {
   return apiFetch<CharacterAttack>(`/characters/${id}/attacks`, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -286,18 +269,11 @@ export function deleteAttack(id: string, attackId: string): Promise<void> {
 
 // ── Milestone 2: Resources ─────────────────────────────────────────────────
 
-export function getResources(
-  id: string,
-): Promise<{ resources: CharacterResource[] }> {
-  return apiFetch<{ resources: CharacterResource[] }>(
-    `/characters/${id}/resources`,
-  );
+export function getResources(id: string): Promise<{ resources: CharacterResource[] }> {
+  return apiFetch<{ resources: CharacterResource[] }>(`/characters/${id}/resources`);
 }
 
-export function createResource(
-  id: string,
-  input: CreateResourceInput,
-): Promise<CharacterResource> {
+export function createResource(id: string, input: CreateResourceInput): Promise<CharacterResource> {
   return apiFetch<CharacterResource>(`/characters/${id}/resources`, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -309,10 +285,10 @@ export function updateResource(
   resourceId: string,
   input: UpdateResourceInput,
 ): Promise<CharacterResource> {
-  return apiFetch<CharacterResource>(
-    `/characters/${id}/resources/${resourceId}`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-  );
+  return apiFetch<CharacterResource>(`/characters/${id}/resources/${resourceId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }
 
 export function deleteResource(id: string, resourceId: string): Promise<void> {
@@ -339,18 +315,11 @@ export function updateCurrencies(
 
 // ── Milestone 2: Features ──────────────────────────────────────────────────
 
-export function getFeatures(
-  id: string,
-): Promise<{ features: CharacterFeature[] }> {
-  return apiFetch<{ features: CharacterFeature[] }>(
-    `/characters/${id}/features`,
-  );
+export function getFeatures(id: string): Promise<{ features: CharacterFeature[] }> {
+  return apiFetch<{ features: CharacterFeature[] }>(`/characters/${id}/features`);
 }
 
-export function createFeature(
-  id: string,
-  input: CreateFeatureInput,
-): Promise<CharacterFeature> {
+export function createFeature(id: string, input: CreateFeatureInput): Promise<CharacterFeature> {
   return apiFetch<CharacterFeature>(`/characters/${id}/features`, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -362,10 +331,10 @@ export function updateFeature(
   featureId: string,
   input: UpdateFeatureInput,
 ): Promise<CharacterFeature> {
-  return apiFetch<CharacterFeature>(
-    `/characters/${id}/features/${featureId}`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-  );
+  return apiFetch<CharacterFeature>(`/characters/${id}/features/${featureId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }
 
 export function deleteFeature(id: string, featureId: string): Promise<void> {
@@ -380,10 +349,7 @@ export function getItems(id: string): Promise<{ items: CharacterItem[] }> {
   return apiFetch<{ items: CharacterItem[] }>(`/characters/${id}/items`);
 }
 
-export function addItem(
-  id: string,
-  input: AddItemInput,
-): Promise<CharacterItem> {
+export function addItem(id: string, input: AddItemInput): Promise<CharacterItem> {
   return apiFetch<CharacterItem>(`/characters/${id}/items`, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -409,12 +375,8 @@ export function deleteItem(id: string, itemId: string): Promise<void> {
 
 // ── Milestone 2: Proficiencies ─────────────────────────────────────────────
 
-export function getProficiencies(
-  id: string,
-): Promise<{ proficiencies: CharacterProficiency[] }> {
-  return apiFetch<{ proficiencies: CharacterProficiency[] }>(
-    `/characters/${id}/proficiencies`,
-  );
+export function getProficiencies(id: string): Promise<{ proficiencies: CharacterProficiency[] }> {
+  return apiFetch<{ proficiencies: CharacterProficiency[] }>(`/characters/${id}/proficiencies`);
 }
 
 export function addProficiency(
@@ -427,10 +389,7 @@ export function addProficiency(
   });
 }
 
-export function deleteProficiency(
-  id: string,
-  proficiencyId: string,
-): Promise<void> {
+export function deleteProficiency(id: string, proficiencyId: string): Promise<void> {
   return apiFetch<void>(`/characters/${id}/proficiencies/${proficiencyId}`, {
     method: 'DELETE',
   });
@@ -457,11 +416,17 @@ export function longRest(id: string): Promise<unknown> {
 
 // ── Milestone 2: Level up ─────────────────────────────────────────────────
 
+export interface LevelUpResult {
+  character: unknown;
+  newLevel: number;
+  hitPointsGained: number;
+}
+
 export function levelUp(
   id: string,
   opts: { classId?: string; hpRoll?: number; conScore?: number },
-): Promise<unknown> {
-  return apiFetch<unknown>(`/characters/${id}/level-up`, {
+): Promise<LevelUpResult> {
+  return apiFetch<LevelUpResult>(`/characters/${id}/level-up`, {
     method: 'POST',
     body: JSON.stringify(opts),
   });

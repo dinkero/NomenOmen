@@ -77,6 +77,19 @@ export default async function srdRoutes(app: FastifyInstance) {
     return reply.send(result);
   });
 
+  /**
+   * GET /srd/classes/:id/features
+   * Query: level (optional — filter to features unlocked at exactly this level)
+   */
+  app.get<{ Params: IdParam; Querystring: { level?: string } }>(
+    '/classes/:id/features',
+    async (request, reply) => {
+      const level = request.query.level !== undefined ? Number(request.query.level) : undefined;
+      const result = await srdService.listClassFeatures(request.params.id, { level });
+      return reply.send(result);
+    },
+  );
+
   // ── Races ──────────────────────────────────────────────────────────────────
 
   /**
