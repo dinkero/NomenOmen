@@ -366,7 +366,7 @@ export function LevelUpWizard({
         await createFeatureMutation.mutateAsync({
           name: feat.name,
           description: feat.description ?? undefined,
-          source: `${primaryClass?.className ?? ''} ${newClassLevel}`.trim(),
+          source: 'class',
           recharge: feat.recharge !== 'none' ? (feat.recharge as RechargeType) : undefined,
         });
       }
