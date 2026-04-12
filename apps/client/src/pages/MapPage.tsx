@@ -771,6 +771,46 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     return () => window.removeEventListener('keydown', handler);
   }, [session.isDm]);
 
+  // DM tool keyboard shortcuts: S=select, W=wall, F=fog, L=light, E=eraser, P=ping
+  useEffect(() => {
+    if (!session.isDm) return;
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      switch (e.key) {
+        case 's':
+        case 'S':
+          setActiveTool('select');
+          break;
+        case 'w':
+        case 'W':
+          setActiveTool('wall');
+          break;
+        case 'f':
+        case 'F':
+          setActiveTool('fog');
+          break;
+        case 'l':
+        case 'L':
+          setActiveTool('light');
+          break;
+        case 'e':
+        case 'E':
+          setActiveTool('eraser');
+          break;
+        case 'p':
+        case 'P':
+          setActiveTool('ping');
+          break;
+        case 'Escape':
+          setActiveTool('select');
+          break;
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [session.isDm]);
+
   // ── DM grid settings panel ────────────────────────────────────────────────
   //
   // `gridPreview` — local override values while the panel is open;
