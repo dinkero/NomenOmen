@@ -45,6 +45,8 @@ export class LightLayer extends Container {
 
   constructor(opts: LightLayerOptions) {
     super();
+    // Purely visual — never intercept pointer events.
+    this.eventMode = 'none';
     this._cellPx = opts.cellPx;
     this._preview = new Graphics();
     this._preview.zIndex = 100;

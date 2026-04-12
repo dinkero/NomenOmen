@@ -61,6 +61,13 @@ export interface SessionStoreState {
    * null = socket hasn't hydrated yet; consumers should fall back to HTTP data.
    */
   rtTokens: MapToken[] | null;
+  /**
+   * True once `hydrateMapState` has been called for the current map room.
+   * Consumers use this to decide whether the socket-maintained fog/wall/light
+   * arrays are authoritative or if they should fall back to HTTP-snapshot data.
+   * Reset to `false` on `clearMapState()` and `reset()`.
+   */
+  mapHydrated: boolean;
   /** Fog regions — hydrated from map:state, updated by fog:* events. */
   fogRegions: FogRegion[];
   /** Walls — hydrated from map:state, updated by wall:* events. */
@@ -259,6 +266,7 @@ const initialState: Omit<
   players: [],
   presence: [],
   rtTokens: null,
+  mapHydrated: false,
   fogRegions: [],
   walls: [],
   lightSources: [],
@@ -291,6 +299,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
   hydrateMapState: (payload) =>
     set({
       rtTokens: payload.tokens,
+      mapHydrated: true,
       fogRegions: payload.fogRegions,
       walls: payload.walls,
       lightSources: payload.lightSources,
@@ -435,6 +444,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
   clearMapState: () =>
     set({
       rtTokens: null,
+      mapHydrated: false,
       fogRegions: [],
       walls: [],
       lightSources: [],

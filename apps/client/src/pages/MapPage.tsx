@@ -461,14 +461,27 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const rtTokens = useSessionStore((s) => s.rtTokens);
   const chatMessages = useSessionStore((s) => s.chatMessages);
-  const fogRegions = useSessionStore((s) => s.fogRegions);
-  const walls = useSessionStore((s) => s.walls);
-  const lightSources = useSessionStore((s) => s.lightSources);
-  const terrainZones = useSessionStore((s) => s.terrainZones);
+  const mapHydrated = useSessionStore((s) => s.mapHydrated);
+  const rtFogRegions = useSessionStore((s) => s.fogRegions);
+  const rtWalls = useSessionStore((s) => s.walls);
+  const rtLightSources = useSessionStore((s) => s.lightSources);
+  const rtTerrainZones = useSessionStore((s) => s.terrainZones);
   const rtInitiative = useSessionStore((s) => s.rtInitiative);
   const combatActive = useSessionStore((s) => s.combatActive);
   const rtGridOpacity = useSessionStore((s) => s.rtGridOpacity);
   const storeAddToken = useSessionStore((s) => s.addToken);
+
+  // ── Hydration: seed store from HTTP data before socket hydrates ──────────
+  //
+  // Fog regions, walls, light sources, and terrain zones arrive in the HTTP
+  // response alongside tokens.  We use the HTTP data as a fallback so the
+  // canvas renders fog/walls immediately without waiting for the socket
+  // `map:state` event.  This prevents the brief flash of the unfogged map
+  // that players see when they first join the session.
+  //
+  // Once the socket sends `map:state`, `hydrateMapState` sets `mapHydrated`
+  // to true and overwrites all store arrays atomically — from that point on
+  // the socket is authoritative.
 
   // Seed sessionStore.rtTokens from HTTP data the first time it arrives
   // (before socket joins).  We check rtTokens === null to avoid overwriting
@@ -480,6 +493,15 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.tokens]);
+
+  // Use HTTP fog/wall/light/terrain as fallback until the socket hydrates.
+  // `mapHydrated` is set to true by `hydrateMapState` (triggered by socket
+  // `map:state`).  Until then, prefer the HTTP snapshot so the fog is drawn
+  // from the very first frame — preventing a brief flash of the unfogged map.
+  const fogRegions = mapHydrated ? rtFogRegions : (data?.fogRegions ?? rtFogRegions);
+  const walls = mapHydrated ? rtWalls : (data?.walls ?? rtWalls);
+  const lightSources = mapHydrated ? rtLightSources : (data?.lightSources ?? rtLightSources);
+  const terrainZones = mapHydrated ? rtTerrainZones : (data?.terrainZones ?? rtTerrainZones);
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
 
@@ -582,28 +604,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           tokens.find((t) => t.tokenType === 'character' && t.characterId !== null)
         : undefined;
   const playerTokenId = playerToken?.id;
-
-  // DEBUG: Fog/vision diagnostic — remove after fixing
-  if (import.meta.env.DEV) {
-    console.debug('[MapPage] fog/vision diagnostic', {
-      isDm,
-      sessionIsDm: session.isDm,
-      userId,
-      myPlayer: myPlayer ? { userId: myPlayer.userId, characterId: myPlayer.characterId } : null,
-      myCharacterId,
-      playerTokenId,
-      playerTokenLabel: playerToken?.label,
-      tokenCount: tokens.length,
-      characterTokens: tokens
-        .filter((t) => t.tokenType === 'character')
-        .map((t) => ({ id: t.id, label: t.label, characterId: t.characterId, visible: t.visible })),
-      fogRegionCount: fogRegions.length,
-      campaignPlayers: (campaignQuery.data?.players ?? []).map((p) => ({
-        userId: p.userId,
-        characterId: p.characterId,
-      })),
-    });
-  }
 
   // ── Canvas interaction handlers ───────────────────────────────────────────
 

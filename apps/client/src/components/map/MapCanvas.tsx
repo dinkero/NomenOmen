@@ -955,15 +955,6 @@ export function MapCanvas({
 
     // Update player sight in FogLayer whenever tokens or walls change.
     // For players (not DM), compute a wall-occluded visibility polygon around their token.
-    if (import.meta.env.DEV) {
-      console.debug('[MapCanvas] sight sync check', {
-        isDm,
-        playerTokenId,
-        tokenCount: tokens.length,
-        fogLayerExists: !!fogLayerRef.current,
-        foundPlayerToken: !!tokens.find((t) => t.id === playerTokenId),
-      });
-    }
     if (!isDm && playerTokenId && fogLayerRef.current) {
       const playerToken = tokens.find((t) => t.id === playerTokenId);
       if (playerToken) {

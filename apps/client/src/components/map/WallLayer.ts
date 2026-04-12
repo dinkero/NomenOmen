@@ -59,6 +59,8 @@ export class WallLayer extends Container {
 
   constructor(_opts?: WallLayerOptions) {
     super();
+    // Purely visual — never intercept pointer events.
+    this.eventMode = 'none';
     this._preview = new Graphics();
     this._preview.zIndex = 100;
     this.sortableChildren = true;

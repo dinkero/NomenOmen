@@ -38,6 +38,8 @@ export class GridLayer extends Container {
 
   constructor(opts: GridLayerOptions) {
     super();
+    // Purely visual — never intercept pointer events.
+    this.eventMode = 'none';
     this._opts = {
       color: 0x444466,
       alpha: 0.45,

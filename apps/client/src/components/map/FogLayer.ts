@@ -86,6 +86,11 @@ export class FogLayer extends Container {
     this._isDm = opts.isDm;
     this.sortableChildren = true;
 
+    // The fog layer is purely visual — it should never intercept pointer events.
+    // Setting eventMode='none' tells PixiJS to skip this entire subtree during
+    // hit testing, allowing clicks to pass through to tokens underneath.
+    this.eventMode = 'none';
+
     // DM containers
     this._dmHiddenContainer = new Container();
     this._dmHiddenContainer.zIndex = 1;
