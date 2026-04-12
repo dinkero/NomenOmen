@@ -45,6 +45,11 @@ export function gridToPixel(
 /**
  * Snap a raw pixel position to the nearest grid cell's top-left corner,
  * accounting for the grid offset.
+ *
+ * The final Math.round call ensures the result is an exact integer,
+ * eliminating floating-point rounding noise that would cause adjacent wall
+ * segments to share a logical grid point but have non-identical coordinates
+ * (e.g. 140 vs 140.00000000000003), leaving micro-gaps in rendered walls.
  */
 export function snapToGrid(
   px: number,
@@ -54,8 +59,8 @@ export function snapToGrid(
   offsetY = 0,
 ): { px: number; py: number } {
   return {
-    px: Math.round((px - offsetX) / cellPx) * cellPx + offsetX,
-    py: Math.round((py - offsetY) / cellPx) * cellPx + offsetY,
+    px: Math.round(Math.round((px - offsetX) / cellPx) * cellPx + offsetX),
+    py: Math.round(Math.round((py - offsetY) / cellPx) * cellPx + offsetY),
   };
 }
 
