@@ -2,28 +2,24 @@
 // FogLayer — renders fog-of-war regions on the map canvas
 //
 // Architecture:
-//   ┌─ FogLayer (Container, sortableChildren)
+//   ┌─ FogLayer (Container, sortableChildren, eventMode='none')
 //   │
 //   ├─ For DM:
 //   │    ├─ _dmHiddenContainer   — hidden regions, 55% alpha dark fill  (zIndex 1)
 //   │    └─ _dmRevealedContainer — revealed regions, light-blue tint    (zIndex 2)
 //   │
 //   └─ For Players:
-//        ├─ _visibleMask  — Graphics with revealed regions + sight circle;
-//        │                  added to tree at alpha=0 (invisible but required
-//        │                  by PixiJS for masking to work)
-//        └─ _fogContainer — hidden fog fills, opaque                    (zIndex 1)
-//             └─ setMask({ mask: _visibleMask, inverse: true })
-//                Inverse stencil mask: fog is suppressed wherever the
-//                mask draws (revealed areas + sight circle).
+//        └─ _playerFogGroup — Container with cacheAsTexture(true)
+//             ├─ _fogContainer   — hidden fog fills, opaque
+//             └─ _eraseContainer — revealed regions + sight polygon,
+//                                  blendMode='erase' (punches holes)
 //
-// Why stencil mask instead of erase blend mode:
-//   In PixiJS v8, blendMode='erase' only erases alpha from an off-screen
-//   RenderTexture. The default isRenderGroup=true (without cacheAsTexture)
-//   renders DIRECTLY into the current render target with no intermediate
-//   texture — so erase has no effect and draws a solid shape instead.
-//   The inverse stencil mask uses the GPU stencil buffer, which works
-//   correctly in this scenario.
+// Player fog rendering:
+//   The _playerFogGroup uses cacheAsTexture(true) which renders all its
+//   children into an off-screen RenderTexture.  Within that texture, the
+//   erase blend mode works: _eraseContainer's shapes subtract alpha from
+//   the fog fills drawn by _fogContainer.  The result is opaque fog with
+//   transparent holes where revealed regions and the player's sight area are.
 //
 // Coordinate system: world pixels.
 // zIndex: 30 (above grid=10, tokens=20, below DM-only WallLayer=40)
@@ -63,15 +59,16 @@ export class FogLayer extends Container {
 
   // ── Player-only ───────────────────────────────────────────────────────────
   private _playerFogSprites = new Map<string, Graphics>();
+  /** Off-screen render group — cacheAsTexture enables erase blend mode. */
+  private _playerFogGroup: Container;
+  /** Contains the opaque hidden-fog fills. */
   private _fogContainer: Container;
-  /**
-   * Graphics used as an inverse stencil mask on _fogContainer.
-   * Contains all revealed-region shapes + the sight circle.
-   * Alpha is 0 so it is invisible; it is still processed for masking.
-   */
-  private _visibleMask: Graphics;
+  /** Contains erase shapes (revealed regions + sight). blendMode='erase'. */
+  private _eraseContainer: Container;
+  /** Single Graphics used for all erase shapes (revealed + sight). */
+  private _eraseGraphics: Graphics;
 
-  /** Last synced region list, needed for sight-only mask rebuilds. */
+  /** Last synced region list, needed for sight-only erase rebuilds. */
   private _lastRegions: FogRegion[] = [];
   /** Current player sight circle parameters (fallback when no polygon set). */
   private _sight = { cx: 0, cy: 0, r: 0 };
@@ -86,9 +83,7 @@ export class FogLayer extends Container {
     this._isDm = opts.isDm;
     this.sortableChildren = true;
 
-    // The fog layer is purely visual — it should never intercept pointer events.
-    // Setting eventMode='none' tells PixiJS to skip this entire subtree during
-    // hit testing, allowing clicks to pass through to tokens underneath.
+    // Purely visual — never intercept pointer events.
     this.eventMode = 'none';
 
     // DM containers
@@ -97,12 +92,23 @@ export class FogLayer extends Container {
     this._dmRevealedContainer = new Container();
     this._dmRevealedContainer.zIndex = 2;
 
-    // Player containers + mask
+    // Player containers
+    this._playerFogGroup = new Container();
+    this._playerFogGroup.sortableChildren = true;
+    this._playerFogGroup.zIndex = 1;
+
     this._fogContainer = new Container();
-    this._fogContainer.zIndex = 1;
-    this._visibleMask = new Graphics();
-    this._visibleMask.zIndex = 0;
-    this._visibleMask.alpha = 0; // invisible but required in tree for masking
+    this._fogContainer.zIndex = 0;
+
+    this._eraseContainer = new Container();
+    this._eraseContainer.zIndex = 1;
+    this._eraseContainer.blendMode = 'erase';
+
+    this._eraseGraphics = new Graphics();
+    this._eraseContainer.addChild(this._eraseGraphics);
+
+    this._playerFogGroup.addChild(this._fogContainer);
+    this._playerFogGroup.addChild(this._eraseContainer);
 
     this._preview = new Graphics();
     this._preview.zIndex = 100;
@@ -113,14 +119,19 @@ export class FogLayer extends Container {
   /** Rebuild the display tree for the current isDm state. */
   private _applyLayout() {
     this.removeChildren();
+
+    // Disable cacheAsTexture when switching away from player mode
+    // so we don't leave a stale texture around.
+    this._playerFogGroup.cacheAsTexture(false);
+
     if (this._isDm) {
       this.addChild(this._dmHiddenContainer);
       this.addChild(this._dmRevealedContainer);
     } else {
-      // Mask object MUST be in the display tree for PixiJS stencil masking
-      this.addChild(this._visibleMask);
-      this.addChild(this._fogContainer);
-      this._fogContainer.setMask({ mask: this._visibleMask, inverse: true });
+      // cacheAsTexture creates an intermediate RenderTexture which makes
+      // blendMode='erase' on _eraseContainer work correctly.
+      this._playerFogGroup.cacheAsTexture(true);
+      this.addChild(this._playerFogGroup);
     }
     this.addChild(this._preview);
   }
@@ -239,26 +250,34 @@ export class FogLayer extends Container {
       }
     }
 
-    // Rebuild the inverse mask (revealed regions + sight circle)
-    this._rebuildVisibleMask(regions);
+    // Rebuild the erase shapes (revealed regions + sight)
+    this._rebuildEraseGraphics(regions);
+
+    // Mark the cached texture dirty so PixiJS re-renders it.
+    this._playerFogGroup.updateCacheTexture();
   }
 
-  /** Redraw _visibleMask from revealed regions + current sight polygon/circle. */
-  private _rebuildVisibleMask(regions: FogRegion[]) {
-    const g = this._visibleMask;
+  /**
+   * Redraw _eraseGraphics with revealed regions + current sight polygon/circle.
+   * These shapes use blendMode='erase' to punch transparent holes in the fog.
+   */
+  private _rebuildEraseGraphics(regions: FogRegion[]) {
+    const g = this._eraseGraphics;
     g.clear();
+
+    // Draw revealed regions as erase shapes
     for (const region of regions) {
       if (region.revealed) {
         _drawShape(g, region.shape, region.points);
         g.fill({ color: 0xffffff, alpha: 1.0 });
       }
     }
+
+    // Draw player sight as erase shape
     if (this._sightPolygon && this._sightPolygon.length >= 3) {
-      // Draw visibility polygon (wall-occluded sight area)
       _drawPolygon(g, this._sightPolygon);
       g.fill({ color: 0xffffff, alpha: 1.0 });
     } else if (this._sight.r > 0) {
-      // Fallback: plain circle (no walls)
       g.circle(this._sight.cx, this._sight.cy, this._sight.r);
       g.fill({ color: 0xffffff, alpha: 1.0 });
     }
@@ -274,13 +293,16 @@ export class FogLayer extends Container {
     if (this._isDm) return;
     this._sight = { cx, cy, r: radiusPx };
     this._sightPolygon = polygon && polygon.length >= 3 ? polygon : null;
-    this._rebuildVisibleMask(this._lastRegions);
+    this._rebuildEraseGraphics(this._lastRegions);
+    // Mark dirty so the cache texture is re-rendered with the new sight.
+    this._playerFogGroup.updateCacheTexture();
   }
 
   clearPlayerSight() {
     this._sight = { cx: 0, cy: 0, r: 0 };
     this._sightPolygon = null;
-    this._rebuildVisibleMask(this._lastRegions);
+    this._rebuildEraseGraphics(this._lastRegions);
+    this._playerFogGroup.updateCacheTexture();
   }
 
   // ── Drawing preview ───────────────────────────────────────────────────────
