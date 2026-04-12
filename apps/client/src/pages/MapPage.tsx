@@ -462,26 +462,35 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const rtTokens = useSessionStore((s) => s.rtTokens);
   const chatMessages = useSessionStore((s) => s.chatMessages);
   const mapHydrated = useSessionStore((s) => s.mapHydrated);
-  const rtFogRegions = useSessionStore((s) => s.fogRegions);
-  const rtWalls = useSessionStore((s) => s.walls);
-  const rtLightSources = useSessionStore((s) => s.lightSources);
-  const rtTerrainZones = useSessionStore((s) => s.terrainZones);
+  const fogRegions = useSessionStore((s) => s.fogRegions);
+  const walls = useSessionStore((s) => s.walls);
+  const lightSources = useSessionStore((s) => s.lightSources);
+  const terrainZones = useSessionStore((s) => s.terrainZones);
   const rtInitiative = useSessionStore((s) => s.rtInitiative);
   const combatActive = useSessionStore((s) => s.combatActive);
   const rtGridOpacity = useSessionStore((s) => s.rtGridOpacity);
   const storeAddToken = useSessionStore((s) => s.addToken);
+  const storeAddFogRegion = useSessionStore((s) => s.addFogRegion);
+  const storeAddWall = useSessionStore((s) => s.addWall);
+  const storeAddLightSource = useSessionStore((s) => s.addLightSource);
+  const storeAddTerrainZone = useSessionStore((s) => s.addTerrainZone);
 
   // ── Hydration: seed store from HTTP data before socket hydrates ──────────
   //
   // Fog regions, walls, light sources, and terrain zones arrive in the HTTP
-  // response alongside tokens.  We use the HTTP data as a fallback so the
-  // canvas renders fog/walls immediately without waiting for the socket
-  // `map:state` event.  This prevents the brief flash of the unfogged map
-  // that players see when they first join the session.
+  // response alongside tokens.  We seed the sessionStore from the HTTP
+  // snapshot so the canvas renders fog/walls/lights immediately without
+  // waiting for the socket `map:state` event.  Each `add*` action is
+  // idempotent (skips duplicates by ID), so seeding is safe even if the
+  // socket hydration has already arrived.
   //
-  // Once the socket sends `map:state`, `hydrateMapState` sets `mapHydrated`
-  // to true and overwrites all store arrays atomically — from that point on
-  // the socket is authoritative.
+  // Once the socket sends `map:state`, `hydrateMapState` atomically replaces
+  // all store arrays — from that point on the socket is the sole authority.
+  //
+  // Components read fog/walls/lights/terrain DIRECTLY from the store at all
+  // times.  There is no conditional fallback to HTTP data.  This ensures
+  // incremental socket events (fog:create, fog:update, etc.) always mutate
+  // the same data source the canvas is reading.
 
   // Seed sessionStore.rtTokens from HTTP data the first time it arrives
   // (before socket joins).  We check rtTokens === null to avoid overwriting
@@ -494,14 +503,17 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.tokens]);
 
-  // Use HTTP fog/wall/light/terrain as fallback until the socket hydrates.
-  // `mapHydrated` is set to true by `hydrateMapState` (triggered by socket
-  // `map:state`).  Until then, prefer the HTTP snapshot so the fog is drawn
-  // from the very first frame — preventing a brief flash of the unfogged map.
-  const fogRegions = mapHydrated ? rtFogRegions : (data?.fogRegions ?? rtFogRegions);
-  const walls = mapHydrated ? rtWalls : (data?.walls ?? rtWalls);
-  const lightSources = mapHydrated ? rtLightSources : (data?.lightSources ?? rtLightSources);
-  const terrainZones = mapHydrated ? rtTerrainZones : (data?.terrainZones ?? rtTerrainZones);
+  // Seed fog/walls/lights/terrain from HTTP snapshot before socket hydrates.
+  // Only seed when the store hasn't been hydrated by the socket yet — once
+  // `mapHydrated` is true the socket data is authoritative.
+  useEffect(() => {
+    if (mapHydrated) return; // socket already hydrated — don't overwrite
+    if (data?.fogRegions) data.fogRegions.forEach((r) => storeAddFogRegion(r));
+    if (data?.walls) data.walls.forEach((w) => storeAddWall(w));
+    if (data?.lightSources) data.lightSources.forEach((l) => storeAddLightSource(l));
+    if (data?.terrainZones) data.terrainZones.forEach((z) => storeAddTerrainZone(z));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.fogRegions, data?.walls, data?.lightSources, data?.terrainZones]);
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
 

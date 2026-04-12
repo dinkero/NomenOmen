@@ -990,6 +990,15 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerTokenId, isDm, pixiReady]);
 
+  // Keep FogLayer role mode in sync with live auth/session state.
+  // The layer is created once per map.id; if isDm flips after reconnect/auth
+  // refresh, the fog layout must be rebuilt and re-synced for the new role.
+  useEffect(() => {
+    if (!fogLayerRef.current) return;
+    fogLayerRef.current.setIsDm(isDm);
+    fogLayerRef.current.sync(fogRegions);
+  }, [isDm, fogRegions, pixiReady]);
+
   // ── Sync fog regions ─────────────────────────────────────────────────────
 
   useEffect(() => {

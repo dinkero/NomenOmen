@@ -328,14 +328,42 @@ export function useSessionSocket({
     // ── Fog handlers ───────────────────────────────────────────────────────
 
     const handleFogCreate = (payload: FogCreatePayload) => {
+      if (import.meta.env.DEV) {
+        const s = useSessionStore.getState();
+        console.debug('[useSessionSocket:fog] fog:create', {
+          mapId: payload.mapId,
+          mapHydrated: s.mapHydrated,
+          beforeCount: s.fogRegions.length,
+          fogRegionId: payload.fogRegion.id,
+        });
+      }
       useSessionStore.getState().addFogRegion(payload.fogRegion);
     };
 
     const handleFogUpdate = (payload: FogUpdatePayload) => {
+      if (import.meta.env.DEV) {
+        const s = useSessionStore.getState();
+        console.debug('[useSessionSocket:fog] fog:update', {
+          mapId: payload.mapId,
+          mapHydrated: s.mapHydrated,
+          currentCount: s.fogRegions.length,
+          fogRegionId: payload.fogRegionId,
+          changedKeys: Object.keys(payload.changes),
+        });
+      }
       useSessionStore.getState().patchFogRegion(payload.fogRegionId, payload.changes);
     };
 
     const handleFogDelete = (payload: FogDeletePayload) => {
+      if (import.meta.env.DEV) {
+        const s = useSessionStore.getState();
+        console.debug('[useSessionSocket:fog] fog:delete', {
+          mapId: payload.mapId,
+          mapHydrated: s.mapHydrated,
+          beforeCount: s.fogRegions.length,
+          fogRegionId: payload.fogRegionId,
+        });
+      }
       useSessionStore.getState().removeFogRegion(payload.fogRegionId);
     };
 

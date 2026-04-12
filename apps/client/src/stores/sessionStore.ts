@@ -361,9 +361,23 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
     }),
 
   patchFogRegion: (fogRegionId, changes) =>
-    set((state) => ({
-      fogRegions: state.fogRegions.map((r) => (r.id === fogRegionId ? { ...r, ...changes } : r)),
-    })),
+    set((state) => {
+      const nextFogRegions = state.fogRegions.map((r) =>
+        r.id === fogRegionId ? { ...r, ...changes } : r,
+      );
+      if (import.meta.env.DEV) {
+        const before = state.fogRegions.find((r) => r.id === fogRegionId);
+        const after = nextFogRegions.find((r) => r.id === fogRegionId);
+        console.debug('[sessionStore:fog] patchFogRegion', {
+          fogRegionId,
+          found: !!before,
+          beforeRevealed: before?.revealed,
+          afterRevealed: after?.revealed,
+          changedKeys: Object.keys(changes),
+        });
+      }
+      return { fogRegions: nextFogRegions };
+    }),
 
   removeFogRegion: (fogRegionId) =>
     set((state) => ({
