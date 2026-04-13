@@ -172,6 +172,9 @@ export type {
   CombatEndedPayload,
   MapPingPayload,
   MapPingBroadcast,
+  TokenHpEntry,
+  TokenHpUpdatePayload,
+  TokenHpBroadcastPayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -339,6 +342,8 @@ export {
   initiativeSetPayloadSchema,
   combatStartPayloadSchema,
   combatEndPayloadSchema,
+  tokenHpEntrySchema,
+  tokenHpUpdatePayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,

@@ -121,18 +121,22 @@ import type {
   LightToolOptions,
   DrawingCallbacks,
 } from '../components/map/types';
-import type { FogShape, WallType, DoorState, Point, Wall } from '@nomenomen/shared';
+import type { FogShape, WallType, DoorState, Point, Wall, TokenHpEntry } from '@nomenomen/shared';
 import { useChatWidgetStore } from '../stores/chatWidgetStore';
 import { getPresetImageUrl } from '../components/session/tokenPresets';
 import { computeAllWallSplits } from '../components/map/wallUtils';
+import { DmCombatHpSetupModal } from '../components/session/DmCombatHpSetupModal';
+import { TokenInfoPopup } from '../components/session/TokenInfoPopup';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-/** MapToken → CanvasToken. HP is not stored on MapToken; it lives in
- *  character data fetched separately. The canvas HP bar is populated from
- *  the token's characterId in a follow-up; for now we leave hp undefined. */
-function toCanvasToken(t: MapToken): CanvasToken {
-  return { ...t };
+/** MapToken → CanvasToken.
+ *  HP bar data comes from the session-level tokenHpMap (DM-set overrides).
+ *  Pass the map so the factory can look up per-token HP at call time.
+ *  When no HP override exists for a token, hp is undefined (no bar shown). */
+function toCanvasToken(t: MapToken, hpMap?: Record<string, TokenHpEntry>): CanvasToken {
+  const hp = hpMap?.[t.id];
+  return hp ? { ...t, hp } : { ...t };
 }
 
 // ── Loading / Error states ─────────────────────────────────────────────────
@@ -431,6 +435,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitLightCreate,
     emitLightDelete,
     emitMapPing,
+    emitTokenHpUpdate,
   } = useSessionSocket({ campaignId, mapId: activeMapId, onMapPing: handleMapPingReceived });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
@@ -469,6 +474,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const rtInitiative = useSessionStore((s) => s.rtInitiative);
   const combatActive = useSessionStore((s) => s.combatActive);
   const rtGridOpacity = useSessionStore((s) => s.rtGridOpacity);
+  const tokenHpMap = useSessionStore((s) => s.tokenHpMap);
   const storeAddToken = useSessionStore((s) => s.addToken);
   const storeAddFogRegion = useSessionStore((s) => s.addFogRegion);
   const storeAddWall = useSessionStore((s) => s.addWall);
@@ -586,7 +592,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // rtTokens is seeded from HTTP data above, so after first render this is
   // always the socket-maintained list.
 
-  const tokens: CanvasToken[] = (rtTokens ?? data?.tokens ?? []).map(toCanvasToken);
+  const tokens: CanvasToken[] = (rtTokens ?? data?.tokens ?? []).map((t) =>
+    toCanvasToken(t, tokenHpMap),
+  );
 
   // ── Session state (campaign info, party list, initiative) ─────────────────
 
@@ -621,6 +629,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
+  const [showCombatHpModal, setShowCombatHpModal] = useState(false);
 
   // Store actions used for optimistic updates
   const optimisticMoveToken = useSessionStore((s) => s.optimisticMoveToken);
@@ -747,6 +756,17 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       updateTokenMutation.mutate({ tokenId, input });
     },
     [patchToken, updateTokenMutation],
+  );
+
+  /**
+   * Called by DmTokenEditPanel when the DM updates HP for the selected token.
+   * Broadcasts the HP change to all clients via token:hp_update.
+   */
+  const handleUpdateTokenHp = useCallback(
+    (tokenId: string, hp: TokenHpEntry) => {
+      emitTokenHpUpdate({ [tokenId]: hp });
+    },
+    [emitTokenHpUpdate],
   );
 
   // Derive the selected token object for the edit panel
@@ -1146,27 +1166,51 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   }, [emitInitiativeSet, initiative]);
 
   /**
-   * DM starts combat: emits combat:start so all clients show the initiative tracker.
-   * Also immediately rolls initiative for all NPCs so combat can begin right away.
+   * DM clicks "Start Combat" — opens the HP setup modal first.
+   * The actual combat:start is emitted only when the DM confirms the modal.
    */
   const handleStartCombat = useCallback(() => {
-    emitCombatStart();
-    // Auto-roll initiative for all NPCs when combat starts
-    const current =
-      useSessionStore.getState().rtInitiative.length > 0
-        ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
-        : initiative;
-    if (current.length > 0) {
-      const rolled = current.map((e) =>
-        e.isPlayer ? e : { ...e, initiative: Math.floor(Math.random() * 20) + 1 },
-      );
-      const sorted = [...rolled]
-        .sort((a, b) => b.initiative - a.initiative)
-        .map((e, i) => ({ ...e, isActive: i === 0 }));
-      emitInitiativeSet(toPayload(sorted));
-    }
+    setShowCombatHpModal(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emitCombatStart, emitInitiativeSet, initiative]);
+  }, []);
+
+  /**
+   * Called when DM confirms the HP setup modal.
+   * 1. Emit HP overrides via token:hp_update so all clients see bars.
+   * 2. Start combat.
+   * 3. Auto-roll initiative for NPCs.
+   */
+  const handleCombatHpConfirm = useCallback(
+    (hpMap: Record<string, TokenHpEntry>) => {
+      setShowCombatHpModal(false);
+      // Broadcast HP overrides to all clients
+      if (Object.keys(hpMap).length > 0) {
+        emitTokenHpUpdate(hpMap);
+      }
+      // Start combat
+      emitCombatStart();
+      // Auto-roll initiative for NPCs
+      const current =
+        useSessionStore.getState().rtInitiative.length > 0
+          ? fromPayload(useSessionStore.getState().rtInitiative, initiative)
+          : initiative;
+      if (current.length > 0) {
+        const rolled = current.map((e) =>
+          e.isPlayer ? e : { ...e, initiative: Math.floor(Math.random() * 20) + 1 },
+        );
+        const sorted = [...rolled]
+          .sort((a, b) => b.initiative - a.initiative)
+          .map((e, i) => ({ ...e, isActive: i === 0 }));
+        emitInitiativeSet(toPayload(sorted));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [emitCombatStart, emitInitiativeSet, emitTokenHpUpdate, initiative],
+  );
+
+  const handleCombatHpCancel = useCallback(() => {
+    setShowCombatHpModal(false);
+  }, []);
 
   /**
    * DM ends combat: emits combat:end so all clients hide the initiative tracker
@@ -1821,6 +1865,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             }}
             isSaving={updateTokenMutation.isPending}
             onClose={() => setSelectedTokenId(null)}
+            tokenHp={selectedToken ? tokenHpMap[selectedToken.id] : undefined}
+            onUpdateTokenHp={handleUpdateTokenHp}
           />
 
           {/* Fog tool panel — opens when the ☁ Fog tool is active */}
@@ -1934,25 +1980,21 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onRoll={handleChatRoll}
       />
 
-      {/* ── Token info overlay — shown for the selected token (z-20) ──── */}
-      {selectedTokenId &&
+      {/* ── Token info popup — players only (DM uses DmTokenEditPanel) ── */}
+      {!session.isDm &&
+        selectedTokenId &&
         (() => {
           const tok = tokens.find((t) => t.id === selectedTokenId);
-          return tok ? (
-            <div className="absolute bottom-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-95 px-4 py-2 text-xs shadow-xl">
-              <span className="font-semibold text-[var(--color-primary)]">{tok.label}</span>
-              {session.isDm && (
-                <span className="ml-2 text-[var(--color-text-muted)]">
-                  ({tok.x}, {tok.y})
-                </span>
-              )}
-              {tok.hp && (
-                <span className="ml-2 text-green-400">
-                  HP {tok.hp.current}/{tok.hp.max}
-                </span>
-              )}
-            </div>
-          ) : null;
+          if (!tok) return null;
+          const isOwn = tok.id === playerTokenId;
+          return (
+            <TokenInfoPopup
+              token={tok}
+              tokenHp={tokenHpMap[tok.id]}
+              isOwnToken={isOwn}
+              onClose={() => setSelectedTokenId(null)}
+            />
+          );
         })()}
 
       {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
@@ -2031,6 +2073,16 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           ) : undefined
         }
       />
+
+      {/* ── DM Combat HP Setup Modal (shown before starting combat) ──────── */}
+      {session.isDm && showCombatHpModal && (
+        <DmCombatHpSetupModal
+          tokens={tokens}
+          existingHpMap={tokenHpMap}
+          onConfirm={handleCombatHpConfirm}
+          onCancel={handleCombatHpCancel}
+        />
+      )}
     </div>
   );
 }

@@ -49,6 +49,7 @@ import {
   initiativeSetPayloadSchema,
   combatStartPayloadSchema,
   combatEndPayloadSchema,
+  tokenHpUpdatePayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
@@ -72,6 +73,7 @@ import type {
   CampaignRole,
   WS_EVENTS,
   InitiativeEntryPayload,
+  TokenHpEntry,
 } from '@nomenomen/shared';
 
 import { WS_EVENTS as EV } from '@nomenomen/shared';
@@ -119,6 +121,13 @@ const mapInitiative = new Map<string, InitiativeEntryPayload[]>();
 
 /** Module-scoped map: mapId → whether combat is currently active. */
 const mapCombatActive = new Map<string, boolean>();
+
+/**
+ * Module-scoped map: mapId → { tokenId → { current, max } }.
+ * Stores DM-set HP overrides for tokens on a map.
+ * Session-only (not persisted to DB).
+ */
+const mapTokenHp = new Map<string, Record<string, TokenHpEntry>>();
 
 // ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
 
@@ -328,6 +337,7 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
     initiative: mapInitiative.get(mapId) ?? [],
     combatActive: mapCombatActive.get(mapId) ?? false,
     gridOpacity: mapRow?.gridOpacity ?? 0.45,
+    tokenHpMap: mapTokenHp.get(mapId) ?? {},
   };
 }
 
@@ -1336,9 +1346,44 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
 
       mapCombatActive.set(data.mapId, false);
       mapInitiative.set(data.mapId, []);
+      // Clear HP overrides when combat ends
+      mapTokenHp.delete(data.mapId);
 
       debugRT('BROADCAST combat:ended', { mapId: data.mapId });
       io.to(mapRoom(data.mapId)).emit(EV.COMBAT_ENDED, { mapId: data.mapId });
+    });
+  });
+
+  // ── token:hp_update ─────────────────────────────────────────────────────────
+  // DM-only: sets HP overrides for one or more tokens on the map.
+  // Updates are merged into the per-map HP table and broadcast to all clients.
+  // For player tokens the DM may override current HP but not max HP (max comes
+  // from character data). For NPC/object tokens both current and max may be set.
+  socket.on(EV.TOKEN_HP_UPDATE, (payload) => {
+    guard(socket, async () => {
+      const data = tokenHpUpdatePayloadSchema.parse(payload);
+      debugRT('RECV token:hp_update', {
+        mapId: data.mapId,
+        tokenCount: Object.keys(data.updates).length,
+        userId,
+        socketId: socket.id,
+      });
+
+      await assertMapDm(userId, data.mapId);
+
+      // Merge new HP values into the in-memory HP table for this map.
+      const existing = mapTokenHp.get(data.mapId) ?? {};
+      const merged = { ...existing, ...data.updates };
+      mapTokenHp.set(data.mapId, merged);
+
+      debugRT('BROADCAST token:hp_broadcast', {
+        mapId: data.mapId,
+        tokenCount: Object.keys(merged).length,
+      });
+      io.to(mapRoom(data.mapId)).emit(EV.TOKEN_HP_BROADCAST, {
+        mapId: data.mapId,
+        tokenHpMap: merged,
+      });
     });
   });
 

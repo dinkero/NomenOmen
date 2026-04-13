@@ -283,6 +283,18 @@ export const combatEndPayloadSchema = z.object({
   mapId: z.string().uuid(),
 });
 
+// ── Token HP schemas ──────────────────────────────────────────────────────
+
+export const tokenHpEntrySchema = z.object({
+  current: z.number().int().min(0),
+  max: z.number().int().min(0),
+});
+
+export const tokenHpUpdatePayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  updates: z.record(z.string().uuid(), tokenHpEntrySchema),
+});
+
 export const campaignPlayersUpdatePayloadSchema = z.object({
   campaignId: z.string().uuid(),
   players: z.array(

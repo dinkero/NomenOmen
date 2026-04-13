@@ -139,6 +139,12 @@ export const WS_EVENTS = {
   /** Server → all clients in the map room: combat has ended. */
   COMBAT_ENDED: 'combat:ended',
 
+  // ── Token HP ─────────────────────────────────────────────────────────
+  /** DM → server: set HP for one or more tokens (current + optional max). */
+  TOKEN_HP_UPDATE: 'token:hp_update',
+  /** Server → all clients in the map room: authoritative HP state for tokens. */
+  TOKEN_HP_BROADCAST: 'token:hp_broadcast',
+
   // ── Ping ─────────────────────────────────────────────────────────────
   PING: 'ping',
   PONG: 'pong',
@@ -189,6 +195,12 @@ export interface MapStatePayload {
   combatActive?: boolean;
   /** Grid line opacity (0–1). Broadcast so all clients use the same setting. */
   gridOpacity?: number;
+  /**
+   * DM-set HP overrides for tokens on this map.
+   * Key = tokenId, value = { current, max }.
+   * Session-only (not persisted to DB).
+   */
+  tokenHpMap?: Record<string, TokenHpEntry>;
 }
 
 // -- Token payloads ---------------------------------------------------------
@@ -485,6 +497,32 @@ export interface CombatEndedPayload {
   mapId: string;
 }
 
+// -- Token HP payloads ------------------------------------------------------
+
+/** HP entry for a single token. */
+export interface TokenHpEntry {
+  current: number;
+  max: number;
+}
+
+/**
+ * DM → server: set HP for one or more tokens on the map.
+ * For player tokens, only `current` may be updated (max is locked to character data).
+ * For NPC/object tokens, both `current` and `max` may be set.
+ */
+export interface TokenHpUpdatePayload {
+  mapId: string;
+  /** Map of tokenId → { current, max } HP values. */
+  updates: Record<string, TokenHpEntry>;
+}
+
+/** Server → all map-room clients: authoritative HP state for tokens. */
+export interface TokenHpBroadcastPayload {
+  mapId: string;
+  /** Full token HP map for the map (replaces client-side state). */
+  tokenHpMap: Record<string, TokenHpEntry>;
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -523,6 +561,7 @@ export interface ServerToClientEvents {
   [WS_EVENTS.INITIATIVE_UPDATE]: (payload: InitiativeUpdatePayload) => void;
   [WS_EVENTS.COMBAT_STARTED]: (payload: CombatStartedPayload) => void;
   [WS_EVENTS.COMBAT_ENDED]: (payload: CombatEndedPayload) => void;
+  [WS_EVENTS.TOKEN_HP_BROADCAST]: (payload: TokenHpBroadcastPayload) => void;
   [WS_EVENTS.PONG]: () => void;
   [WS_EVENTS.MAP_PING_BROADCAST]: (payload: MapPingBroadcast) => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
@@ -563,6 +602,7 @@ export interface ClientToServerEvents {
   [WS_EVENTS.INITIATIVE_SET]: (payload: InitiativeSetPayload) => void;
   [WS_EVENTS.COMBAT_START]: (payload: CombatStartPayload) => void;
   [WS_EVENTS.COMBAT_END]: (payload: CombatEndPayload) => void;
+  [WS_EVENTS.TOKEN_HP_UPDATE]: (payload: TokenHpUpdatePayload) => void;
   [WS_EVENTS.PING]: () => void;
   [WS_EVENTS.MAP_PING]: (payload: MapPingPayload) => void;
 }

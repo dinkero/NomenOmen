@@ -24,6 +24,7 @@ import type {
   PresenceEntry,
   CampaignPlayer,
   InitiativeEntryPayload,
+  TokenHpEntry,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -96,6 +97,12 @@ export interface SessionStoreState {
    * Scoped to the current map; cleared on clearMapState().
    */
   combatActive: boolean;
+  /**
+   * DM-set HP overrides for tokens on the current map.
+   * Key = tokenId, value = { current, max }.
+   * Populated by token:hp_broadcast events; cleared on clearMapState().
+   */
+  tokenHpMap: Record<string, TokenHpEntry>;
 
   // ── Chat ─────────────────────────────────────────────────────────────────
   /** Append-only chat/dice log for the current campaign session. */
@@ -203,6 +210,9 @@ export interface SessionStoreState {
   /** Set whether combat is currently active. */
   setCombatActive: (active: boolean) => void;
 
+  /** Replace the token HP map with the authoritative server broadcast. */
+  setTokenHpMap: (hpMap: Record<string, TokenHpEntry>) => void;
+
   /** Append a chat or dice-roll message (idempotent — ignores duplicate IDs). */
   addChatMessage: (msg: SessionChatMessage) => void;
 
@@ -253,6 +263,7 @@ const initialState: Omit<
   | 'removeTerrainZone'
   | 'setRtInitiative'
   | 'setCombatActive'
+  | 'setTokenHpMap'
   | 'addChatMessage'
   | 'setSocketError'
   | 'clearMapState'
@@ -274,6 +285,7 @@ const initialState: Omit<
   rtGridOpacity: null,
   rtInitiative: [],
   combatActive: false,
+  tokenHpMap: {},
   chatMessages: [],
   lastSocketError: null,
 };
@@ -310,6 +322,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       combatActive: payload.combatActive ?? false,
       // Store grid opacity from server so all clients use the same value.
       rtGridOpacity: payload.gridOpacity ?? null,
+      // Restore token HP overrides.
+      tokenHpMap: payload.tokenHpMap ?? {},
       // Clear any previous socket error on successful hydration
       lastSocketError: null,
     }),
@@ -446,6 +460,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
 
   setCombatActive: (active) => set({ combatActive: active }),
 
+  setTokenHpMap: (hpMap) => set({ tokenHpMap: hpMap }),
+
   addChatMessage: (msg) =>
     set((state) => {
       // Idempotency: server may echo to both campaign room and whisper targets
@@ -466,6 +482,7 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       rtGridOpacity: null,
       rtInitiative: [],
       combatActive: false,
+      tokenHpMap: {},
     }),
 
   reset: () => set({ ...initialState }),

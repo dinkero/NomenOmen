@@ -39,8 +39,8 @@ export type TokenClickCb = (tokenId: string) => void;
 /** Token colour palette based on type — matches TOKEN_COLORS in the panel */
 const TOKEN_COLORS: Record<string, number> = {
   character: 0x5b8dd9,
-  npc:       0xe07b3a,
-  object:    0x888888,
+  npc: 0xe07b3a,
+  object: 0x888888,
 };
 
 export type GetWorldTransformFn = () => { x: number; y: number; scaleX: number };
@@ -65,11 +65,11 @@ export interface TokenSpriteOptions {
 /** Duration (ms) of the entry pop animation. */
 const ENTRY_DURATION_MS = 320;
 /** Frequency of the idle breathing cycle (full period in ms). */
-const BREATH_PERIOD_MS  = 3000;
+const BREATH_PERIOD_MS = 3000;
 /** Scale amplitude for the idle breathing. */
-const BREATH_AMPLITUDE  = 0.025;
+const BREATH_AMPLITUDE = 0.025;
 /** Frequency of the selection ring pulse (full period in ms). */
-const PULSE_PERIOD_MS   = 1200;
+const PULSE_PERIOD_MS = 1200;
 
 export class TokenSprite extends Container {
   _token: CanvasToken;
@@ -123,20 +123,20 @@ export class TokenSprite extends Container {
   constructor(opts: TokenSpriteOptions) {
     super();
 
-    this._token        = opts.token;
-    this._cellPx       = opts.cellPx;
-    this._gridOffsetX  = opts.gridOffsetX ?? 0;
-    this._gridOffsetY  = opts.gridOffsetY ?? 0;
-    this._onDragStart  = opts.onDragStart;
-    this._onDragMove   = opts.onDragMove;
-    this._onDragEnd    = opts.onDragEnd;
-    this._onClick      = opts.onClick;
+    this._token = opts.token;
+    this._cellPx = opts.cellPx;
+    this._gridOffsetX = opts.gridOffsetX ?? 0;
+    this._gridOffsetY = opts.gridOffsetY ?? 0;
+    this._onDragStart = opts.onDragStart;
+    this._onDragMove = opts.onDragMove;
+    this._onDragEnd = opts.onDragEnd;
+    this._onClick = opts.onClick;
     this._getWorldTransform = opts.getWorldTransform;
-    this._getCanvasEl  = opts.getCanvasEl;
+    this._getCanvasEl = opts.getCanvasEl;
 
     // ── Layer order (bottom → top) ─────────────────────────────────────────
-    this._bg    = new Graphics();
-    this._ring  = new Graphics();
+    this._bg = new Graphics();
+    this._ring = new Graphics();
     this._hpBar = new Graphics();
     this._label = new Text({ text: '', style: this._makeLabelStyle() });
     this._label.anchor.set(0.5, 0);
@@ -173,17 +173,17 @@ export class TokenSprite extends Container {
   // ── Public API ────────────────────────────────────────────────────────────
 
   update(token: CanvasToken, cellPx?: number, gridOffsetX?: number, gridOffsetY?: number) {
-    const prevWidth  = (this._token.width  ?? 1) * this._cellPx;
+    const prevWidth = (this._token.width ?? 1) * this._cellPx;
     const prevHeight = (this._token.height ?? 1) * this._cellPx;
 
     this._token = token;
-    if (cellPx       !== undefined) this._cellPx      = cellPx;
-    if (gridOffsetX  !== undefined) this._gridOffsetX = gridOffsetX;
-    if (gridOffsetY  !== undefined) this._gridOffsetY = gridOffsetY;
+    if (cellPx !== undefined) this._cellPx = cellPx;
+    if (gridOffsetX !== undefined) this._gridOffsetX = gridOffsetX;
+    if (gridOffsetY !== undefined) this._gridOffsetY = gridOffsetY;
 
     this._render();
 
-    const wPx = (token.width  ?? 1) * this._cellPx;
+    const wPx = (token.width ?? 1) * this._cellPx;
     const hPx = (token.height ?? 1) * this._cellPx;
 
     // Re-centre pivot if size changed
@@ -204,7 +204,7 @@ export class TokenSprite extends Container {
     gridOffsetY?: number,
   ) {
     this._token = token;
-    if (cellPx      !== undefined) this._cellPx      = cellPx;
+    if (cellPx !== undefined) this._cellPx = cellPx;
     if (gridOffsetX !== undefined) this._gridOffsetX = gridOffsetX;
     if (gridOffsetY !== undefined) this._gridOffsetY = gridOffsetY;
     this._render();
@@ -213,7 +213,7 @@ export class TokenSprite extends Container {
 
   /** Move the sprite to a raw world-pixel position (pivot-aware). */
   moveTo(worldX: number, worldY: number) {
-    const wPx = (this._token.width  ?? 1) * this._cellPx;
+    const wPx = (this._token.width ?? 1) * this._cellPx;
     const hPx = (this._token.height ?? 1) * this._cellPx;
     this.x = worldX + wPx / 2;
     this.y = worldY + hPx / 2;
@@ -262,8 +262,8 @@ export class TokenSprite extends Container {
 
       // ── Idle breathing glow ─────────────────────────────────────────────
       const breathPhase = (elapsed % BREATH_PERIOD_MS) / BREATH_PERIOD_MS;
-      const breath      = 1.0 + Math.sin(breathPhase * Math.PI * 2) * BREATH_AMPLITUDE;
-      this._baseScale   = breath;
+      const breath = 1.0 + Math.sin(breathPhase * Math.PI * 2) * BREATH_AMPLITUDE;
+      this._baseScale = breath;
 
       // ── Selection pulse ─────────────────────────────────────────────────
       // The ring alpha is driven here so it pulses independently of the draw call.
@@ -312,7 +312,7 @@ export class TokenSprite extends Container {
     const hPx = (hCells ?? 1) * this._cellPx;
     // Circle radius: slightly smaller than half the cell, matching the panel's
     // `h-[52px] w-[52px] rounded-full border-2` which leaves a little padding.
-    const r  = Math.min(wPx, hPx) * 0.46;
+    const r = Math.min(wPx, hPx) * 0.46;
     const cx = wPx / 2;
     const cy = hPx / 2;
 
@@ -334,7 +334,7 @@ export class TokenSprite extends Container {
     this._bg.fill();
 
     // Token color fill at 20% opacity — same hue as the border, darkened 80%
-    this._bg.setFillStyle({ color: 0x000000, alpha: 0.30 });
+    this._bg.setFillStyle({ color: 0x000000, alpha: 0.3 });
     this._bg.setStrokeStyle({ width: 3, color, alpha: 1 });
     this._bg.circle(cx, cy, r);
     this._bg.fill();
@@ -356,7 +356,7 @@ export class TokenSprite extends Container {
 
     // ── Label below the circle ────────────────────────────────────────────
     this._label.style = this._makeLabelStyle();
-    this._label.text  = label.length > 14 ? label.substring(0, 13) + '…' : label;
+    this._label.text = label.length > 14 ? label.substring(0, 13) + '…' : label;
     this._label.x = cx;
     this._label.y = cy + r + 6;
 
@@ -383,16 +383,17 @@ export class TokenSprite extends Container {
     this._hpBar.clear();
     if (!hp || hp.max <= 0) return;
 
-    const barH    = Math.max(5, this._cellPx * 0.06);
+    const barH = Math.max(5, this._cellPx * 0.06);
     // Place bar above the circle top
-    const r       = Math.min(wPx, (this._token.height ?? 1) * this._cellPx) * 0.46;
-    const cx      = wPx / 2;
-    const cy      = (this._token.height ?? 1) * this._cellPx / 2;
-    const barY    = cy - r - barH - 4;
-    const barW    = wPx * 0.85;
-    const barX    = cx - barW / 2;
-    const pct     = Math.max(0, Math.min(1, hp.current / hp.max));
-    const barColor = pct > 0.5 ? 0x3db87a : pct > 0.25 ? 0xffaa00 : 0xe05252;
+    const r = Math.min(wPx, (this._token.height ?? 1) * this._cellPx) * 0.46;
+    const cx = wPx / 2;
+    const cy = ((this._token.height ?? 1) * this._cellPx) / 2;
+    const barY = cy - r - barH - 4;
+    const barW = wPx * 0.85;
+    const barX = cx - barW / 2;
+    const pct = Math.max(0, Math.min(1, hp.current / hp.max));
+    // Gradient: red (0%) → yellow (50%) → green (100%)
+    const barColor = _hpGradientHex(pct);
 
     // Track
     this._hpBar.setFillStyle({ color: 0x111111, alpha: 0.75 });
@@ -435,7 +436,7 @@ export class TokenSprite extends Container {
       const spriteSize = isPortrait ? r * 2 : r * 1.45;
 
       const sprite = new Sprite(texture);
-      sprite.width  = spriteSize;
+      sprite.width = spriteSize;
       sprite.height = spriteSize;
       sprite.anchor.set(0.5);
       sprite.x = cx;
@@ -450,8 +451,8 @@ export class TokenSprite extends Container {
       this.addChild(mask);
       sprite.mask = mask;
 
-      this._imageMask     = mask;
-      this._imageSprite   = sprite;
+      this._imageMask = mask;
+      this._imageSprite = sprite;
       this._loadedImageUrl = url;
       this.addChild(sprite);
 
@@ -469,7 +470,7 @@ export class TokenSprite extends Container {
     if (!this._imageSprite || !this._imageMask) return;
     const isPortrait = !this._loadedImageUrl?.startsWith('data:image/svg+xml');
     const spriteSize = isPortrait ? r * 2 : r * 1.45;
-    this._imageSprite.width  = spriteSize;
+    this._imageSprite.width = spriteSize;
     this._imageSprite.height = spriteSize;
     this._imageSprite.x = cx;
     this._imageSprite.y = cy;
@@ -498,7 +499,7 @@ export class TokenSprite extends Container {
 
   private _removeWindowListeners() {
     window.removeEventListener('pointermove', this._handlePointerMove);
-    window.removeEventListener('pointerup',   this._handlePointerUp);
+    window.removeEventListener('pointerup', this._handlePointerUp);
     window.removeEventListener('pointercancel', this._handlePointerCancel);
   }
 
@@ -509,7 +510,7 @@ export class TokenSprite extends Container {
     const scale = scaleX || 1;
     return {
       x: (clientX - rect.left - wX) / scale,
-      y: (clientY - rect.top  - wY) / scale,
+      y: (clientY - rect.top - wY) / scale,
     };
   }
 
@@ -526,15 +527,15 @@ export class TokenSprite extends Container {
     this._pointerDownWorldY = world.y;
     // Offset relative to the sprite's top-left corner (not pivot).
     // this.x/y points at the pivot (centre), so adjust for pivot.
-    const wPx = (this._token.width  ?? 1) * this._cellPx;
+    const wPx = (this._token.width ?? 1) * this._cellPx;
     const hPx = (this._token.height ?? 1) * this._cellPx;
     const topLeftX = this.x - wPx / 2;
     const topLeftY = this.y - hPx / 2;
     this._dragOffsetX = world.x - topLeftX;
     this._dragOffsetY = world.y - topLeftY;
 
-    window.addEventListener('pointermove',   this._handlePointerMove);
-    window.addEventListener('pointerup',     this._handlePointerUp);
+    window.addEventListener('pointermove', this._handlePointerMove);
+    window.addEventListener('pointerup', this._handlePointerUp);
     window.addEventListener('pointercancel', this._handlePointerCancel);
   };
 
@@ -549,7 +550,7 @@ export class TokenSprite extends Container {
       if (Math.hypot(dx, dy) > 4) {
         this._dragging = true;
         this.cursor = 'grabbing';
-        const wPx = (this._token.width  ?? 1) * this._cellPx;
+        const wPx = (this._token.width ?? 1) * this._cellPx;
         const hPx = (this._token.height ?? 1) * this._cellPx;
         this._onDragStart?.(this._token.id, this.x - wPx / 2, this.y - hPx / 2);
       }
@@ -572,11 +573,7 @@ export class TokenSprite extends Container {
       this._dragging = false;
       this.cursor = 'grab';
       const world = this._screenToWorld(e.clientX, e.clientY);
-      this._onDragEnd?.(
-        this._token.id,
-        world.x - this._dragOffsetX,
-        world.y - this._dragOffsetY,
-      );
+      this._onDragEnd?.(this._token.id, world.x - this._dragOffsetX, world.y - this._dragOffsetY);
     } else {
       this._onClick?.(this._token.id);
     }
@@ -589,7 +586,7 @@ export class TokenSprite extends Container {
     if (this._dragging) {
       this._dragging = false;
       this.cursor = 'grab';
-      const wPx = (this._token.width  ?? 1) * this._cellPx;
+      const wPx = (this._token.width ?? 1) * this._cellPx;
       const hPx = (this._token.height ?? 1) * this._cellPx;
       this._onDragEnd?.(this._token.id, this.x - wPx / 2, this.y - hPx / 2);
     }
@@ -607,4 +604,24 @@ function _elasticOut(t: number): number {
   const p = 0.35; // period
   const s = p / 4;
   return Math.pow(2, -10 * t) * Math.sin(((t - s) * (2 * Math.PI)) / p) + 1;
+}
+
+/**
+ * HP gradient: interpolates from red (0%) → yellow (50%) → green (100%).
+ * Returns a PixiJS-compatible hex number (0xRRGGBB).
+ */
+function _hpGradientHex(pct: number): number {
+  const t = Math.max(0, Math.min(1, pct));
+  let r: number, g: number;
+  if (t < 0.5) {
+    // red → yellow
+    r = 220;
+    g = Math.round(t * 2 * 180);
+  } else {
+    // yellow → green
+    r = Math.round((1 - (t - 0.5) * 2) * 220);
+    g = 180;
+  }
+  const b = 40;
+  return (r << 16) | (g << 8) | b;
 }

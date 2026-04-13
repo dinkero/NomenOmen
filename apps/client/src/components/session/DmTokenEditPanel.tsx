@@ -1,12 +1,13 @@
 // ---------------------------------------------------------------------------
 // DmTokenEditPanel — DM-only floating panel for editing a selected token's
-// properties: size (D&D presets + custom), label, visibility, conditions.
+// properties: size (D&D presets + custom), label, visibility, conditions, HP.
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { UpdateTokenInput } from '@nomenomen/shared';
+import type { UpdateTokenInput, TokenHpEntry } from '@nomenomen/shared';
 import type { CanvasToken } from '../map/types';
 import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
+import { hpGradientColor } from './DmCombatHpSetupModal';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,13 @@ export interface DmTokenEditPanelProps {
   isSaving?: boolean;
   /** Called when the DM wants to close/deselect. */
   onClose: () => void;
+  /** Current HP overrides for this token (from sessionStore.tokenHpMap). */
+  tokenHp?: TokenHpEntry;
+  /**
+   * Called when the DM updates HP for this token.
+   * For player tokens only current may be changed; for NPCs both current & max.
+   */
+  onUpdateTokenHp?: (tokenId: string, hp: TokenHpEntry) => void;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -39,6 +47,8 @@ export function DmTokenEditPanel({
   onDeleteToken,
   isSaving = false,
   onClose,
+  tokenHp,
+  onUpdateTokenHp,
 }: DmTokenEditPanelProps) {
   // ── Local form state — seeded from the selected token ──────────────────
 
@@ -50,6 +60,11 @@ export function DmTokenEditPanel({
   // Two-step delete confirmation — requires a second click within 3 s
   const [confirmDelete, setConfirmDelete] = useState(false);
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // HP local state
+  const [hpCurrent, setHpCurrent] = useState(0);
+  const [hpMax, setHpMax] = useState(0);
+  const isPlayer = token?.tokenType === 'character';
 
   // Track which token we're editing to re-seed when selection changes
   const prevTokenId = useRef<string | null>(null);
@@ -65,6 +80,18 @@ export function DmTokenEditPanel({
       prevTokenId.current = token.id;
     }
   }, [token]);
+
+  // Sync HP when tokenHp prop changes (e.g. another client updates HP)
+  useEffect(() => {
+    if (tokenHp) {
+      setHpCurrent(tokenHp.current);
+      setHpMax(tokenHp.max);
+    } else if (token) {
+      // Fall back to token's built-in hp or sensible default
+      setHpCurrent(token.hp?.current ?? 10);
+      setHpMax(token.hp?.max ?? 10);
+    }
+  }, [tokenHp, token?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Handlers — must be declared before any early return (Rules of Hooks) ──
 
@@ -91,6 +118,28 @@ export function DmTokenEditPanel({
     if (Object.keys(changes).length === 0) return;
     onUpdateToken(token.id, changes);
   }, [token, label, width, height, visible, onUpdateToken]);
+
+  const handleHpCurrentChange = useCallback(
+    (raw: string) => {
+      if (!token) return;
+      const value = Math.max(0, Math.min(hpMax, parseInt(raw, 10) || 0));
+      setHpCurrent(value);
+      onUpdateTokenHp?.(token.id, { current: value, max: hpMax });
+    },
+    [token, hpMax, onUpdateTokenHp],
+  );
+
+  const handleHpMaxChange = useCallback(
+    (raw: string) => {
+      if (!token || isPlayer) return; // max is locked for players
+      const value = Math.max(0, parseInt(raw, 10) || 0);
+      const clampedCurrent = Math.min(hpCurrent, value);
+      setHpMax(value);
+      setHpCurrent(clampedCurrent);
+      onUpdateTokenHp?.(token.id, { current: clampedCurrent, max: value });
+    },
+    [token, hpCurrent, isPlayer, onUpdateTokenHp],
+  );
 
   const handleQuickSize = useCallback(
     (preset: CreatureSizeValue) => {
@@ -143,6 +192,9 @@ export function DmTokenEditPanel({
     width !== token.width ||
     height !== token.height ||
     visible !== token.visible;
+
+  const hpPercent = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
+  const hpBarColor = hpGradientColor(hpPercent);
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -277,6 +329,55 @@ export function DmTokenEditPanel({
               }`}
             />
           </button>
+        </div>
+
+        {/* ── HP editor ────────────────────────────────────────────────── */}
+        <div>
+          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Hit Points
+            {isPlayer && (
+              <span className="ml-1.5 text-[9px] font-normal normal-case opacity-60">
+                (max locked to character sheet)
+              </span>
+            )}
+          </label>
+          {/* HP bar preview */}
+          <div
+            className="mb-2 h-2 w-full overflow-hidden rounded-full"
+            style={{ background: 'var(--color-border)' }}
+          >
+            <div
+              className="h-full rounded-full transition-all duration-150"
+              style={{ width: `${hpPercent * 100}%`, background: hpBarColor }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
+              <label className="text-[10px] text-[var(--color-text-muted)]">Current</label>
+              <input
+                type="number"
+                min={0}
+                max={hpMax}
+                value={hpCurrent}
+                onChange={(e) => handleHpCurrentChange(e.target.value)}
+                className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+              />
+            </div>
+            <span className="text-[10px] text-[var(--color-text-muted)]">/</span>
+            <div className="flex items-center gap-1">
+              <label className="text-[10px] text-[var(--color-text-muted)]">Max</label>
+              <input
+                type="number"
+                min={0}
+                max={999}
+                value={hpMax}
+                onChange={(e) => handleHpMaxChange(e.target.value)}
+                disabled={isPlayer}
+                className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+              />
+            </div>
+            <span className="text-[10px] text-[var(--color-text-muted)]">HP</span>
+          </div>
         </div>
 
         {/* ── Save button (for label changes that aren't instant) ──────── */}

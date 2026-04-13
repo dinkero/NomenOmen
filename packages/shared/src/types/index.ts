@@ -147,6 +147,9 @@ export type {
   CombatEndedPayload,
   MapPingPayload,
   MapPingBroadcast,
+  TokenHpEntry,
+  TokenHpUpdatePayload,
+  TokenHpBroadcastPayload,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';

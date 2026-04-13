@@ -65,6 +65,8 @@ import type {
   CombatStartedPayload,
   CombatEndedPayload,
   MapPingBroadcast,
+  TokenHpBroadcastPayload,
+  TokenHpEntry,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -614,6 +616,16 @@ export function useSessionSocket({
       debugSessionSocket('RECV combat:ended', { mapId: payload.mapId });
       useSessionStore.getState().setCombatActive(false);
       useSessionStore.getState().setRtInitiative([]);
+      // Clear HP map when combat ends
+      useSessionStore.getState().setTokenHpMap({});
+    };
+
+    const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
+      debugSessionSocket('RECV token:hp_broadcast', {
+        mapId: payload.mapId,
+        tokenCount: Object.keys(payload.tokenHpMap).length,
+      });
+      useSessionStore.getState().setTokenHpMap(payload.tokenHpMap);
     };
 
     const handleMapPingBroadcast = (payload: MapPingBroadcast) => {
@@ -654,6 +666,7 @@ export function useSessionSocket({
     socket.on('initiative:update', handleInitiativeUpdate);
     socket.on('combat:started', handleCombatStarted);
     socket.on('combat:ended', handleCombatEnded);
+    socket.on('token:hp_broadcast', handleTokenHpBroadcast);
     socket.on('map:ping_broadcast', handleMapPingBroadcast);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
@@ -710,6 +723,7 @@ export function useSessionSocket({
       socket.off('initiative:update', handleInitiativeUpdate);
       socket.off('combat:started', handleCombatStarted);
       socket.off('combat:ended', handleCombatEnded);
+      socket.off('token:hp_broadcast', handleTokenHpBroadcast);
       socket.off('map:ping_broadcast', handleMapPingBroadcast);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
@@ -1184,6 +1198,17 @@ export function useSessionSocket({
     socket.emit('map:ping', { mapId: mapIdRef.current, position });
   }, []);
 
+  /** DM updates HP for one or more tokens on the current map. */
+  const emitTokenHpUpdate = useCallback((updates: Record<string, TokenHpEntry>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !mapIdRef.current) return;
+    debugSessionSocket('EMIT token:hp_update', {
+      mapId: mapIdRef.current,
+      tokenCount: Object.keys(updates).length,
+    });
+    socket.emit('token:hp_update', { mapId: mapIdRef.current, updates });
+  }, []);
+
   return {
     emitTokenMove,
     emitChatMessage,
@@ -1211,6 +1236,8 @@ export function useSessionSocket({
     emitTerrainDelete,
     // Ping
     emitMapPing,
+    // Token HP
+    emitTokenHpUpdate,
     /** Direct socket ref — use sparingly; prefer store reads for state. */
     socket: socketRef,
   };

@@ -13,6 +13,7 @@
 
 import { useState, useRef } from 'react';
 import type { PartyMember, InitiativeEntry } from './types';
+import { hpGradientColor } from './DmCombatHpSetupModal';
 
 const PANEL_W = 224;
 const GRIP_W = 16;
@@ -24,13 +25,6 @@ function hpPct(current: number, max: number): number {
   return Math.min(100, Math.max(0, (current / max) * 100));
 }
 
-function hpFillClass(current: number, max: number): string {
-  const pct = hpPct(current, max);
-  if (pct > 50) return 'party-panel-hp-fill--high';
-  if (pct > 25) return 'party-panel-hp-fill--mid';
-  return 'party-panel-hp-fill--low';
-}
-
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 interface HpBarProps {
@@ -39,12 +33,11 @@ interface HpBarProps {
 }
 
 function HpBar({ current, max }: HpBarProps) {
+  const pct = hpPct(current, max) / 100;
+  const color = hpGradientColor(pct);
   return (
     <div className="party-panel-hp-track">
-      <div
-        className={`party-panel-hp-fill ${hpFillClass(current, max)}`}
-        style={{ width: `${hpPct(current, max)}%` }}
-      />
+      <div className="party-panel-hp-fill" style={{ width: `${pct * 100}%`, background: color }} />
     </div>
   );
 }
@@ -52,16 +45,20 @@ function HpBar({ current, max }: HpBarProps) {
 function SegmentedHpBar({ current, max }: HpBarProps) {
   const pct = hpPct(current, max);
   const filledCount = Math.ceil(pct / 20);
-  const fillCls = hpFillClass(current, max);
 
   return (
     <div className="party-panel-hp-segments">
-      {Array.from({ length: 5 }, (_, i) => (
-        <div
-          key={i}
-          className={`party-panel-hp-segment ${i < filledCount ? fillCls : 'bg-[var(--color-border)]'}`}
-        />
-      ))}
+      {Array.from({ length: 5 }, (_, i) => {
+        const segPct = (i + 0.5) / 5; // midpoint of each segment for colour
+        const color = i < filledCount ? hpGradientColor(segPct) : undefined;
+        return (
+          <div
+            key={i}
+            className={`party-panel-hp-segment ${i < filledCount ? '' : 'bg-[var(--color-border)]'}`}
+            style={color ? { background: color } : undefined}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -182,11 +179,30 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowPro
     if (e.key === 'Escape') setEditing(false);
   }
 
-  const hpBar = entry.isPlayer ? (
-    <HpBar current={entry.hpCurrent} max={entry.hpMax} />
-  ) : (
-    <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
-  );
+  // DM: always shows exact HP numbers for all entries.
+  // Players: smooth bar for their own character, segmented bar (no numbers) for NPCs.
+  const hpBar =
+    entry.hpMax > 0 ? (
+      entry.isPlayer ? (
+        <div>
+          <HpBar current={entry.hpCurrent} max={entry.hpMax} />
+          {isDm && (
+            <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
+              {entry.hpCurrent}/{entry.hpMax}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div>
+          <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
+          {isDm && (
+            <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
+              {entry.hpCurrent}/{entry.hpMax}
+            </span>
+          )}
+        </div>
+      )
+    ) : null;
 
   return (
     <div
