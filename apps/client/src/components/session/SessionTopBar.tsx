@@ -5,7 +5,14 @@
 // and polished map selector. A "Leave Session" back button sits top-right.
 // ---------------------------------------------------------------------------
 
-import { useState, useEffect, type CSSProperties } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  useLayoutEffect,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router';
 import type { SessionInfo, OverlayPanelId } from './types';
 import type { GameMap } from '../../types';
@@ -29,6 +36,16 @@ interface SessionTopBarProps {
   dmMapInfo?: DmMapInfo;
   openPanels?: Set<OverlayPanelId>;
   onTogglePanel?: (id: OverlayPanelId) => void;
+  tokenPanel?: ReactNode;
+  gridPanel?: ReactNode;
+  /** Whether a game session is currently active. */
+  sessionActive?: boolean;
+  /** ISO-8601 timestamp when the session started (shown in player top bar). */
+  sessionStartedAt?: string | null;
+  /** DM callback: start the game session. */
+  onSessionStart?: () => void;
+  /** DM callback: end the game session. */
+  onSessionEnd?: () => void;
 }
 
 function MapIcon() {
@@ -132,11 +149,25 @@ export function SessionTopBar({
   dmMapInfo,
   openPanels,
   onTogglePanel,
+  tokenPanel,
+  gridPanel,
+  sessionActive = false,
+  sessionStartedAt,
+  onSessionStart,
+  onSessionEnd,
 }: SessionTopBarProps) {
   const navigate = useNavigate();
   const [pulse, setPulse] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const tokenBtnRef = useRef<HTMLButtonElement | null>(null);
+  const gridBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [tokenTrayLeft, setTokenTrayLeft] = useState<number | null>(null);
+  const [gridTrayLeft, setGridTrayLeft] = useState<number | null>(null);
+
+  const tokensOpen = !!(session.isDm && openPanels?.has('tokens') && tokenPanel);
+  const gridOpen = !!(session.isDm && openPanels?.has('grid') && gridPanel);
 
   // Subtle online pulse every 4s
   useEffect(() => {
@@ -156,8 +187,29 @@ export function SessionTopBar({
 
   const selectedMapName = maps?.find((m) => m.id === session.mapId)?.name ?? session.mapName;
 
+  useLayoutEffect(() => {
+    const updateTrayAnchors = () => {
+      const headerRect = headerRef.current?.getBoundingClientRect();
+      if (!headerRect) {
+        setTokenTrayLeft(null);
+        setGridTrayLeft(null);
+        return;
+      }
+
+      const tokenRect = tokenBtnRef.current?.getBoundingClientRect();
+      const gridRect = gridBtnRef.current?.getBoundingClientRect();
+
+      setTokenTrayLeft(tokenRect ? tokenRect.left + tokenRect.width / 2 - headerRect.left : null);
+      setGridTrayLeft(gridRect ? gridRect.left + gridRect.width / 2 - headerRect.left : null);
+    };
+
+    updateTrayAnchors();
+    window.addEventListener('resize', updateTrayAnchors);
+    return () => window.removeEventListener('resize', updateTrayAnchors);
+  }, [tokensOpen, gridOpen, openPanels]);
+
   return (
-    <header className="session-topbar">
+    <header ref={headerRef} className="session-topbar">
       {/* ── Left cluster ─────────────────────────────────────────────── */}
       <div className="session-topbar-left">
         {/* Campaign / map title */}
@@ -227,6 +279,7 @@ export function SessionTopBar({
       {session.isDm && onTogglePanel && openPanels && (
         <div className="session-topbar-center-tools" aria-label="Session tools">
           <button
+            ref={tokenBtnRef}
             onClick={() => onTogglePanel('tokens')}
             title={`${openPanels.has('tokens') ? 'Close' : 'Open'} Tokens`}
             aria-pressed={openPanels.has('tokens')}
@@ -242,6 +295,7 @@ export function SessionTopBar({
           </button>
 
           <button
+            ref={gridBtnRef}
             onClick={() => onTogglePanel('grid')}
             title={`${openPanels.has('grid') ? 'Close' : 'Open'} Grid`}
             aria-pressed={openPanels.has('grid')}
@@ -253,6 +307,28 @@ export function SessionTopBar({
             <GridIconTop />
             <span className="hidden sm:inline">Grid</span>
           </button>
+        </div>
+      )}
+
+      {tokensOpen && (
+        <div className="session-topbar-token-tray">
+          <div
+            className="session-topbar-token-tray-anchor"
+            style={tokenTrayLeft !== null ? { left: `${tokenTrayLeft}px` } : undefined}
+          >
+            {tokenPanel}
+          </div>
+        </div>
+      )}
+
+      {gridOpen && (
+        <div className="session-topbar-grid-tray">
+          <div
+            className="session-topbar-grid-tray-anchor"
+            style={gridTrayLeft !== null ? { left: `${gridTrayLeft}px` } : undefined}
+          >
+            {gridPanel}
+          </div>
         </div>
       )}
 
@@ -290,6 +366,56 @@ export function SessionTopBar({
           />
           <span className="session-topbar-status-text hidden sm:inline">Live</span>
         </div>
+
+        {/* ── Session status badge (players) ─────────────────────────── */}
+        {!session.isDm && (
+          <>
+            <div className="session-topbar-sep" />
+            <div
+              className={`session-topbar-session-badge ${sessionActive ? 'session-topbar-session-badge--active' : 'session-topbar-session-badge--waiting'}`}
+              title={
+                sessionActive
+                  ? sessionStartedAt
+                    ? `Session started at ${new Date(sessionStartedAt).toLocaleTimeString()}`
+                    : 'Session active'
+                  : 'Waiting for DM to start the session'
+              }
+            >
+              <span className="session-topbar-session-dot" />
+              <span className="hidden sm:inline">
+                {sessionActive ? 'Session Active' : 'Waiting…'}
+              </span>
+            </div>
+          </>
+        )}
+
+        {/* ── DM session controls ─────────────────────────────────────── */}
+        {session.isDm && (onSessionStart || onSessionEnd) && (
+          <>
+            <div className="session-topbar-sep" />
+            {sessionActive ? (
+              <button
+                onClick={onSessionEnd}
+                title="End the game session — clears chat history"
+                type="button"
+                className="session-topbar-session-end-btn"
+              >
+                <span className="session-topbar-session-dot session-topbar-session-dot--active" />
+                <span className="hidden sm:inline">End Session</span>
+              </button>
+            ) : (
+              <button
+                onClick={onSessionStart}
+                title="Start the game session — players will be notified"
+                type="button"
+                className="session-topbar-session-start-btn"
+              >
+                <span className="session-topbar-session-dot session-topbar-session-dot--idle" />
+                <span className="hidden sm:inline">Start Session</span>
+              </button>
+            )}
+          </>
+        )}
 
         {/* Settings */}
         {onSettingsClick && (

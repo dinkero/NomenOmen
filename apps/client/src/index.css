@@ -1450,16 +1450,23 @@ main > * {
   align-items: center;
 }
 
-/* Token bar tray — identical positioning to the grid tray */
+/* Token bar tray — anchored under the Tokens button */
 .session-topbar-token-tray {
   position: absolute;
-  top: 48px; /* flush against topbar bottom edge */
+  top: 48px;
   left: 0;
   right: 0;
   z-index: 25;
-  display: flex;
-  justify-content: center;
+  pointer-events: none;
   animation: grid-tray-top-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.session-topbar-token-tray-anchor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
 }
 
 .session-topbar-left {
@@ -1758,6 +1765,135 @@ main > * {
     transform 0.2s;
 }
 
+/* ── Session lifecycle controls ──────────────────────────────────────────── */
+
+/* Small coloured dot used in session badges and buttons */
+.session-topbar-session-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.session-topbar-session-dot--active {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+  animation: session-dot-pulse 2s ease-in-out infinite;
+}
+
+.session-topbar-session-dot--idle {
+  background: #94a3b8;
+}
+
+@keyframes session-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Player-facing session status badge */
+.session-topbar-session-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.session-topbar-session-badge--active {
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.08);
+  color: #4ade80;
+}
+
+.session-topbar-session-badge--active .session-topbar-session-dot {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+  animation: session-dot-pulse 2s ease-in-out infinite;
+}
+
+.session-topbar-session-badge--waiting {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.06);
+  color: var(--color-text-muted);
+}
+
+.session-topbar-session-badge--waiting .session-topbar-session-dot {
+  background: #94a3b8;
+}
+
+/* DM Start Session button */
+.session-topbar-session-start-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.1);
+  color: #4ade80;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+  flex-shrink: 0;
+}
+
+.session-topbar-session-start-btn:hover {
+  background: rgba(74, 222, 128, 0.2);
+  border-color: rgba(74, 222, 128, 0.6);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.2);
+  color: #86efac;
+}
+
+/* DM End Session button */
+.session-topbar-session-end-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fbbf24;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+  flex-shrink: 0;
+}
+
+.session-topbar-session-end-btn:hover {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
 /* ── Top-bar DM tool toggle buttons (Tokens, Grid) ───────────────────────── */
 
 .session-topbar-tool-btn {
@@ -1802,13 +1938,20 @@ main > * {
 /* Grid panel tray — drops down below the top bar */
 .session-topbar-grid-tray {
   position: absolute;
-  top: 48px; /* just below the topbar */
+  top: 48px;
   left: 0;
   right: 0;
   z-index: 25;
-  display: flex;
-  justify-content: center;
+  pointer-events: none;
   animation: grid-tray-top-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.session-topbar-grid-tray-anchor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
 }
 
 @keyframes grid-tray-top-in {

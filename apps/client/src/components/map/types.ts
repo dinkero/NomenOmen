@@ -205,7 +205,7 @@ export interface MapCanvasProps {
    * MapPage appends to this array whenever a map:ping_broadcast arrives;
    * MapCanvas consumes each new entry once.
    */
-  incomingPings?: Array<{ pingId: string; x: number; y: number }>;
+  incomingPings?: Array<{ pingId: string; x: number; y: number; color: string | null }>;
 }
 
 /** Callback shape used by the useMapViewport hook. */

@@ -153,6 +153,16 @@ export const WS_EVENTS = {
   /** Server → all clients in the map room: show an animated ping. */
   MAP_PING_BROADCAST: 'map:ping_broadcast',
 
+  // ── Game session lifecycle ────────────────────────────────────────────
+  /** DM → server: start the game session for the campaign. */
+  SESSION_START: 'session:start',
+  /** Server → all campaign-room clients: session has started with chat history. */
+  SESSION_STARTED: 'session:started',
+  /** DM → server: end the game session for the campaign. */
+  SESSION_END: 'session:end',
+  /** Server → all campaign-room clients: session has ended, history cleared. */
+  SESSION_ENDED: 'session:ended',
+
   // ── Error ────────────────────────────────────────────────────────────
   ERROR: 'error',
 } as const;
@@ -406,6 +416,8 @@ export interface MapPingPayload {
   mapId: string;
   /** World-pixel coordinates of the ping. */
   position: Point;
+  /** CSS hex colour of the pinging player's token (e.g. '#8bc34a'). Optional. */
+  color?: string | null;
 }
 
 export interface MapPingBroadcast {
@@ -415,6 +427,8 @@ export interface MapPingBroadcast {
   username: string;
   mapId: string;
   position: Point;
+  /** CSS hex colour of the pinging player's token. Null when not set. */
+  color: string | null;
 }
 
 /** Represents a single connected user's presence status. */
@@ -525,6 +539,34 @@ export interface TokenHpBroadcastPayload {
   tokenHpMap: Record<string, TokenHpEntry>;
 }
 
+// -- Game session payloads --------------------------------------------------
+
+/** DM → server: start the game session for a campaign. */
+export interface SessionStartPayload {
+  campaignId: string;
+}
+
+/** DM → server: end the game session for a campaign. */
+export interface SessionEndPayload {
+  campaignId: string;
+}
+
+/**
+ * Server → all campaign-room clients: a game session has started.
+ * Carries the full chat history so new players can see prior messages.
+ */
+export interface SessionStartedPayload {
+  campaignId: string;
+  startedAt: string; // ISO-8601
+  /** Full chat history replay for the session (empty on fresh start). */
+  chatHistory: ChatMessage[];
+}
+
+/** Server → all campaign-room clients: the game session has ended and history is cleared. */
+export interface SessionEndedPayload {
+  campaignId: string;
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -566,6 +608,8 @@ export interface ServerToClientEvents {
   [WS_EVENTS.TOKEN_HP_BROADCAST]: (payload: TokenHpBroadcastPayload) => void;
   [WS_EVENTS.PONG]: () => void;
   [WS_EVENTS.MAP_PING_BROADCAST]: (payload: MapPingBroadcast) => void;
+  [WS_EVENTS.SESSION_STARTED]: (payload: SessionStartedPayload) => void;
+  [WS_EVENTS.SESSION_ENDED]: (payload: SessionEndedPayload) => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
 
@@ -607,4 +651,8 @@ export interface ClientToServerEvents {
   [WS_EVENTS.TOKEN_HP_UPDATE]: (payload: TokenHpUpdatePayload) => void;
   [WS_EVENTS.PING]: () => void;
   [WS_EVENTS.MAP_PING]: (payload: MapPingPayload) => void;
+  /** DM → server: start the game session. */
+  [WS_EVENTS.SESSION_START]: (payload: SessionStartPayload) => void;
+  /** DM → server: end the game session. */
+  [WS_EVENTS.SESSION_END]: (payload: SessionEndPayload) => void;
 }

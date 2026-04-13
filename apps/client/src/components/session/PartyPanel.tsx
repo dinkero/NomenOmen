@@ -347,20 +347,13 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative, onUpdateHp }: Init
         className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold"
         style={{
           backgroundColor: entry.portraitUrl
-            ? '#000'
-            : entry.isPlayer
-              ? (entry.color ?? '#5b8dd9')
-              : '#ffffff',
-          boxShadow: `0 0 0 2px ${npcBorderColor ?? entry.color ?? '#5b8dd9'}`,
+            ? 'transparent'
+            : (entry.color ?? (entry.isPlayer ? '#5b8dd9' : '#e07b3a')),
+          boxShadow: `0 0 0 2px ${npcBorderColor ?? entry.color ?? (entry.isPlayer ? '#5b8dd9' : '#e07b3a')}`,
         }}
       >
         {entry.portraitUrl ? (
-          <img
-            src={entry.portraitUrl}
-            alt={entry.name}
-            className="h-full w-full object-cover"
-            style={entry.isPlayer ? undefined : { filter: 'brightness(0) invert(1)' }}
-          />
+          <img src={entry.portraitUrl} alt={entry.name} className="h-full w-full object-cover" />
         ) : (
           <span className="text-white drop-shadow-sm">{entry.name.charAt(0).toUpperCase()}</span>
         )}

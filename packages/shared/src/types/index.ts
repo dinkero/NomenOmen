@@ -150,6 +150,10 @@ export type {
   TokenHpEntry,
   TokenHpUpdatePayload,
   TokenHpBroadcastPayload,
+  SessionStartPayload,
+  SessionEndPayload,
+  SessionStartedPayload,
+  SessionEndedPayload,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';

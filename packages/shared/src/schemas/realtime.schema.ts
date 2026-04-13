@@ -132,6 +132,7 @@ export const cursorMovePayloadSchema = z.object({
 export const mapPingPayloadSchema = z.object({
   mapId: z.string().uuid(),
   position: pointSchema,
+  color: z.string().nullable().optional(),
 });
 
 // ── Server → Client broadcast schemas ──────────────────────────────────────
@@ -307,6 +308,16 @@ export const campaignPlayersUpdatePayloadSchema = z.object({
       username: z.string().optional(),
     }),
   ),
+});
+
+// ── Game session schemas ──────────────────────────────────────────────────
+
+export const sessionStartPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+});
+
+export const sessionEndPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
 });
 
 // ── Inferred types ─────────────────────────────────────────────────────────

@@ -50,6 +50,8 @@ import {
   combatStartPayloadSchema,
   combatEndPayloadSchema,
   tokenHpUpdatePayloadSchema,
+  sessionStartPayloadSchema,
+  sessionEndPayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
@@ -89,6 +91,17 @@ import {
 } from './realtime.auth.js';
 import { upsertPresence, removePresence, getCampaignPresence, setUserMap } from './presence.js';
 import { rollDice } from './dice.js';
+import {
+  isSessionActive,
+  startSession,
+  endSession,
+  getSession,
+  appendChatMessage,
+  getChatHistory,
+  onLobbyJoin,
+  onLobbyEmpty,
+  setOnAutoEnd,
+} from './session.js';
 
 // ── Pending dice rolls (two-phase protocol) ────────────────────────────────
 //
@@ -341,6 +354,16 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
   };
 }
 
+// ── Session auto-end callback ─────────────────────────────────────────────
+//
+// Registered once at module load; called by the session manager when a campaign
+// room has been empty for INACTIVITY_TIMEOUT_MS.  We need a reference to `io`
+// to broadcast SESSION_ENDED, but that isn't available at module scope.
+// The pattern: store `io` in a module-level variable the first time
+// registerSocketHandlers is called, then pass it into setOnAutoEnd.
+
+let _io: NomenOmenIO | null = null;
+
 // ══════════════════════════════════════════════════════════════════════════════
 // Main handler registration
 // ══════════════════════════════════════════════════════════════════════════════
@@ -349,6 +372,14 @@ async function fetchMapState(mapId: string, isDm: boolean): Promise<MapStatePayl
  * Register all event handlers for a newly connected socket.
  */
 export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket): void {
+  // Capture the io reference once (used for auto-end broadcast)
+  if (!_io) {
+    _io = io;
+    setOnAutoEnd((campaignId) => {
+      debugRT('AUTO-END session (inactivity)', { campaignId });
+      io.to(campaignRoom(campaignId)).emit(EV.SESSION_ENDED, { campaignId });
+    });
+  }
   const userId = socket.data.userId;
   const username = socket.data.username;
 
@@ -382,6 +413,21 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
       // Track presence
       upsertPresence(userId, username, data.campaignId, null);
 
+      // Cancel any pending inactivity timer (player joined the lobby)
+      onLobbyJoin(data.campaignId);
+
+      // If a session is active, send its state + chat history to the joining
+      // socket so new players can read the conversation from the beginning.
+      if (isSessionActive(data.campaignId)) {
+        const history = getChatHistory(data.campaignId);
+        const sess = getSession(data.campaignId);
+        socket.emit(EV.SESSION_STARTED, {
+          campaignId: data.campaignId,
+          startedAt: sess?.startedAt.toISOString() ?? new Date().toISOString(),
+          chatHistory: history,
+        });
+      }
+
       // Broadcast updated presence to the campaign room
       const presence = getCampaignPresence(data.campaignId);
       io.to(campaignRoom(data.campaignId)).emit(EV.PRESENCE_UPDATE, {
@@ -407,6 +453,12 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         campaignId: data.campaignId,
         users: presence,
       });
+
+      // If the campaign room is now empty, arm the inactivity timer
+      const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
+      if (roomSockets.length === 0) {
+        onLobbyEmpty(data.campaignId);
+      }
 
       // Broadcast updated player list
       await broadcastCampaignPlayers(io, data.campaignId);
@@ -1069,6 +1121,9 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
           }
         }
       } else {
+        // Accumulate non-whisper messages in session history (without pendingId)
+        appendChatMessage(data.campaignId, { ...message, pendingId: undefined });
+
         // Broadcast to each current room member explicitly so debug output can
         // confirm the intended recipients and avoid relying on implicit room state.
         for (const memberSocket of roomSockets) {
@@ -1134,6 +1189,8 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         if (!pending) return;
         pendingRolls.delete(messageId);
         debugRT('TIMEOUT dice:result — auto-flushing', { messageId, campaignId: data.campaignId });
+        // Accumulate in session history on timeout-flush too
+        appendChatMessage(pending.campaignId, pending.message);
         io.to(campaignRoom(pending.campaignId)).emit(EV.DICE_ROLL_CHAT, {
           message: pending.message,
           roll: pending.roll,
@@ -1211,6 +1268,10 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         total: finalRoll.total,
         physicsOverride: !!data.roll,
       });
+
+      // Accumulate dice roll in session history
+      appendChatMessage(data.campaignId, finalMessage);
+
       io.to(campaignRoom(data.campaignId)).emit(EV.DICE_ROLL_CHAT, {
         message: finalMessage,
         roll: finalRoll,
@@ -1387,6 +1448,47 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
     });
   });
 
+  // ── session:start ────────────────────────────────────────────────────────────
+  // DM-only: starts a game session for the campaign.  The server emits
+  // SESSION_STARTED to ALL clients in the campaign room with an empty chat
+  // history.  From this point chat messages are accumulated server-side.
+  socket.on(EV.SESSION_START, (payload) => {
+    guard(socket, async () => {
+      const data = sessionStartPayloadSchema.parse(payload);
+      debugRT('RECV session:start', { campaignId: data.campaignId, userId, socketId: socket.id });
+
+      await assertCampaignDm(userId, data.campaignId);
+
+      const sess = startSession(data.campaignId);
+
+      debugRT('BROADCAST session:started', { campaignId: data.campaignId });
+      io.to(campaignRoom(data.campaignId)).emit(EV.SESSION_STARTED, {
+        campaignId: data.campaignId,
+        startedAt: sess.startedAt.toISOString(),
+        chatHistory: [],
+      });
+    });
+  });
+
+  // ── session:end ──────────────────────────────────────────────────────────────
+  // DM-only: ends the game session for the campaign.  Chat history is cleared
+  // and SESSION_ENDED is broadcast to all clients in the campaign room.
+  socket.on(EV.SESSION_END, (payload) => {
+    guard(socket, async () => {
+      const data = sessionEndPayloadSchema.parse(payload);
+      debugRT('RECV session:end', { campaignId: data.campaignId, userId, socketId: socket.id });
+
+      await assertCampaignDm(userId, data.campaignId);
+
+      endSession(data.campaignId);
+
+      debugRT('BROADCAST session:ended', { campaignId: data.campaignId });
+      io.to(campaignRoom(data.campaignId)).emit(EV.SESSION_ENDED, {
+        campaignId: data.campaignId,
+      });
+    });
+  });
+
   // ── map:ping ────────────────────────────────────────────────────────────────
   // Any user can place a visible ping on the map. The server broadcasts it to
   // all clients in the map room (including the sender) with a server-generated id.
@@ -1400,6 +1502,7 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
         username,
         mapId: data.mapId,
         position: data.position,
+        color: data.color ?? null,
       });
     });
   });
@@ -1421,13 +1524,29 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
 
     removePresence(userId);
 
-    // Broadcast departure to each campaign the user was in
+    // Broadcast departure to each campaign the user was in and check inactivity
     for (const cId of campaignIds) {
       const presence = getCampaignPresence(cId);
       io.to(campaignRoom(cId)).emit(EV.PRESENCE_UPDATE, {
         campaignId: cId,
         users: presence,
       });
+
+      // Check if the campaign room is now empty — if so, arm inactivity timer
+      // We use a small delay because the socket hasn't fully left its rooms yet
+      // at disconnect time; fetching sockets will still include this socket.
+      setTimeout(() => {
+        io.in(campaignRoom(cId))
+          .fetchSockets()
+          .then((sockets) => {
+            if (sockets.length === 0) {
+              onLobbyEmpty(cId);
+            }
+          })
+          .catch(() => {
+            /* ignore */
+          });
+      }, 500);
     }
   });
 }

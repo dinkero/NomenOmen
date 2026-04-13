@@ -251,6 +251,8 @@ export {
   combatEndPayloadSchema,
   tokenHpEntrySchema,
   tokenHpUpdatePayloadSchema,
+  sessionStartPayloadSchema,
+  sessionEndPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,

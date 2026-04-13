@@ -16,8 +16,9 @@
 // DM Drawing tools:
 //   'fog'   → left-click to add polygon vertices; double-click/Enter to close;
 //             Escape to cancel; right-click existing region to toggle revealed.
-//   'wall'  → left-click to start/chain wall segments; right-click or Escape
-//             to finish chain; right-click existing wall to toggle door state.
+//   'wall'  → left-click to start/chain wall segments; Enter or double-click
+//             to finish chain; Escape or right-click to cancel;
+//             right-click existing wall to toggle door state.
 //   'light' → left-click to place a light source at the pointer; right-click
 //             existing light to delete it.
 // ---------------------------------------------------------------------------
@@ -63,7 +64,7 @@ const ZOOM_SPEED = 0.001;
 
 // Default tool options — used when parent doesn't pass them
 const DEFAULT_FOG_OPTS: FogToolOptions = {
-  shape: 'polygon',
+  shape: 'rectangle',
   revealOnDraw: false,
 };
 
@@ -913,14 +914,20 @@ export function MapCanvas({
           lightLayerRef.current?.clearPreview();
         }
       }
-      if (e.key === 'Enter' && tool === 'fog') {
-        const pts = fogDraw.current.points;
-        const opts = fogOptsRef.current;
-        if (pts.length >= 3 || (opts.shape !== 'polygon' && pts.length >= 2)) {
-          drawingCbRef.current?.onFogCreate?.(opts.shape, pts, opts.revealOnDraw);
+      if (e.key === 'Enter') {
+        if (tool === 'fog') {
+          const pts = fogDraw.current.points;
+          const opts = fogOptsRef.current;
+          if (pts.length >= 3 || (opts.shape !== 'polygon' && pts.length >= 2)) {
+            drawingCbRef.current?.onFogCreate?.(opts.shape, pts, opts.revealOnDraw);
+          }
+          fogDraw.current = { active: false, points: [], cursorPt: null };
+          fogLayerRef.current?.clearPreview();
+        } else if (tool === 'wall') {
+          // Segments are committed on each click; Enter ends the chain
+          wallDraw.current = { active: false, points: [], cursorPt: null };
+          wallLayerRef.current?.clearPreview();
         }
-        fogDraw.current = { active: false, points: [], cursorPt: null };
-        fogLayerRef.current?.clearPreview();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -1114,7 +1121,7 @@ export function MapCanvas({
     for (const ping of incomingPings) {
       if (addedPingIdsRef.current.has(ping.pingId)) continue;
       addedPingIdsRef.current.add(ping.pingId);
-      pingLayerRef.current.addPing(ping.pingId, { x: ping.x, y: ping.y });
+      pingLayerRef.current.addPing(ping.pingId, { x: ping.x, y: ping.y }, ping.color ?? undefined);
     }
   }, [incomingPings]);
 

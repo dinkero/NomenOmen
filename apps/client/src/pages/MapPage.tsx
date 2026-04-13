@@ -414,13 +414,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // incomingPings: array of pings received from the server; passed to MapCanvas.
   // We append to it and MapCanvas consumes each entry to trigger the animation.
   const [incomingPings, setIncomingPings] = useState<
-    Array<{ pingId: string; x: number; y: number }>
+    Array<{ pingId: string; x: number; y: number; color: string | null }>
   >([]);
 
   const handleMapPingReceived = useCallback((payload: MapPingBroadcast) => {
     setIncomingPings((prev) => [
       ...prev,
-      { pingId: payload.pingId, x: payload.position.x, y: payload.position.y },
+      {
+        pingId: payload.pingId,
+        x: payload.position.x,
+        y: payload.position.y,
+        color: payload.color ?? null,
+      },
     ]);
   }, []);
 
@@ -442,6 +447,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitLightDelete,
     emitMapPing,
     emitTokenHpUpdate,
+    emitSessionStart,
+    emitSessionEnd,
   } = useSessionSocket({ campaignId, mapId: activeMapId, onMapPing: handleMapPingReceived });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
@@ -472,6 +479,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const rtTokens = useSessionStore((s) => s.rtTokens);
   const chatMessages = useSessionStore((s) => s.chatMessages);
+  const sessionActive = useSessionStore((s) => s.sessionActive);
+  const sessionStartedAt = useSessionStore((s) => s.sessionStartedAt);
   const mapHydrated = useSessionStore((s) => s.mapHydrated);
   const fogRegions = useSessionStore((s) => s.fogRegions);
   const walls = useSessionStore((s) => s.walls);
@@ -1015,7 +1024,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // ── Fog / Wall / Light tool options ──────────────────────────────────────
 
   const [fogToolOptions, setFogToolOptions] = useState<FogToolOptions>({
-    shape: 'polygon',
+    shape: 'rectangle',
     revealOnDraw: false,
   });
 
@@ -1148,11 +1157,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const handlePingPlace = useCallback(
     (position: Point) => {
-      emitMapPing(position);
+      // Pass the player's token colour so all clients render it with the right tint
+      emitMapPing(position, playerToken?.color ?? null);
       // Auto-reset: DM goes back to select, player is reset at call site
       if (session.isDm) setActiveTool('select');
     },
-    [emitMapPing, session.isDm],
+    [emitMapPing, session.isDm, playerToken?.color],
   );
 
   const drawingCallbacks: DrawingCallbacks = {
@@ -2041,42 +2051,30 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
                 },
               }
         }
+        incomingPings={incomingPings}
       />
 
-      {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
-      {session.isDm && (
-        <>
-          <SessionTopBar
-            session={session}
-            maps={maps}
-            onMapChange={handleDmMapChange}
-            openPanels={openPanels}
-            onTogglePanel={handleTogglePanel}
-            dmMapInfo={{
-              gridWidth: effectiveMap.gridWidth,
-              gridHeight: effectiveMap.gridHeight,
-              gridCellPx: effectiveMap.gridCellPx,
-              gridOffsetX: effectiveMap.gridOffsetX ?? 0,
-              gridOffsetY: effectiveMap.gridOffsetY ?? 0,
-              tokenCount: tokens.length,
-              gridEditing: gridPanelOpen,
-            }}
-          />
-          {/* Token bar tray — slides down from below the top bar */}
-          {openPanels.has('tokens') && (
-            <div className="session-topbar-token-tray">
-              <TokenBar
-                players={campaignQuery.data?.players ?? []}
-                tokens={tokens}
-                onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
-                isCreating={createTokenMutation.isPending}
-              />
-            </div>
-          )}
-
-          {/* Grid panel tray — slides down from below the top bar */}
-          {gridPanelOpen && map && (
-            <div className="session-topbar-grid-tray">
+      {/* ── Top bar overlay (z-20) ─────────────────────────────────────── */}
+      {session.isDm ? (
+        <SessionTopBar
+          session={session}
+          maps={maps}
+          onMapChange={handleDmMapChange}
+          openPanels={openPanels}
+          onTogglePanel={handleTogglePanel}
+          sessionActive={sessionActive}
+          onSessionStart={emitSessionStart}
+          onSessionEnd={emitSessionEnd}
+          tokenPanel={
+            <TokenBar
+              players={campaignQuery.data?.players ?? []}
+              tokens={tokens}
+              onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
+              isCreating={createTokenMutation.isPending}
+            />
+          }
+          gridPanel={
+            map ? (
               <DmGridPanel
                 map={map}
                 onPreview={handleGridPreview}
@@ -2085,9 +2083,53 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
                 isSaving={updateMapMutation.isPending}
                 initialOpacity={sessionGridOpacity}
               />
+            ) : undefined
+          }
+          dmMapInfo={{
+            gridWidth: effectiveMap.gridWidth,
+            gridHeight: effectiveMap.gridHeight,
+            gridCellPx: effectiveMap.gridCellPx,
+            gridOffsetX: effectiveMap.gridOffsetX ?? 0,
+            gridOffsetY: effectiveMap.gridOffsetY ?? 0,
+            tokenCount: tokens.length,
+            gridEditing: gridPanelOpen,
+          }}
+        />
+      ) : (
+        <SessionTopBar
+          session={session}
+          sessionActive={sessionActive}
+          sessionStartedAt={sessionStartedAt}
+        />
+      )}
+
+      {/* ── Player "waiting for session" overlay ─────────────────────────
+          Non-DM players see a translucent overlay when the DM has not yet
+          started the session.  The map is still visible behind it (so the
+          player knows the map loaded) but interactive controls are disabled.
+      ──────────────────────────────────────────────────────────────────── */}
+      {!session.isDm && !sessionActive && (
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/60 backdrop-blur-sm pointer-events-none">
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/90 px-8 py-6 shadow-2xl pointer-events-auto">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)]">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                className="h-5 w-5 text-[var(--color-text-muted)]"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
             </div>
-          )}
-        </>
+            <p className="text-sm font-semibold text-[var(--color-text)]">Waiting for session</p>
+            <p className="text-xs text-[var(--color-text-muted)] text-center max-w-xs">
+              The Dungeon Master hasn&apos;t started the session yet. You&apos;ll be notified
+              automatically when it begins.
+            </p>
+          </div>
+        </div>
       )}
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────

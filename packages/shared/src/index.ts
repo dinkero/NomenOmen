@@ -175,6 +175,10 @@ export type {
   TokenHpEntry,
   TokenHpUpdatePayload,
   TokenHpBroadcastPayload,
+  SessionStartPayload,
+  SessionEndPayload,
+  SessionStartedPayload,
+  SessionEndedPayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -344,6 +348,8 @@ export {
   combatEndPayloadSchema,
   tokenHpEntrySchema,
   tokenHpUpdatePayloadSchema,
+  sessionStartPayloadSchema,
+  sessionEndPayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,

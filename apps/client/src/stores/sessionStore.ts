@@ -108,6 +108,16 @@ export interface SessionStoreState {
   /** Append-only chat/dice log for the current campaign session. */
   chatMessages: SessionChatMessage[];
 
+  // ── Game session lifecycle ───────────────────────────────────────────────
+  /**
+   * Whether a game session is currently active for this campaign.
+   * Set to true by SESSION_STARTED; false by SESSION_ENDED.
+   * When false, players see a "waiting for DM" screen instead of the map.
+   */
+  sessionActive: boolean;
+  /** ISO-8601 timestamp when the current session started, or null. */
+  sessionStartedAt: string | null;
+
   // ── Socket error ─────────────────────────────────────────────────────────
   /** Last socket error code, or null if none. */
   lastSocketError: string | null;
@@ -219,6 +229,15 @@ export interface SessionStoreState {
   /** Record a socket error (clears automatically on next successful event). */
   setSocketError: (code: string | null) => void;
 
+  /** Mark the game session as started (called on SESSION_STARTED event). */
+  setSessionActive: (active: boolean, startedAt?: string | null) => void;
+
+  /**
+   * Clear chat history only (used when a session ends so the next session
+   * starts with a clean chat log, without disturbing map/presence state).
+   */
+  clearChatHistory: () => void;
+
   /**
    * Clear all map-scoped state (rtTokens, fogRegions, walls, lightSources,
    * terrainZones) without touching campaign-scoped state (players, presence,
@@ -266,6 +285,8 @@ const initialState: Omit<
   | 'setTokenHpMap'
   | 'addChatMessage'
   | 'setSocketError'
+  | 'setSessionActive'
+  | 'clearChatHistory'
   | 'clearMapState'
   | 'reset'
 > = {
@@ -287,6 +308,8 @@ const initialState: Omit<
   combatActive: false,
   tokenHpMap: {},
   chatMessages: [],
+  sessionActive: false,
+  sessionStartedAt: null,
   lastSocketError: null,
 };
 
@@ -470,6 +493,9 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
     }),
 
   setSocketError: (code) => set({ lastSocketError: code }),
+
+  setSessionActive: (active, startedAt = null) =>
+    set({ sessionActive: active, sessionStartedAt: active ? (startedAt ?? null) : null }),
 
   clearMapState: () =>
     set({

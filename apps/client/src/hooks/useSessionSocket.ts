@@ -67,6 +67,8 @@ import type {
   MapPingBroadcast,
   TokenHpBroadcastPayload,
   TokenHpEntry,
+  SessionStartedPayload,
+  SessionEndedPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -620,6 +622,64 @@ export function useSessionSocket({
       useSessionStore.getState().setTokenHpMap({});
     };
 
+    // ── session:started ────────────────────────────────────────────────────
+    // Received when the DM starts the session, OR when this client joins a
+    // campaign room that already has an active session.  In the latter case
+    // `chatHistory` contains all messages from the start of the session so
+    // the player can catch up on earlier conversation.
+    const handleSessionStarted = (payload: SessionStartedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV session:started', {
+        campaignId: payload.campaignId,
+        startedAt: payload.startedAt,
+        historyCount: payload.chatHistory.length,
+      });
+
+      const store = useSessionStore.getState();
+      store.setSessionActive(true, payload.startedAt);
+
+      // Replay chat history: convert server ChatMessage → SessionChatMessage
+      // and add each one (addChatMessage is idempotent on duplicate IDs).
+      for (const message of payload.chatHistory) {
+        let localType: import('../components/session/types').SessionChatMessage['type'] = 'ooc';
+        if (message.type === 'system') localType = 'system';
+        else if (message.type === 'emote') localType = 'ic';
+        else if (message.type === 'dice_roll') localType = 'roll';
+
+        store.addChatMessage({
+          id: message.id,
+          author: message.username,
+          timestamp: message.createdAt,
+          content: message.content,
+          type: localType,
+          rollDetails: message.diceRoll
+            ? {
+                notation: message.diceRoll.expression,
+                rolls: message.diceRoll.dice.flatMap((g) => g.results),
+                total: message.diceRoll.total,
+                modifier: message.diceRoll.modifier,
+              }
+            : undefined,
+        });
+      }
+    };
+
+    // ── session:ended ──────────────────────────────────────────────────────
+    // Received when the DM explicitly ends the session or the inactivity
+    // timer fires.  Clear the session flag and reset the chat log.
+    const handleSessionEnded = (payload: SessionEndedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV session:ended', { campaignId: payload.campaignId });
+
+      const store = useSessionStore.getState();
+      store.setSessionActive(false);
+      // Clear chat history so a fresh session starts clean
+      store.reset();
+      // Restore connection state that reset() cleared
+      store.setConnected(true, socketRef.current?.id ?? null);
+      store.setCampaignId(campaignIdRef.current);
+    };
+
     const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
       debugSessionSocket('RECV token:hp_broadcast', {
         mapId: payload.mapId,
@@ -668,6 +728,8 @@ export function useSessionSocket({
     socket.on('combat:ended', handleCombatEnded);
     socket.on('token:hp_broadcast', handleTokenHpBroadcast);
     socket.on('map:ping_broadcast', handleMapPingBroadcast);
+    socket.on('session:started', handleSessionStarted);
+    socket.on('session:ended', handleSessionEnded);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -725,6 +787,8 @@ export function useSessionSocket({
       socket.off('combat:ended', handleCombatEnded);
       socket.off('token:hp_broadcast', handleTokenHpBroadcast);
       socket.off('map:ping_broadcast', handleMapPingBroadcast);
+      socket.off('session:started', handleSessionStarted);
+      socket.off('session:ended', handleSessionEnded);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
@@ -1192,10 +1256,32 @@ export function useSessionSocket({
   }, []);
 
   /** Any user places a visible map ping at a world-pixel position. */
-  const emitMapPing = useCallback((position: { x: number; y: number }) => {
+  const emitMapPing = useCallback((position: { x: number; y: number }, color?: string | null) => {
     const socket = socketRef.current;
     if (!socket?.connected || !mapIdRef.current) return;
-    socket.emit('map:ping', { mapId: mapIdRef.current, position });
+    socket.emit('map:ping', { mapId: mapIdRef.current, position, color: color ?? null });
+  }, []);
+
+  /** DM starts the game session — server broadcasts session:started to campaign room. */
+  const emitSessionStart = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      debugSessionSocket('EMIT session:start BLOCKED', { connected: false });
+      return;
+    }
+    debugSessionSocket('EMIT session:start', { campaignId: campaignIdRef.current });
+    socket.emit('session:start', { campaignId: campaignIdRef.current });
+  }, []);
+
+  /** DM ends the game session — server broadcasts session:ended to campaign room. */
+  const emitSessionEnd = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      debugSessionSocket('EMIT session:end BLOCKED', { connected: false });
+      return;
+    }
+    debugSessionSocket('EMIT session:end', { campaignId: campaignIdRef.current });
+    socket.emit('session:end', { campaignId: campaignIdRef.current });
   }, []);
 
   /** DM updates HP for one or more tokens on the current map. */
@@ -1238,6 +1324,9 @@ export function useSessionSocket({
     emitMapPing,
     // Token HP
     emitTokenHpUpdate,
+    // Session lifecycle (DM only)
+    emitSessionStart,
+    emitSessionEnd,
     /** Direct socket ref — use sparingly; prefer store reads for state. */
     socket: socketRef,
   };
