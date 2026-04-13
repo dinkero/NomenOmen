@@ -503,6 +503,8 @@ export interface CombatEndedPayload {
 export interface TokenHpEntry {
   current: number;
   max: number;
+  /** Temporary HP (optional; only set for player tokens via their HUD). */
+  temp?: number;
 }
 
 /**

@@ -11,7 +11,7 @@
 //   aesthetic with Cinzel headers, violet/gold accent line, glow effects.
 // ---------------------------------------------------------------------------
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import type {
   Character,
   CharacterAbilityScores,
@@ -84,6 +84,13 @@ export interface GameplayHudProps {
    * update the initiative panel — this is just a signal that initiative was rolled.
    */
   onRollInitiative?: () => void;
+
+  /**
+   * Called when the player manually overrides HP current or temp HP.
+   * `current` is the new current HP value; `temp` is the new temp HP value.
+   * Only provided when the viewer can edit the character (own character or DM).
+   */
+  onHpChange?: (current: number, temp: number) => void;
 
   // ── Phase D: interaction callbacks ──────────────────────────────────────
 
@@ -353,13 +360,59 @@ function VitalsBar({
   character,
   onRollInitiative,
   onRollDice,
+  onHpChange,
 }: {
   character: Character;
   onRollInitiative?: () => void;
   onRollDice?: (notation: string, label: string) => void;
+  onHpChange?: (current: number, temp: number) => void;
 }) {
   const pct = hpPercent(character.hitPointsCurrent, character.hitPointsMax);
   const walkSpeed = character.speed?.walk ?? 30;
+
+  // ── Inline HP editing state ─────────────────────────────────────────────
+  const [editingHp, setEditingHp] = useState(false);
+  const [hpCurrentDraft, setHpCurrentDraft] = useState('');
+  const [editingTemp, setEditingTemp] = useState(false);
+  const [hpTempDraft, setHpTempDraft] = useState('');
+  const hpCurrentInputRef = useRef<HTMLInputElement>(null);
+  const hpTempInputRef = useRef<HTMLInputElement>(null);
+
+  const startEditHp = useCallback(() => {
+    if (!onHpChange) return;
+    setHpCurrentDraft(String(character.hitPointsCurrent));
+    setEditingHp(true);
+    setTimeout(() => hpCurrentInputRef.current?.select(), 0);
+  }, [onHpChange, character.hitPointsCurrent]);
+
+  const commitEditHp = useCallback(() => {
+    const parsed = parseInt(hpCurrentDraft, 10);
+    const newCurrent = isNaN(parsed)
+      ? character.hitPointsCurrent
+      : Math.max(0, Math.min(parsed, character.hitPointsMax));
+    onHpChange?.(newCurrent, character.hitPointsTemp);
+    setEditingHp(false);
+  }, [
+    hpCurrentDraft,
+    character.hitPointsCurrent,
+    character.hitPointsMax,
+    character.hitPointsTemp,
+    onHpChange,
+  ]);
+
+  const startEditTemp = useCallback(() => {
+    if (!onHpChange) return;
+    setHpTempDraft(String(character.hitPointsTemp));
+    setEditingTemp(true);
+    setTimeout(() => hpTempInputRef.current?.select(), 0);
+  }, [onHpChange, character.hitPointsTemp]);
+
+  const commitEditTemp = useCallback(() => {
+    const parsed = parseInt(hpTempDraft, 10);
+    const newTemp = isNaN(parsed) ? 0 : Math.max(0, parsed);
+    onHpChange?.(character.hitPointsCurrent, newTemp);
+    setEditingTemp(false);
+  }, [hpTempDraft, character.hitPointsCurrent, character.hitPointsTemp, onHpChange]);
 
   const handleInitiativeClick = () => {
     const initBonus = character.initiativeBonus ?? 0;
@@ -395,20 +448,93 @@ function VitalsBar({
         </span>
         <div className="flex-1">
           <div
-            className="mb-1 flex justify-between"
+            className="mb-1 flex justify-between items-center"
             style={{ fontSize: 10, fontFamily: 'var(--font-ui)' }}
           >
-            <span>
-              <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                {character.hitPointsCurrent}
-              </span>
+            {/* Current / Max HP — click current to edit */}
+            <span className="flex items-center gap-0.5">
+              {editingHp ? (
+                <input
+                  ref={hpCurrentInputRef}
+                  type="number"
+                  value={hpCurrentDraft}
+                  onChange={(e) => setHpCurrentDraft(e.target.value)}
+                  onBlur={commitEditHp}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitEditHp();
+                    if (e.key === 'Escape') setEditingHp(false);
+                  }}
+                  className="w-10 rounded px-0.5 text-center font-bold outline-none"
+                  style={{
+                    fontSize: 10,
+                    background: 'rgba(10,14,24,0.9)',
+                    border: '1px solid rgba(40,168,70,0.6)',
+                    color: 'var(--color-text)',
+                  }}
+                />
+              ) : (
+                <span
+                  className={onHpChange ? 'cursor-pointer hover:underline' : ''}
+                  style={{ fontWeight: 700, color: 'var(--color-text)' }}
+                  title={onHpChange ? 'Click to edit HP' : undefined}
+                  onClick={onHpChange ? startEditHp : undefined}
+                >
+                  {character.hitPointsCurrent}
+                </span>
+              )}
               <span style={{ color: 'var(--color-text-muted)' }}>/{character.hitPointsMax}</span>
             </span>
-            {character.hitPointsTemp > 0 && (
-              <span style={{ color: '#60a5fa', fontWeight: 600 }}>
+
+            {/* Temp HP — click to edit, always show edit affordance when editable */}
+            {editingTemp ? (
+              <span className="flex items-center gap-0.5">
+                <span style={{ color: '#60a5fa', fontSize: 10 }}>+</span>
+                <input
+                  ref={hpTempInputRef}
+                  type="number"
+                  value={hpTempDraft}
+                  onChange={(e) => setHpTempDraft(e.target.value)}
+                  onBlur={commitEditTemp}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitEditTemp();
+                    if (e.key === 'Escape') setEditingTemp(false);
+                  }}
+                  className="w-10 rounded px-0.5 text-center font-semibold outline-none"
+                  style={{
+                    fontSize: 10,
+                    background: 'rgba(10,14,24,0.9)',
+                    border: '1px solid rgba(96,165,250,0.6)',
+                    color: '#60a5fa',
+                  }}
+                />
+                <span style={{ color: '#60a5fa', fontSize: 10 }}>THP</span>
+              </span>
+            ) : character.hitPointsTemp > 0 ? (
+              <span
+                className={onHpChange ? 'cursor-pointer hover:underline' : ''}
+                style={{ color: '#60a5fa', fontWeight: 600 }}
+                title={onHpChange ? 'Click to edit temp HP' : undefined}
+                onClick={onHpChange ? startEditTemp : undefined}
+              >
                 +{character.hitPointsTemp} THP
               </span>
-            )}
+            ) : onHpChange ? (
+              <button
+                type="button"
+                onClick={startEditTemp}
+                className="rounded px-1 transition-opacity opacity-40 hover:opacity-100"
+                style={{
+                  fontSize: 9,
+                  border: '1px dashed rgba(96,165,250,0.4)',
+                  color: '#60a5fa',
+                  background: 'transparent',
+                  fontFamily: 'var(--font-ui)',
+                }}
+                title="Add temp HP"
+              >
+                +THP
+              </button>
+            ) : null}
           </div>
           <div className="gameplay-hud-hp-track">
             <div
@@ -2230,6 +2356,7 @@ export function GameplayHud({
   onDeleteItem,
   onRollDice,
   onRollInitiative,
+  onHpChange,
 }: GameplayHudProps) {
   // DM inspect mode starts expanded so the full character sheet is immediately
   // visible after clicking a party member.  Players start collapsed (micro-bar).
@@ -2397,6 +2524,7 @@ export function GameplayHud({
                   character={character}
                   onRollInitiative={onRollInitiative}
                   onRollDice={onRollDice}
+                  onHpChange={onHpChange}
                 />
 
                 {/* Ability mod badges */}

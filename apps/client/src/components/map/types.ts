@@ -85,6 +85,8 @@ export interface Viewport {
 export interface TokenHpBar {
   current: number;
   max: number;
+  /** Temporary HP (player-set). */
+  temp?: number;
 }
 
 /** Extended token data consumed by the canvas renderer. */

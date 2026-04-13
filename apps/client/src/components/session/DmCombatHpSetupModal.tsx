@@ -24,6 +24,12 @@ interface DmCombatHpSetupModalProps {
   tokens: CanvasToken[];
   /** Existing HP overrides already set for the session */
   existingHpMap: Record<string, TokenHpEntry>;
+  /**
+   * Character HP values keyed by characterId.
+   * When provided, player token HP is seeded from the character's actual HP
+   * instead of the token's hp override or the default 10.
+   */
+  characterHpMap?: Record<string, TokenHpEntry>;
   onConfirm: (hpMap: Record<string, TokenHpEntry>) => void;
   onCancel: () => void;
 }
@@ -37,49 +43,44 @@ const TOKEN_TYPE_COLORS: Record<string, string> = {
 export function DmCombatHpSetupModal({
   tokens,
   existingHpMap,
+  characterHpMap,
   onConfirm,
   onCancel,
 }: DmCombatHpSetupModalProps) {
-  // Build initial row state from tokens + any existing HP overrides
+  // Build a single row for a token, resolving HP priority:
+  // 1. Existing session HP override (DM already set it)
+  // 2. Character sheet HP (for player tokens with a linked character)
+  // 3. Token's built-in hp override
+  // 4. Sensible default (10)
+  const buildRow = useCallback(
+    (t: CanvasToken): TokenHpRow => {
+      const existing = existingHpMap[t.id];
+      const charHp = t.characterId ? characterHpMap?.[t.characterId] : undefined;
+      const isPlayer = t.tokenType === 'character';
+      return {
+        tokenId: t.id,
+        label: t.label,
+        tokenType: t.tokenType,
+        color: t.color,
+        imageUrl: t.imageUrl,
+        isPlayer,
+        hpCurrent: existing?.current ?? charHp?.current ?? t.hp?.current ?? 10,
+        hpMax: existing?.max ?? charHp?.max ?? t.hp?.max ?? 10,
+      };
+    },
+    [existingHpMap, characterHpMap],
+  );
+
+  // Build initial row state — NPCs only; player HP is managed by players.
   const [rows, setRows] = useState<TokenHpRow[]>(() =>
-    tokens
-      .filter((t) => t.tokenType !== 'object')
-      .map((t) => {
-        const existing = existingHpMap[t.id];
-        return {
-          tokenId: t.id,
-          label: t.label,
-          tokenType: t.tokenType,
-          color: t.color,
-          imageUrl: t.imageUrl,
-          isPlayer: t.tokenType === 'character',
-          hpCurrent: existing?.current ?? t.hp?.current ?? 10,
-          hpMax: existing?.max ?? t.hp?.max ?? 10,
-        };
-      }),
+    tokens.filter((t) => t.tokenType === 'npc').map(buildRow),
   );
 
   // Re-seed when token list changes (e.g. a new token dropped mid-modal)
   useEffect(() => {
-    setRows(
-      tokens
-        .filter((t) => t.tokenType !== 'object')
-        .map((t) => {
-          const existing = existingHpMap[t.id];
-          return {
-            tokenId: t.id,
-            label: t.label,
-            tokenType: t.tokenType,
-            color: t.color,
-            imageUrl: t.imageUrl,
-            isPlayer: t.tokenType === 'character',
-            hpCurrent: existing?.current ?? t.hp?.current ?? 10,
-            hpMax: existing?.max ?? t.hp?.max ?? 10,
-          };
-        }),
-    );
+    setRows(tokens.filter((t) => t.tokenType === 'npc').map(buildRow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tokens.length]);
+  }, [tokens.length, buildRow]);
 
   const updateRow = useCallback((tokenId: string, field: 'hpCurrent' | 'hpMax', raw: string) => {
     const value = Math.max(0, parseInt(raw, 10) || 0);
@@ -96,14 +97,14 @@ export function DmCombatHpSetupModal({
   }, []);
 
   const handleConfirm = useCallback(() => {
+    // Only emit HP for NPCs — player HP is managed by players via their HUD.
     const hpMap: Record<string, TokenHpEntry> = {};
-    for (const row of rows) {
+    for (const row of rows.filter((r) => !r.isPlayer)) {
       hpMap[row.tokenId] = { current: row.hpCurrent, max: row.hpMax };
     }
     onConfirm(hpMap);
   }, [rows, onConfirm]);
 
-  const players = rows.filter((r) => r.isPlayer);
   const npcs = rows.filter((r) => !r.isPlayer);
 
   return (
@@ -141,42 +142,33 @@ export function DmCombatHpSetupModal({
               Combat Setup
             </p>
             <p className="text-sm font-bold" style={{ color: 'var(--color-text)' }}>
-              Set HP for all combatants
+              Set HP for monsters / NPCs
             </p>
           </div>
         </div>
 
         {/* ── Body ──────────────────────────────────────────────────── */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
-          {rows.length === 0 && (
+          {/* Player note */}
+          <p
+            className="rounded-md px-3 py-2 text-[11px] italic"
+            style={{
+              background: 'rgba(124,92,191,0.08)',
+              border: '1px solid rgba(124,92,191,0.2)',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-body)',
+            }}
+          >
+            Player HP is managed by each player from their own character HUD.
+          </p>
+
+          {npcs.length === 0 && (
             <p
               className="text-center italic py-6"
               style={{ color: 'var(--color-text-muted)', fontSize: 13 }}
             >
-              No tokens on the map. Drop tokens first, then start combat.
+              No NPC / monster tokens on the map.
             </p>
-          )}
-
-          {/* Players section */}
-          {players.length > 0 && (
-            <section>
-              <p
-                className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest"
-                style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-ui)' }}
-              >
-                Players — current HP only (max is locked to character sheet)
-              </p>
-              <div className="space-y-1">
-                {players.map((row) => (
-                  <TokenHpRowEditor
-                    key={row.tokenId}
-                    row={row}
-                    onUpdate={updateRow}
-                    canEditMax={false}
-                  />
-                ))}
-              </div>
-            </section>
           )}
 
           {/* NPCs section */}
@@ -311,22 +303,20 @@ function TokenHpRowEditor({ row, onUpdate, canEditMax }: TokenHpRowEditorProps) 
   );
 }
 
-// ── HP gradient helper ─────────────────────────────────────────────────────
+// ── HP colour helper ───────────────────────────────────────────────────────
 
 /**
- * Returns a CSS colour string interpolated from red (0%) → yellow (50%) → green (100%).
+ * Returns a solid CSS colour based on HP percentage thresholds.
+ * All bars are the same healthy green at full HP; colour shifts only as HP drops.
+ *   > 50%  → green  (healthy)
+ *   > 25%  → yellow (wounded)
+ *   ≤ 25%  → red    (critical)
+ *    = 0   → dark red (dead)
  */
 export function hpGradientColor(pct: number): string {
   const t = Math.max(0, Math.min(1, pct));
-  let r: number, g: number;
-  if (t < 0.5) {
-    // red → yellow
-    r = 220;
-    g = Math.round(t * 2 * 180);
-  } else {
-    // yellow → green
-    r = Math.round((1 - (t - 0.5) * 2) * 220);
-    g = 180;
-  }
-  return `rgb(${r},${g},40)`;
+  if (t === 0) return 'rgb(140,0,20)';
+  if (t <= 0.25) return 'rgb(210,40,40)';
+  if (t <= 0.5) return 'rgb(210,160,30)';
+  return 'rgb(40,168,70)';
 }

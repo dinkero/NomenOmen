@@ -11,6 +11,7 @@ import { useSessionStore } from '../stores/sessionStore';
 import type { PresenceEntry } from '@nomenomen/shared';
 import type { CanvasToken } from '../components/map/types';
 import type { PartyMember, InitiativeEntry, SessionInfo } from '../components/session/types';
+import { getNpcStatus } from '../components/session/types';
 import type { Campaign, GameMap } from '../types';
 
 interface UseSessionDataOptions {
@@ -19,6 +20,12 @@ interface UseSessionDataOptions {
   mapId: string | null;
   map: GameMap | null;
   tokens: CanvasToken[];
+  /**
+   * Character HP values keyed by characterId, sourced from the React Query
+   * cache. Used to seed player token HP in the initiative list so exact HP
+   * is shown even before the player has broadcast a live update.
+   */
+  characterHpMap?: Record<string, { current: number; max: number; temp: number }>;
 }
 
 interface SessionData {
@@ -43,6 +50,7 @@ export function useSessionData({
   mapId,
   map,
   tokens,
+  characterHpMap,
 }: UseSessionDataOptions): SessionData {
   const userId = useAuthStore((s) => s.user?.id) ?? '';
 
@@ -222,19 +230,25 @@ export function useSessionData({
       .map((t): InitiativeEntry => {
         // Deterministic pseudo-initiative: use token id hash for stable order
         const pseudoInit = ((t.id.charCodeAt(0) * 7) % 20) + 1;
+        const conditions = (t.conditions as string[]) ?? [];
+        const isPlayer = t.tokenType === 'character';
+        // Player HP: character cache is authoritative, then live token hp broadcast.
+        const charHp = isPlayer && t.characterId ? characterHpMap?.[t.characterId] : undefined;
         return {
           id: t.id,
           name: t.label ?? 'Unknown',
           initiative: pseudoInit,
-          hpCurrent: t.hp?.current ?? 10,
-          hpMax: t.hp?.max ?? 10,
+          hpCurrent: charHp?.current ?? t.hp?.current ?? 0,
+          hpMax: charHp?.max ?? t.hp?.max ?? 0,
+          hpTemp: isPlayer ? (charHp?.temp ?? t.hp?.temp ?? 0) : undefined,
           ac: 10,
           isActive: false,
-          isPlayer: t.tokenType === 'character',
+          isPlayer,
           portraitUrl: t.imageUrl ?? null,
-          conditions: [],
+          conditions,
           // Prefer the persisted per-token color; fall back to type palette
           color: t.color ?? TOKEN_TYPE_COLORS[t.tokenType] ?? '#888888',
+          npcStatus: !isPlayer ? getNpcStatus(conditions) : undefined,
         };
       })
       .sort((a, b) => b.initiative - a.initiative)
@@ -243,7 +257,7 @@ export function useSessionData({
         // First entry is active
         isActive: idx === 0,
       }));
-  }, [tokens]);
+  }, [tokens, characterHpMap]);
 
   return { session, party, initiative };
 }

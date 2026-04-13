@@ -8,6 +8,7 @@ import type { UpdateTokenInput, TokenHpEntry } from '@nomenomen/shared';
 import type { CanvasToken } from '../map/types';
 import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
 import { hpGradientColor } from './DmCombatHpSetupModal';
+import { type NpcStatus, NPC_STATUS_COLORS, getNpcStatus, setNpcStatus } from './types';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -65,6 +66,10 @@ export function DmTokenEditPanel({
   const [hpCurrent, setHpCurrent] = useState(0);
   const [hpMax, setHpMax] = useState(0);
   const isPlayer = token?.tokenType === 'character';
+  const isNpc = token?.tokenType === 'npc';
+
+  // NPC status (friendly / neutral / enemy) — stored in token.conditions
+  const [npcStatus, setNpcStatusState] = useState<NpcStatus>('enemy');
 
   // Track which token we're editing to re-seed when selection changes
   const prevTokenId = useRef<string | null>(null);
@@ -77,6 +82,10 @@ export function DmTokenEditPanel({
       setHeight(token.height);
       setVisible(token.visible);
       setSizePreset(detectSizePreset(token.width, token.height));
+      // Seed NPC status from conditions
+      if (token.tokenType === 'npc') {
+        setNpcStatusState(getNpcStatus((token.conditions as string[]) ?? []));
+      }
       prevTokenId.current = token.id;
     }
   }, [token]);
@@ -163,6 +172,18 @@ export function DmTokenEditPanel({
     onUpdateToken(token.id, { visible: newVisible });
   }, [token, visible, onUpdateToken]);
 
+  const handleNpcStatusChange = useCallback(
+    (status: NpcStatus) => {
+      if (!token) return;
+      setNpcStatusState(status);
+      const currentConditions = (token.conditions as string[]) ?? [];
+      const updatedConditions = setNpcStatus(currentConditions, status);
+      // Immediately persist
+      onUpdateToken(token.id, { conditions: updatedConditions });
+    },
+    [token, onUpdateToken],
+  );
+
   const handleDeleteClick = useCallback(() => {
     if (!token) return;
     if (!confirmDelete) {
@@ -192,6 +213,9 @@ export function DmTokenEditPanel({
     width !== token.width ||
     height !== token.height ||
     visible !== token.visible;
+
+  // Derive current persisted NPC status from token conditions for display
+  const persistedNpcStatus = isNpc ? getNpcStatus((token.conditions as string[]) ?? []) : null;
 
   const hpPercent = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
   const hpBarColor = hpGradientColor(hpPercent);
@@ -330,6 +354,38 @@ export function DmTokenEditPanel({
             />
           </button>
         </div>
+
+        {/* ── NPC Status (friendly / neutral / enemy) ──────────────────── */}
+        {isNpc && (
+          <div>
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+              Disposition
+            </label>
+            <div className="flex gap-1.5">
+              {(['friendly', 'neutral', 'enemy'] as NpcStatus[]).map((status) => {
+                const isActive = (persistedNpcStatus ?? npcStatus) === status;
+                const color = NPC_STATUS_COLORS[status];
+                const label = status.charAt(0).toUpperCase() + status.slice(1);
+                return (
+                  <button
+                    key={status}
+                    onClick={() => handleNpcStatusChange(status)}
+                    disabled={isSaving}
+                    className="flex-1 rounded border px-1.5 py-1 text-[10px] font-semibold transition"
+                    style={{
+                      borderColor: isActive ? color : 'var(--color-border)',
+                      background: isActive ? `${color}22` : 'transparent',
+                      color: isActive ? color : 'var(--color-text-muted)',
+                    }}
+                    title={`Mark as ${label}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* ── HP editor ────────────────────────────────────────────────── */}
         <div>

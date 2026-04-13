@@ -13,6 +13,7 @@
 
 import { useState, useRef } from 'react';
 import type { PartyMember, InitiativeEntry } from './types';
+import { NPC_STATUS_COLORS } from './types';
 import { hpGradientColor } from './DmCombatHpSetupModal';
 
 const PANEL_W = 224;
@@ -45,17 +46,17 @@ function HpBar({ current, max }: HpBarProps) {
 function SegmentedHpBar({ current, max }: HpBarProps) {
   const pct = hpPct(current, max);
   const filledCount = Math.ceil(pct / 20);
+  // Use a single colour for all filled segments based on overall HP%
+  const fillColor = hpGradientColor(pct / 100);
 
   return (
     <div className="party-panel-hp-segments">
       {Array.from({ length: 5 }, (_, i) => {
-        const segPct = (i + 0.5) / 5; // midpoint of each segment for colour
-        const color = i < filledCount ? hpGradientColor(segPct) : undefined;
         return (
           <div
             key={i}
             className={`party-panel-hp-segment ${i < filledCount ? '' : 'bg-[var(--color-border)]'}`}
-            style={color ? { background: color } : undefined}
+            style={i < filledCount ? { background: fillColor } : undefined}
           />
         );
       })}
@@ -188,59 +189,135 @@ interface InitiativeRowProps {
   index: number;
   isDm?: boolean;
   onSetInitiative?: (id: string, value: number) => void;
+  onUpdateHp?: (id: string, current: number, max: number) => void;
 }
 
-function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
+function InitiativeRow({ entry, index, isDm, onSetInitiative, onUpdateHp }: InitiativeRowProps) {
+  const [editingInit, setEditingInit] = useState(false);
+  const [initDraft, setInitDraft] = useState('');
+  const initInputRef = useRef<HTMLInputElement>(null);
 
-  function startEdit() {
+  // HP inline editing state (DM only)
+  const [editingHp, setEditingHp] = useState(false);
+  const [hpCurrentDraft, setHpCurrentDraft] = useState('');
+  const [hpMaxDraft, setHpMaxDraft] = useState('');
+  const hpCurrentRef = useRef<HTMLInputElement>(null);
+
+  function startEditInit() {
     if (!isDm || !onSetInitiative) return;
-    setDraft(String(entry.initiative));
-    setEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
+    setInitDraft(String(entry.initiative));
+    setEditingInit(true);
+    setTimeout(() => initInputRef.current?.select(), 0);
   }
 
-  function commitEdit() {
-    const parsed = parseInt(draft, 10);
+  function commitEditInit() {
+    const parsed = parseInt(initDraft, 10);
     if (!isNaN(parsed) && onSetInitiative) onSetInitiative(entry.id, parsed);
-    setEditing(false);
+    setEditingInit(false);
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') commitEdit();
-    if (e.key === 'Escape') setEditing(false);
+  function handleInitKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') commitEditInit();
+    if (e.key === 'Escape') setEditingInit(false);
   }
 
-  // DM: always shows exact HP numbers for all entries.
-  // Players: smooth bar for their own character, segmented bar (no numbers) for NPCs.
+  function startEditHp() {
+    // Player HP is set by the player via their HUD — DM cannot override it here.
+    if (!isDm || !onUpdateHp || entry.isPlayer) return;
+    setHpCurrentDraft(String(entry.hpCurrent));
+    setHpMaxDraft(String(entry.hpMax));
+    setEditingHp(true);
+    setTimeout(() => hpCurrentRef.current?.select(), 0);
+  }
+
+  function commitEditHp() {
+    const current = Math.max(0, parseInt(hpCurrentDraft, 10) || 0);
+    const max = Math.max(1, parseInt(hpMaxDraft, 10) || entry.hpMax);
+    if (onUpdateHp) onUpdateHp(entry.id, Math.min(current, max), max);
+    setEditingHp(false);
+  }
+
+  function handleHpKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') commitEditHp();
+    if (e.key === 'Escape') setEditingHp(false);
+  }
+
+  // NPC border color based on status
+  const npcBorderColor =
+    !entry.isPlayer && entry.npcStatus ? NPC_STATUS_COLORS[entry.npcStatus] : null;
+
+  // Player entries: show exact HP numbers (current / max + temp) to everyone.
+  // NPC entries: bar for players; DM can also see/edit exact numbers.
   const hpBar =
     entry.hpMax > 0 ? (
-      entry.isPlayer ? (
-        <div>
-          <HpBar current={entry.hpCurrent} max={entry.hpMax} />
-          {isDm && (
+      <div>
+        {entry.isPlayer ? (
+          <>
+            <HpBar current={entry.hpCurrent} max={entry.hpMax} />
+            {/* Exact numbers + temp HP — visible to all users for player entries */}
             <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
-              {entry.hpCurrent}/{entry.hpMax}
+              {entry.hpCurrent}/{entry.hpMax} HP
+              {(entry.hpTemp ?? 0) > 0 && (
+                <span style={{ color: '#60a5fa', marginLeft: 4 }}>+{entry.hpTemp} THP</span>
+              )}
             </span>
-          )}
-        </div>
-      ) : (
-        <div>
-          <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
-          {isDm && (
-            <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
-              {entry.hpCurrent}/{entry.hpMax}
-            </span>
-          )}
-        </div>
-      )
+          </>
+        ) : (
+          <>
+            <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
+            {isDm &&
+              (editingHp ? (
+                <div className="mt-0.5 flex items-center gap-1" onBlur={commitEditHp}>
+                  <input
+                    ref={hpCurrentRef}
+                    type="number"
+                    value={hpCurrentDraft}
+                    onChange={(e) => setHpCurrentDraft(e.target.value)}
+                    onKeyDown={handleHpKeyDown}
+                    className="w-10 rounded px-0.5 text-center text-[9px] font-semibold outline-none"
+                    style={{
+                      background: 'rgba(10,14,24,0.9)',
+                      border: '1px solid rgba(40,168,70,0.6)',
+                      color: 'var(--color-text)',
+                    }}
+                  />
+                  <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
+                    /
+                  </span>
+                  <input
+                    type="number"
+                    value={hpMaxDraft}
+                    onChange={(e) => setHpMaxDraft(e.target.value)}
+                    onKeyDown={handleHpKeyDown}
+                    className="w-10 rounded px-0.5 text-center text-[9px] font-semibold outline-none"
+                    style={{
+                      background: 'rgba(10,14,24,0.9)',
+                      border: '1px solid rgba(40,168,70,0.6)',
+                      color: 'var(--color-text)',
+                    }}
+                  />
+                </div>
+              ) : (
+                <span
+                  className="cursor-pointer text-[9px] hover:underline"
+                  style={{ color: 'var(--color-text-muted)' }}
+                  title="Click to edit HP"
+                  onClick={startEditHp}
+                >
+                  {entry.hpCurrent}/{entry.hpMax} HP
+                </span>
+              ))}
+          </>
+        )}
+      </div>
     ) : null;
 
   return (
     <div
       className={`party-panel-initiative-row ${entry.isActive ? 'party-panel-initiative-row--active' : ''}`}
+      style={
+        npcBorderColor ? { borderLeft: `3px solid ${npcBorderColor}`, paddingLeft: 4 } : undefined
+      }
     >
       {/* Turn badge */}
       <span className="party-panel-turn-badge">{index + 1}</span>
@@ -254,7 +331,7 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowPro
             : entry.isPlayer
               ? (entry.color ?? '#5b8dd9')
               : '#ffffff',
-          boxShadow: `0 0 0 2px ${entry.color ?? '#5b8dd9'}`,
+          boxShadow: `0 0 0 2px ${npcBorderColor ?? entry.color ?? '#5b8dd9'}`,
         }}
       >
         {entry.portraitUrl ? (
@@ -280,14 +357,14 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowPro
           </span>
 
           {/* Initiative score */}
-          {editing ? (
+          {editingInit ? (
             <input
-              ref={inputRef}
+              ref={initInputRef}
               type="number"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commitEdit}
-              onKeyDown={handleKeyDown}
+              value={initDraft}
+              onChange={(e) => setInitDraft(e.target.value)}
+              onBlur={commitEditInit}
+              onKeyDown={handleInitKeyDown}
               className="w-8 shrink-0 rounded px-0.5 text-center text-[10px] font-semibold outline-none"
               style={{
                 background: 'rgba(10,14,24,0.8)',
@@ -300,7 +377,7 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative }: InitiativeRowPro
               className={`shrink-0 text-[10px] font-bold ${isDm && onSetInitiative ? 'cursor-pointer hover:underline' : ''}`}
               style={{ color: '#fcd34d', fontFamily: 'var(--font-display)' }}
               title={isDm ? 'Click to override initiative' : undefined}
-              onClick={isDm ? startEdit : undefined}
+              onClick={isDm ? startEditInit : undefined}
             >
               {entry.initiative}
             </span>
@@ -334,6 +411,8 @@ interface PartyPanelProps {
   onNextTurn?: () => void;
   onRollInitiative?: () => void;
   onSetInitiative?: (id: string, value: number) => void;
+  /** DM callback to update HP for a combatant directly in the initiative panel. */
+  onUpdateCombatantHp?: (id: string, current: number, max: number) => void;
   onStartCombat?: () => void;
   onEndCombat?: () => void;
   isDm?: boolean;
@@ -349,6 +428,7 @@ export function PartyPanel({
   onNextTurn,
   onRollInitiative,
   onSetInitiative,
+  onUpdateCombatantHp,
   onStartCombat,
   onEndCombat,
   isDm = false,
@@ -562,6 +642,7 @@ export function PartyPanel({
                     index={idx}
                     isDm={isDm}
                     onSetInitiative={onSetInitiative}
+                    onUpdateHp={onUpdateCombatantHp}
                   />
                 ))}
               </div>

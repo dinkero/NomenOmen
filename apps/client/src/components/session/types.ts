@@ -4,6 +4,34 @@
 
 import type { Character } from '../../types';
 
+// ── NPC Status ────────────────────────────────────────────────────────────────
+
+/**
+ * Disposition of an NPC token — affects border colour in the initiative panel.
+ * Stored in the token's `conditions` array as "npc_status:friendly" etc.
+ */
+export type NpcStatus = 'friendly' | 'neutral' | 'enemy';
+
+export const NPC_STATUS_COLORS: Record<NpcStatus, string> = {
+  friendly: '#2da855',
+  neutral: '#888888',
+  enemy: '#e05252',
+};
+
+/** Extract NPC status from a conditions array (returns 'enemy' as default for NPCs). */
+export function getNpcStatus(conditions: string[]): NpcStatus {
+  const tag = conditions.find((c) => c.startsWith('npc_status:'));
+  if (!tag) return 'enemy';
+  const val = tag.split(':')[1];
+  if (val === 'friendly' || val === 'enemy' || val === 'neutral') return val;
+  return 'enemy';
+}
+
+/** Replace any existing npc_status tag in conditions array. */
+export function setNpcStatus(conditions: string[], status: NpcStatus): string[] {
+  return [...conditions.filter((c) => !c.startsWith('npc_status:')), `npc_status:${status}`];
+}
+
 // ── Initiative ───────────────────────────────────────────────────────────────
 
 /** Entry in the initiative tracker (can be PC, NPC, or monster). */
@@ -17,6 +45,8 @@ export interface InitiativeEntry {
   hpCurrent: number;
   /** Max HP. */
   hpMax: number;
+  /** Temporary HP (player-set, shown to all). */
+  hpTemp?: number;
   /** Armor class. */
   ac: number;
   /** Whether it is the active turn. */
@@ -29,6 +59,8 @@ export interface InitiativeEntry {
   conditions?: string[];
   /** CSS hex colour for the avatar circle (derived from token type or preset). */
   color?: string;
+  /** NPC disposition (friendly/neutral/enemy) derived from conditions. */
+  npcStatus?: NpcStatus;
 }
 
 // ── Party ────────────────────────────────────────────────────────────────────
