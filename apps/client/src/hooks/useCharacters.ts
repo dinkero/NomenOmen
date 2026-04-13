@@ -46,8 +46,7 @@ export function useCharacter(id: string) {
 export function useCreateCharacter() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateCharacterInput) =>
-      characterService.createCharacter(input),
+    mutationFn: (input: CreateCharacterInput) => characterService.createCharacter(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters'] });
     },
@@ -81,11 +80,12 @@ export function useDeleteCharacter() {
 // ── Milestone 2: Full character ──────────────────────────────────────────────
 
 /** Fetch full character detail including all Milestone 2 data. */
-export function useFullCharacter(id: string) {
+export function useFullCharacter(id: string, options?: { refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ['characters', id, 'full'],
     queryFn: () => characterService.getFullCharacter(id),
     enabled: !!id,
+    refetchInterval: options?.refetchInterval,
   });
 }
 
@@ -94,8 +94,7 @@ export function useFullCharacter(id: string) {
 export function useUpsertSkills(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpsertSkillsInput) =>
-      characterService.upsertSkills(characterId, input),
+    mutationFn: (input: UpsertSkillsInput) => characterService.upsertSkills(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -107,8 +106,7 @@ export function useUpsertSkills(characterId: string) {
 export function useAddSpell(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: AddSpellInput) =>
-      characterService.addSpell(characterId, input),
+    mutationFn: (input: AddSpellInput) => characterService.addSpell(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -129,8 +127,7 @@ export function useUpdateSpell(characterId: string) {
 export function useRemoveSpell(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (spellId: string) =>
-      characterService.removeSpell(characterId, spellId),
+    mutationFn: (spellId: string) => characterService.removeSpell(characterId, spellId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -166,8 +163,7 @@ export function useUpdateSpellSlot(characterId: string) {
 export function useCreateAttack(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateAttackInput) =>
-      characterService.createAttack(characterId, input),
+    mutationFn: (input: CreateAttackInput) => characterService.createAttack(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -188,8 +184,7 @@ export function useUpdateAttack(characterId: string) {
 export function useDeleteAttack(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (attackId: string) =>
-      characterService.deleteAttack(characterId, attackId),
+    mutationFn: (attackId: string) => characterService.deleteAttack(characterId, attackId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -201,8 +196,7 @@ export function useDeleteAttack(characterId: string) {
 export function useCreateResource(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateResourceInput) =>
-      characterService.createResource(characterId, input),
+    mutationFn: (input: CreateResourceInput) => characterService.createResource(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -212,13 +206,8 @@ export function useCreateResource(characterId: string) {
 export function useUpdateResource(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      resourceId,
-      input,
-    }: {
-      resourceId: string;
-      input: UpdateResourceInput;
-    }) => characterService.updateResource(characterId, resourceId, input),
+    mutationFn: ({ resourceId, input }: { resourceId: string; input: UpdateResourceInput }) =>
+      characterService.updateResource(characterId, resourceId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -228,8 +217,7 @@ export function useUpdateResource(characterId: string) {
 export function useDeleteResource(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (resourceId: string) =>
-      characterService.deleteResource(characterId, resourceId),
+    mutationFn: (resourceId: string) => characterService.deleteResource(characterId, resourceId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -254,8 +242,7 @@ export function useUpdateCurrencies(characterId: string) {
 export function useCreateFeature(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateFeatureInput) =>
-      characterService.createFeature(characterId, input),
+    mutationFn: (input: CreateFeatureInput) => characterService.createFeature(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -265,13 +252,8 @@ export function useCreateFeature(characterId: string) {
 export function useUpdateFeature(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      featureId,
-      input,
-    }: {
-      featureId: string;
-      input: UpdateFeatureInput;
-    }) => characterService.updateFeature(characterId, featureId, input),
+    mutationFn: ({ featureId, input }: { featureId: string; input: UpdateFeatureInput }) =>
+      characterService.updateFeature(characterId, featureId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -281,8 +263,7 @@ export function useUpdateFeature(characterId: string) {
 export function useDeleteFeature(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (featureId: string) =>
-      characterService.deleteFeature(characterId, featureId),
+    mutationFn: (featureId: string) => characterService.deleteFeature(characterId, featureId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -294,8 +275,7 @@ export function useDeleteFeature(characterId: string) {
 export function useAddItem(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: AddItemInput) =>
-      characterService.addItem(characterId, input),
+    mutationFn: (input: AddItemInput) => characterService.addItem(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -316,8 +296,7 @@ export function useUpdateItem(characterId: string) {
 export function useDeleteItem(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (itemId: string) =>
-      characterService.deleteItem(characterId, itemId),
+    mutationFn: (itemId: string) => characterService.deleteItem(characterId, itemId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },
@@ -329,8 +308,7 @@ export function useDeleteItem(characterId: string) {
 export function useAddProficiency(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: AddProficiencyInput) =>
-      characterService.addProficiency(characterId, input),
+    mutationFn: (input: AddProficiencyInput) => characterService.addProficiency(characterId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
     },

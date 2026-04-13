@@ -1416,7 +1416,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTokenId]);
 
-  const characterQuery = useFullCharacter(activeCharacterId ?? '');
+  // When the DM is inspecting another player's character, poll every 5 s so
+  // HP, spell slots, resources etc. stay live without requiring a page reload.
+  // Players reading their own character don't need polling — mutations already
+  // invalidate the cache via patchCharacterCache.
+  const isDmInspecting = isDm && !!activeCharacterId;
+  const characterQuery = useFullCharacter(activeCharacterId ?? '', {
+    refetchInterval: isDmInspecting ? 5000 : false,
+  });
   const characterData = characterQuery.data;
 
   // ── Character mutation hooks (spell slots / resources / rests) ────────────
@@ -1425,12 +1432,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // re-initialise — the mutations from the previous character are discarded,
   // which is the correct behaviour since we don't want cross-character writes.
   //
-  // Players only get the mutation callbacks for their own character;
-  // the `isOwnCharacter` guard below ensures DM inspection is read-only in
-  // this first slice (DM override can be added in a later phase).
+  // Players only get the mutation callbacks for their own character.
+  // The DM can also edit any inspected character via the same callbacks.
 
   const queryClient = useQueryClient();
   const isOwnCharacter = !isDm && activeCharacterId === myCharacterId;
+  const canEditCharacter = isOwnCharacter || (isDm && !!activeCharacterId);
 
   const updateSpellSlotMutation = useUpdateSpellSlot(activeCharacterId ?? '');
   const updateResourceMutation = useUpdateResource(activeCharacterId ?? '');
@@ -1460,7 +1467,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
    */
   const handleSpellSlotChange = useCallback(
     (slotLevel: number, newUsed: number) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic update
       patchCharacterCache((old) => ({
@@ -1482,7 +1489,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       );
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateSpellSlotMutation, queryClient],
+    [
+      activeCharacterId,
+      canEditCharacter,
+      patchCharacterCache,
+      updateSpellSlotMutation,
+      queryClient,
+    ],
   );
 
   /**
@@ -1490,7 +1503,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
    */
   const handleResourceChange = useCallback(
     (resourceId: string, newCurrent: number) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic update
       patchCharacterCache((old) => ({
@@ -1512,7 +1525,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       );
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateResourceMutation, queryClient],
+    [activeCharacterId, canEditCharacter, patchCharacterCache, updateResourceMutation, queryClient],
   );
 
   /**
@@ -1523,7 +1536,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
    */
   const handleCastSpell = useCallback(
     (spellId: string, slotLevel: number) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic: if leveled, speculatively mark one slot as used
       if (slotLevel > 0) {
@@ -1546,12 +1559,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       );
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, castSpellMutation, queryClient],
+    [activeCharacterId, canEditCharacter, patchCharacterCache, castSpellMutation, queryClient],
   );
 
   /** Take a short rest (server handles resource recovery). */
   const handleShortRest = useCallback(() => {
-    if (!activeCharacterId || !isOwnCharacter) return;
+    if (!activeCharacterId || !canEditCharacter) return;
     shortRestMutation.mutate(undefined, {
       onError: () => {
         queryClient.invalidateQueries({
@@ -1559,11 +1572,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         });
       },
     });
-  }, [activeCharacterId, isOwnCharacter, shortRestMutation, queryClient]);
+  }, [activeCharacterId, canEditCharacter, shortRestMutation, queryClient]);
 
   /** Take a long rest (server handles full recovery). */
   const handleLongRest = useCallback(() => {
-    if (!activeCharacterId || !isOwnCharacter) return;
+    if (!activeCharacterId || !canEditCharacter) return;
     longRestMutation.mutate(undefined, {
       onError: () => {
         queryClient.invalidateQueries({
@@ -1571,12 +1584,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         });
       },
     });
-  }, [activeCharacterId, isOwnCharacter, longRestMutation, queryClient]);
+  }, [activeCharacterId, canEditCharacter, longRestMutation, queryClient]);
 
   /** Update character currencies with optimistic patch. */
   const handleCurrencyChange = useCallback(
     (input: UpdateCurrenciesInput) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic update
       patchCharacterCache((old) => ({
@@ -1592,13 +1605,19 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       });
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateCurrenciesMutation, queryClient],
+    [
+      activeCharacterId,
+      canEditCharacter,
+      patchCharacterCache,
+      updateCurrenciesMutation,
+      queryClient,
+    ],
   );
 
   /** Add a new item to the character's inventory. */
   const handleAddItem = useCallback(
     (input: AddItemInput) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic: append a temporary item entry
       const tempId = `temp-${Date.now()}`;
@@ -1632,13 +1651,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       });
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, addItemMutation, queryClient],
+    [activeCharacterId, canEditCharacter, patchCharacterCache, addItemMutation, queryClient],
   );
 
   /** Update an existing item (equip toggle, quantity change, etc.). */
   const handleUpdateItem = useCallback(
     (itemId: string, input: UpdateItemInput) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic update
       patchCharacterCache((old) => ({
@@ -1657,13 +1676,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       );
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, updateItemMutation, queryClient],
+    [activeCharacterId, canEditCharacter, patchCharacterCache, updateItemMutation, queryClient],
   );
 
   /** Delete an item from the character's inventory. */
   const handleDeleteItem = useCallback(
     (itemId: string) => {
-      if (!activeCharacterId || !isOwnCharacter) return;
+      if (!activeCharacterId || !canEditCharacter) return;
 
       // Optimistic: remove from list immediately
       patchCharacterCache((old) => ({
@@ -1679,7 +1698,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         },
       });
     },
-    [activeCharacterId, isOwnCharacter, patchCharacterCache, deleteItemMutation, queryClient],
+    [activeCharacterId, canEditCharacter, patchCharacterCache, deleteItemMutation, queryClient],
   );
 
   /** True while any character mutation is in flight. */
@@ -2000,7 +2019,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
       {/*   Player: always visible when they have an active character.      */}
       {/*   DM: visible when activeCharacterId is set (token / party click).*/}
+      {/*   key= forces remount on character change so collapsed state resets. */}
       <GameplayHud
+        key={activeCharacterId ?? 'none'}
         character={characterData?.character}
         abilityScores={characterData?.abilityScores}
         classes={characterData?.classes}
@@ -2015,18 +2036,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         isDm={session.isDm}
         isLoading={characterQuery.isLoading && !!activeCharacterId}
         onClose={session.isDm ? () => setActiveCharacterId(null) : undefined}
-        onSpellSlotChange={isOwnCharacter ? handleSpellSlotChange : undefined}
-        onResourceChange={isOwnCharacter ? handleResourceChange : undefined}
-        onCastSpell={isOwnCharacter ? handleCastSpell : undefined}
-        onShortRest={isOwnCharacter ? handleShortRest : undefined}
-        onLongRest={isOwnCharacter ? handleLongRest : undefined}
-        onCurrencyChange={isOwnCharacter ? handleCurrencyChange : undefined}
-        onAddItem={isOwnCharacter ? handleAddItem : undefined}
-        onUpdateItem={isOwnCharacter ? handleUpdateItem : undefined}
-        onDeleteItem={isOwnCharacter ? handleDeleteItem : undefined}
+        onSpellSlotChange={canEditCharacter ? handleSpellSlotChange : undefined}
+        onResourceChange={canEditCharacter ? handleResourceChange : undefined}
+        onCastSpell={canEditCharacter ? handleCastSpell : undefined}
+        onShortRest={canEditCharacter ? handleShortRest : undefined}
+        onLongRest={canEditCharacter ? handleLongRest : undefined}
+        onCurrencyChange={canEditCharacter ? handleCurrencyChange : undefined}
+        onAddItem={canEditCharacter ? handleAddItem : undefined}
+        onUpdateItem={canEditCharacter ? handleUpdateItem : undefined}
+        onDeleteItem={canEditCharacter ? handleDeleteItem : undefined}
         isMutating={isCharacterMutating}
         onRollDice={handleHudRollDice}
-        onRollInitiative={isOwnCharacter ? handleHudRollInitiative : undefined}
+        onRollInitiative={canEditCharacter ? handleHudRollInitiative : undefined}
       />
 
       {/* ── Player ping button — bottom-centre (z-20) ────────────────────

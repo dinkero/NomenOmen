@@ -84,8 +84,13 @@ function raySegmentIntersect(
   const t = ((ax - ox) * s_dy - (ay - oy) * s_dx) / denom;
   const u = ((ax - ox) * dy - (ay - oy) * dx) / denom;
 
+  // Strictly reject intersections behind the ray origin.  A previous
+  // version used `Math.max(0, t)` which turned behind-the-origin hits
+  // (t < 0) into hits at t=0 directly at the observer, creating false
+  // "pie slice" blockages where a wall behind the observer occluded
+  // forward vision.
   if (t < -EPS || u < -EPS || u > 1 + EPS) return -1;
-  return Math.max(0, t);
+  return t;
 }
 
 /** Squared distance between two points. */
@@ -297,9 +302,10 @@ function clipSegmentToCircle(
   const dy = by - ay;
   const fx = ax - ccx;
   const fy = ay - ccy;
-  const a = dx * dx + dy * dy;
+  const a = dx * dx + dy * dy; // |B-A|²
 
   if (a < 1e-12) {
+    // Degenerate zero-length segment — keep if inside circle
     return fx * fx + fy * fy <= r * r + EPS ? { ax, ay, bx, by } : null;
   }
 
@@ -314,19 +320,30 @@ function clipSegmentToCircle(
   const r2 = r * r;
 
   if (dA2 <= r2 + EPS && dB2 <= r2 + EPS) {
+    // Both endpoints inside — no clipping needed
     return { ax, ay, bx, by };
   }
 
-  if (disc < 0) return null;
+  // Discriminant check — the line through A→B intersects the circle only
+  // if disc ≥ 0.  Use a tolerance proportional to the segment length
+  // squared (`a`) to avoid rejecting long walls that just barely touch
+  // the circle (perpendicular distance ≈ r, so disc ≈ 0 and float noise
+  // can push it negative).
+  //
+  // The tolerance `a * EPS` scales with |B-A|²:
+  //   disc = b² − 4ac, where a = |B−A|², b = O(|B−A| · r), c = O(r²)
+  //   → disc ≈ O(|B−A|² · r²), so a * EPS is a safe relative tolerance.
+  if (disc < -a * EPS) return null;
 
-  const sqrtDisc = Math.sqrt(disc);
+  const sqrtDisc = disc > 0 ? Math.sqrt(disc) : 0;
   const tEnter = (-b - sqrtDisc) / (2 * a);
   const tExit = (-b + sqrtDisc) / (2 * a);
 
+  // Clamp to segment parametric range [0, 1]
   const t0 = Math.max(0, tEnter);
   const t1 = Math.min(1, tExit);
 
-  if (t0 > t1 + EPS) return null;
+  if (t0 > t1 + EPS) return null; // segment entirely outside the circle
 
   return {
     ax: ax + t0 * dx,
@@ -492,8 +509,14 @@ export function computeVisibilityPolygon(
 
   const angles: number[] = [];
 
-  // Fixed circle fan — one ray every ~1.5° for smooth arcs
-  const CIRCLE_STEPS = 240;
+  // Fixed circle fan — one ray every ~0.5° for smooth arcs.
+  // 720 rays is 3× the original 240.  The extra rays are critical for
+  // complex geometry near the circle boundary (doorway corners, wall
+  // clusters at the edge of vision) where 1.5° spacing left gaps too
+  // wide for the arc interpolator to bridge.  At modern JS speeds the
+  // cost of ~500 extra ray–segment intersection loops is negligible
+  // (sub-millisecond for typical VTT maps with < 200 wall segments).
+  const CIRCLE_STEPS = 720;
   for (let i = 0; i < CIRCLE_STEPS; i++) {
     angles.push((i / CIRCLE_STEPS) * Math.PI * 2);
   }
@@ -502,35 +525,63 @@ export function computeVisibilityPolygon(
   const vertexAngles = collectVertexAngles(mergedSegments, adj, cx, cy);
   angles.push(...vertexAngles);
 
-  // ── 2b. Pin rays to clipped boundary vertices ─────────────────────────
+  // ── 2b. Pin rays at wall–circle intersection points ─────────────────
   //
-  // When clipSegmentToCircle trims a wall to the sight circle, it creates
-  // a virtual endpoint exactly on the circumference.  This point is the
-  // precise geometric anchor where the wall meets the vision boundary.
+  // For every wall segment, mathematically compute where (if anywhere) the
+  // segment's infinite line crosses the sight circle.  If the crossing
+  // falls within the segment's parametric range [0, 1], emit a ray at the
+  // exact angle of that intersection point (plus ±TINY offsets for clean
+  // polygon edges on either side).
   //
-  // The fixed circle-fan rays (every 1.5°) and the vertex-derived offset
-  // rays may NOT pass through this exact point — its angle can fall between
-  // two fan rays, and the arm-offset rays aim *along* the wall, not *at*
-  // the boundary intersection.
+  // Why this is necessary:
+  //   • clipSegmentToCircle creates virtual endpoints on the circle, but
+  //     weldSegmentVertices can shift them slightly off the boundary, and
+  //     mergeCollinearSegments can eliminate them entirely (the shared
+  //     interior vertex is removed when two collinear clipped segments
+  //     are merged into one).
+  //   • After merging, a segment may span across the circle boundary with
+  //     neither surviving endpoint on it — the intersection point exists
+  //     only as an implicit mathematical point on the segment.
+  //   • The 240 fixed circle-fan rays (every 1.5°) and the vertex-derived
+  //     offset rays have no knowledge of these intersection points.  The
+  //     intersection's angle can fall between two fan rays.
+  //   • Without explicit rays at these points, the polygon has no anchor
+  //     vertex where the wall meets the circle, and arc interpolation
+  //     draws a flat chord instead of following the curve.
   //
-  // Without an explicit ray aimed at this point, the polygon has no vertex
-  // there, and the arc interpolation draws a flat chord across the gap
-  // where the wall meets the circle.
-  //
-  // Fix: for every segment endpoint that sits on (or very near) the circle
-  // boundary, emit a ray at its exact angle.  This guarantees the polygon
-  // has a vertex pinned to the wall-circle intersection.
-  const BOUNDARY_PIN_TOL = 2.0; // px — how close to the radius counts as "on boundary"
-  for (const seg of mergedSegments) {
-    for (const ep of [
-      { x: seg.ax, y: seg.ay },
-      { x: seg.bx, y: seg.by },
-    ]) {
-      const edx = ep.x - cx;
-      const edy = ep.y - cy;
-      const eDist = Math.sqrt(edx * edx + edy * edy);
-      if (Math.abs(eDist - radiusPx) <= BOUNDARY_PIN_TOL) {
-        angles.push(Math.atan2(edy, edx));
+  // This is computed from scratch using the segment–circle intersection
+  // formula, completely bypassing any reliance on clipping accuracy.
+  {
+    for (const seg of mergedSegments) {
+      const sdx = seg.bx - seg.ax;
+      const sdy = seg.by - seg.ay;
+      const fx = seg.ax - cx;
+      const fy = seg.ay - cy;
+      const a = sdx * sdx + sdy * sdy;
+      if (a < 1e-12) continue; // degenerate zero-length segment
+      const b = 2 * (fx * sdx + fy * sdy);
+      const c = fx * fx + fy * fy - r2;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue; // segment's line doesn't cross the circle
+
+      const sqrtDisc = Math.sqrt(disc);
+      const t0 = (-b - sqrtDisc) / (2 * a);
+      const t1 = (-b + sqrtDisc) / (2 * a);
+
+      for (const t of [t0, t1]) {
+        // Only emit if the intersection lies within the segment [0, 1]
+        if (t < -EPS || t > 1 + EPS) continue;
+        const ix = seg.ax + t * sdx;
+        const iy = seg.ay + t * sdy;
+        const iAngle = Math.atan2(iy - cy, ix - cx);
+        // Push ONLY the exact intersection angle — no ±TINY offsets.
+        // Offset rays would hit the wall just inside the circle at a
+        // distance slightly less than radiusPx, classifying as
+        // onBoundary=false.  That breaks the onBoundary continuity
+        // between adjacent circle-fan hits (onBoundary=true) and this
+        // intersection hit (onBoundary=true), aborting arc interpolation
+        // and producing a flat chord.
+        angles.push(iAngle);
       }
     }
   }
@@ -641,9 +692,17 @@ export function computeVisibilityPolygon(
   });
 
   // ── 5. Deduplicate ────────────────────────────────────────────────────
-  // Merge hits at nearly the same position.  When merging, prefer wall
-  // hits (hitWall=true) over circle-boundary hits — a wall hit at a
-  // given position always takes priority.
+  //
+  // Merge hits that are at nearly the same position — but NEVER merge two
+  // hits that differ in their `onBoundary` classification.  Such a pair
+  // represents a "depth step": a wall hit close to the observer next to a
+  // boundary hit at the circle edge, at nearly the same angle.  Both must
+  // survive in the polygon so that arc interpolation sees an unbroken
+  // sequence of onBoundary=true points.
+  //
+  // Without this guard, the dedup merges the boundary hit into the wall
+  // hit (losing onBoundary=true), the arc interpolation condition
+  // `cur.onBoundary && next.onBoundary` fails, and a flat chord is drawn.
 
   type SortedHit = {
     x: number;
@@ -657,8 +716,10 @@ export function computeVisibilityPolygon(
   for (const h of hits) {
     if (deduped.length > 0) {
       const prev = deduped[deduped.length - 1]!;
-      if (dist2(h.x, h.y, prev.x, prev.y) < 0.5) {
-        // Prefer wall hits over non-wall hits
+      // Only merge if both hits share the same boundary classification.
+      // A transition between onBoundary=true and onBoundary=false is a
+      // depth step that must be preserved for correct arc interpolation.
+      if (prev.onBoundary === h.onBoundary && dist2(h.x, h.y, prev.x, prev.y) < 0.5) {
         if (h.hitWall && !prev.hitWall) {
           deduped[deduped.length - 1] = { ...h };
         }
@@ -668,11 +729,11 @@ export function computeVisibilityPolygon(
     deduped.push({ ...h });
   }
 
-  // Wrap-around: last vs first
+  // Wrap-around: last vs first (same boundary-classification guard)
   if (deduped.length > 1) {
     const first = deduped[0]!;
     const last = deduped[deduped.length - 1]!;
-    if (dist2(first.x, first.y, last.x, last.y) < 0.5) {
+    if (first.onBoundary === last.onBoundary && dist2(first.x, first.y, last.x, last.y) < 0.5) {
       if (last.hitWall && !first.hitWall) deduped[0] = last;
       deduped.pop();
     }

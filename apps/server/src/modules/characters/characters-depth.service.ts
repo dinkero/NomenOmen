@@ -23,13 +23,10 @@ import {
   srdSpells,
   srdItems,
   srdClasses,
+  campaignPlayers,
 } from '../../db/index.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../../utils/errors.js';
-import {
-  applyLongRest,
-  applyShortRest,
-  recoverHitDiceAfterLongRest,
-} from '@nomenomen/shared';
+import { applyLongRest, applyShortRest, recoverHitDiceAfterLongRest } from '@nomenomen/shared';
 
 import type {
   CharacterSpell,
@@ -62,11 +59,7 @@ import type {
 
 // ── Types used for re-exports from milestone 1 service ────────────────────
 import type { CharacterDetailResponse } from '@nomenomen/shared';
-import type {
-  Character,
-  CharacterAbilityScores,
-  CharacterClass,
-} from '@nomenomen/shared';
+import type { Character, CharacterAbilityScores, CharacterClass } from '@nomenomen/shared';
 
 // ── DTO mappers ────────────────────────────────────────────────────────────
 
@@ -117,9 +110,7 @@ function toAbilityScoresDto(
   };
 }
 
-function toCharacterClassDto(
-  row: typeof characterClasses.$inferSelect,
-): CharacterClass {
+function toCharacterClassDto(row: typeof characterClasses.$inferSelect): CharacterClass {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -144,9 +135,7 @@ function toSpellDto(row: typeof characterSpells.$inferSelect): CharacterSpell {
   };
 }
 
-function toSpellSlotDto(
-  row: typeof characterSpellSlots.$inferSelect,
-): CharacterSpellSlot {
+function toSpellSlotDto(row: typeof characterSpellSlots.$inferSelect): CharacterSpellSlot {
   return {
     characterId: row.characterId,
     slotLevel: row.slotLevel,
@@ -155,9 +144,7 @@ function toSpellSlotDto(
   };
 }
 
-function toResourceDto(
-  row: typeof characterResources.$inferSelect,
-): CharacterResource {
+function toResourceDto(row: typeof characterResources.$inferSelect): CharacterResource {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -169,9 +156,7 @@ function toResourceDto(
   };
 }
 
-function toCurrenciesDto(
-  row: typeof characterCurrencies.$inferSelect,
-): CharacterCurrencies {
+function toCurrenciesDto(row: typeof characterCurrencies.$inferSelect): CharacterCurrencies {
   return {
     characterId: row.characterId,
     copper: row.copper,
@@ -182,9 +167,7 @@ function toCurrenciesDto(
   };
 }
 
-function toFeatureDto(
-  row: typeof characterFeatures.$inferSelect,
-): CharacterFeature {
+function toFeatureDto(row: typeof characterFeatures.$inferSelect): CharacterFeature {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -210,9 +193,7 @@ function toItemDto(row: typeof characterItems.$inferSelect): CharacterItem {
   };
 }
 
-function toAttackDto(
-  row: typeof characterAttacks.$inferSelect,
-): CharacterAttack {
+function toAttackDto(row: typeof characterAttacks.$inferSelect): CharacterAttack {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -231,9 +212,7 @@ function toAttackDto(
   };
 }
 
-function toProficiencyDto(
-  row: typeof characterProficiencies.$inferSelect,
-): CharacterProficiency {
+function toProficiencyDto(row: typeof characterProficiencies.$inferSelect): CharacterProficiency {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -243,9 +222,7 @@ function toProficiencyDto(
   };
 }
 
-function toSkillDto(
-  row: typeof characterSkills.$inferSelect,
-): CharacterSkill {
+function toSkillDto(row: typeof characterSkills.$inferSelect): CharacterSkill {
   return {
     characterId: row.characterId,
     skillName: row.skillName,
@@ -254,7 +231,13 @@ function toSkillDto(
   };
 }
 
-// ── Ownership guard ────────────────────────────────────────────────────────
+// ── Ownership / campaign-access guard ──────────────────────────────────────
+//
+// Access is granted to:
+//  1. The character owner.
+//  2. Any member of a campaign where this character is assigned as a player
+//     character (DM or fellow party member).  This enables the DM to view and
+//     edit player characters via the HUD / token-click flow.
 
 async function assertOwnership(
   characterId: string,
@@ -265,7 +248,33 @@ async function assertOwnership(
     where: eq(characters.id, characterId),
   });
   if (!character) throw new NotFoundError('Character not found');
-  if (character.userId !== userId) throw new ForbiddenError('You do not own this character');
+
+  // Owner — always allowed
+  if (character.userId === userId) return character;
+
+  // Not the owner — check if the requesting user is in the same campaign
+  // where this character is assigned.
+  const ownerRecord = await db.query.campaignPlayers.findFirst({
+    where: eq(campaignPlayers.characterId, characterId),
+  });
+
+  if (!ownerRecord) {
+    // Character is not assigned to any campaign — no shared access
+    throw new ForbiddenError('You do not own this character');
+  }
+
+  // Check if the requesting user is also a member of the same campaign
+  const requesterRecord = await db.query.campaignPlayers.findFirst({
+    where: and(
+      eq(campaignPlayers.campaignId, ownerRecord.campaignId),
+      eq(campaignPlayers.userId, userId),
+    ),
+  });
+
+  if (!requesterRecord) {
+    throw new ForbiddenError('You do not own this character');
+  }
+
   return character;
 }
 
@@ -308,7 +317,10 @@ export async function getFullCharacter(
     db.select().from(characterFeatures).where(eq(characterFeatures.characterId, characterId)),
     db.select().from(characterItems).where(eq(characterItems.characterId, characterId)),
     db.select().from(characterAttacks).where(eq(characterAttacks.characterId, characterId)),
-    db.select().from(characterProficiencies).where(eq(characterProficiencies.characterId, characterId)),
+    db
+      .select()
+      .from(characterProficiencies)
+      .where(eq(characterProficiencies.characterId, characterId)),
   ]);
 
   if (!scores) throw new Error('Character ability scores not found');
@@ -371,10 +383,7 @@ export async function upsertSkills(
 
 // ── Spellbook ──────────────────────────────────────────────────────────────
 
-export async function getSpellbook(
-  userId: string,
-  characterId: string,
-): Promise<CharacterSpell[]> {
+export async function getSpellbook(userId: string, characterId: string): Promise<CharacterSpell[]> {
   await assertOwnership(characterId, userId);
   const db = getDb();
   const rows = await db
@@ -608,10 +617,7 @@ export async function updateSpellSlot(
 
 // ── Attacks ────────────────────────────────────────────────────────────────
 
-export async function getAttacks(
-  userId: string,
-  characterId: string,
-): Promise<CharacterAttack[]> {
+export async function getAttacks(userId: string, characterId: string): Promise<CharacterAttack[]> {
   await assertOwnership(characterId, userId);
   const db = getDb();
   const rows = await db
@@ -753,10 +759,7 @@ function parseHotbar(character: typeof characters.$inferSelect): HotbarSlot[] {
   }
 }
 
-function serializeHotbar(
-  character: typeof characters.$inferSelect,
-  slots: HotbarSlot[],
-): string {
+function serializeHotbar(character: typeof characters.$inferSelect, slots: HotbarSlot[]): string {
   // Preserve any other notes stored as JSON, or create fresh object
   let base: Record<string, unknown> = {};
   try {
@@ -773,10 +776,7 @@ function serializeHotbar(
   return JSON.stringify({ ...base, hotbar: slots });
 }
 
-export async function getHotbar(
-  userId: string,
-  characterId: string,
-): Promise<HotbarResponse> {
+export async function getHotbar(userId: string, characterId: string): Promise<HotbarResponse> {
   const character = await assertOwnership(characterId, userId);
   return { characterId, slots: parseHotbar(character) };
 }
@@ -821,9 +821,9 @@ export async function levelUp(
   userId: string,
   characterId: string,
   opts: {
-    classId?: string;       // which class gains the level (default: primary class)
-    hpRoll?: number;        // hit die roll result (default: average)
-    conScore?: number;      // override CON score for HP calculation
+    classId?: string; // which class gains the level (default: primary class)
+    hpRoll?: number; // hit die roll result (default: average)
+    conScore?: number; // override CON score for HP calculation
   },
 ): Promise<LevelUpResult> {
   const character = await assertOwnership(characterId, userId);
@@ -993,9 +993,7 @@ export async function shortRest(
       .from(characterClasses)
       .where(eq(characterClasses.characterId, characterId));
 
-    const isWarlock = allClasses.some(
-      (c) => c.className.toLowerCase() === 'warlock',
-    );
+    const isWarlock = allClasses.some((c) => c.className.toLowerCase() === 'warlock');
 
     if (isWarlock) {
       // Recover all pact slots (all slots reset to 0 used for Warlock short rest)
@@ -1050,10 +1048,7 @@ export interface LongRestResponse {
   hitDiceRecovered: number;
 }
 
-export async function longRest(
-  userId: string,
-  characterId: string,
-): Promise<LongRestResponse> {
+export async function longRest(userId: string, characterId: string): Promise<LongRestResponse> {
   const character = await assertOwnership(characterId, userId);
   const db = getDb();
 
@@ -1091,12 +1086,18 @@ export async function longRest(
 
   const recoveredDice = recoverHitDiceAfterLongRest(hitDiceStates);
   const totalRecovered = recoveredDice.reduce(
-    (sum, hd, i) => sum + (hd.spent < (hitDiceStates[i]?.spent ?? 0) ? (hitDiceStates[i]?.spent ?? 0) - hd.spent : 0),
+    (sum, hd, i) =>
+      sum +
+      (hd.spent < (hitDiceStates[i]?.spent ?? 0) ? (hitDiceStates[i]?.spent ?? 0) - hd.spent : 0),
     0,
   );
 
   const recharged = applyLongRest(
-    { current: character.hitPointsCurrent, max: character.hitPointsMax, temp: character.hitPointsTemp },
+    {
+      current: character.hitPointsCurrent,
+      max: character.hitPointsMax,
+      temp: character.hitPointsTemp,
+    },
     hitDiceStates,
     resourceEntries,
   );
@@ -1423,10 +1424,7 @@ export async function deleteFeature(
 
 // ── Items ──────────────────────────────────────────────────────────────────
 
-export async function getItems(
-  userId: string,
-  characterId: string,
-): Promise<CharacterItem[]> {
+export async function getItems(userId: string, characterId: string): Promise<CharacterItem[]> {
   await assertOwnership(characterId, userId);
   const db = getDb();
   const rows = await db
