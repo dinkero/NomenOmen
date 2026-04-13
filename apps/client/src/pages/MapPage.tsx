@@ -1372,7 +1372,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTokenId]);
 
-  const characterQuery = useFullCharacter(activeCharacterId ?? '');
+  // When the DM is inspecting another player's character, poll every 5 s so
+  // HP, spell slots, resources etc. stay live without requiring a page reload.
+  // Players reading their own character don't need polling — mutations already
+  // invalidate the cache via patchCharacterCache.
+  const isDmInspecting = isDm && !!activeCharacterId;
+  const characterQuery = useFullCharacter(activeCharacterId ?? '', {
+    refetchInterval: isDmInspecting ? 5000 : false,
+  });
   const characterData = characterQuery.data;
 
   // ── Character mutation hooks (spell slots / resources / rests) ────────────
@@ -1958,7 +1965,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
       {/*   Player: always visible when they have an active character.      */}
       {/*   DM: visible when activeCharacterId is set (token / party click).*/}
+      {/*   key= forces remount on character change so collapsed state resets. */}
       <GameplayHud
+        key={activeCharacterId ?? 'none'}
         character={characterData?.character}
         abilityScores={characterData?.abilityScores}
         classes={characterData?.classes}

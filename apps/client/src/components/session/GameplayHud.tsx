@@ -2231,7 +2231,9 @@ export function GameplayHud({
   onRollDice,
   onRollInitiative,
 }: GameplayHudProps) {
-  const [collapsed, setCollapsed] = useState(true);
+  // DM inspect mode starts expanded so the full character sheet is immediately
+  // visible after clicking a party member.  Players start collapsed (micro-bar).
+  const [collapsed, setCollapsed] = useState(!isDm);
   /** When true, the HUD body shows the InventoryPanel instead of the standard expanded view. */
   const [showInventory, setShowInventory] = useState(false);
 

@@ -2701,6 +2701,20 @@ main > * {
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
+/* DM-inspectable player row: slightly brighter hover + pointer hint */
+.party-panel-member--inspectable {
+  cursor: pointer;
+}
+
+.party-panel-member--inspectable:hover {
+  background: rgba(124, 92, 191, 0.07);
+  border-color: rgba(124, 92, 191, 0.25);
+}
+
+.party-panel-member--inspectable:hover .party-panel-member-eye {
+  opacity: 0.85 !important;
+}
+
 /* Avatar circle */
 .party-panel-avatar {
   display: flex;
@@ -2724,6 +2738,12 @@ main > * {
 .party-panel-avatar--own {
   border-color: rgba(124, 92, 191, 0.6) !important;
   box-shadow: 0 0 8px rgba(124, 92, 191, 0.25);
+}
+
+/* DM is actively inspecting this member's sheet */
+.party-panel-avatar--inspecting {
+  border-color: rgba(201, 168, 76, 0.7) !important;
+  box-shadow: 0 0 8px rgba(201, 168, 76, 0.3);
 }
 
 /* HP bar — fantasy style */
