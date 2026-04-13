@@ -147,7 +147,7 @@ export function DmTokenEditPanel({
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute right-12 top-14 z-30 w-[260px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+    <div className="absolute right-[348px] top-3 z-30 w-[260px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
       {/* ── Header ────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2">
         <div className="min-w-0 flex-1">
