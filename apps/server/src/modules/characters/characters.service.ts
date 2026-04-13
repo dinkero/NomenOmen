@@ -19,6 +19,7 @@ import {
   characterFeatures,
   characterAttacks,
   campaignPlayers,
+  campaigns,
 } from '../../db/index.js';
 import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
 
@@ -84,9 +85,7 @@ function toAbilityScoresDto(
   };
 }
 
-function toCharacterClassDto(
-  row: typeof characterClasses.$inferSelect,
-): CharacterClass {
+function toCharacterClassDto(row: typeof characterClasses.$inferSelect): CharacterClass {
   return {
     id: row.id,
     characterId: row.characterId,
@@ -102,9 +101,7 @@ function toCharacterClassDto(
 /**
  * List all characters owned by the user.
  */
-export async function listCharacters(
-  userId: string,
-): Promise<CharacterListResponse> {
+export async function listCharacters(userId: string): Promise<CharacterListResponse> {
   const db = getDb();
 
   const rows = await db
@@ -268,7 +265,10 @@ export async function getCharacter(
 
 /**
  * Update a character and optionally its ability scores.
- * User must be the owner.
+ * Access is granted to:
+ *  1. The character owner.
+ *  2. The DM of a campaign this character is assigned to (e.g. editing HP
+ *     from the character HUD during a session).
  */
 export async function updateCharacter(
   userId: string,
@@ -286,7 +286,23 @@ export async function updateCharacter(
   }
 
   if (character.userId !== userId) {
-    throw new ForbiddenError('You do not own this character');
+    // Not the owner — allow if the requester is the DM of a campaign this
+    // character is assigned to.
+    const playerRecord = await db.query.campaignPlayers.findFirst({
+      where: eq(campaignPlayers.characterId, characterId),
+    });
+
+    if (!playerRecord) {
+      throw new ForbiddenError('You do not own this character');
+    }
+
+    const campaign = await db.query.campaigns.findFirst({
+      where: eq(campaigns.id, playerRecord.campaignId),
+    });
+
+    if (!campaign || campaign.dmUserId !== userId) {
+      throw new ForbiddenError('You do not own this character');
+    }
   }
 
   // Build update payload for character
@@ -302,16 +318,13 @@ export async function updateCharacter(
   if (input.level !== undefined) characterUpdate.level = input.level;
   if (input.experiencePoints !== undefined)
     characterUpdate.experiencePoints = input.experiencePoints;
-  if (input.hitPointsMax !== undefined)
-    characterUpdate.hitPointsMax = input.hitPointsMax;
+  if (input.hitPointsMax !== undefined) characterUpdate.hitPointsMax = input.hitPointsMax;
   if (input.hitPointsCurrent !== undefined)
     characterUpdate.hitPointsCurrent = input.hitPointsCurrent;
-  if (input.hitPointsTemp !== undefined)
-    characterUpdate.hitPointsTemp = input.hitPointsTemp;
+  if (input.hitPointsTemp !== undefined) characterUpdate.hitPointsTemp = input.hitPointsTemp;
   if (input.armorClass !== undefined) characterUpdate.armorClass = input.armorClass;
   if (input.speed !== undefined) characterUpdate.speed = input.speed;
-  if (input.initiativeBonus !== undefined)
-    characterUpdate.initiativeBonus = input.initiativeBonus;
+  if (input.initiativeBonus !== undefined) characterUpdate.initiativeBonus = input.initiativeBonus;
   if (input.proficiencyBonus !== undefined)
     characterUpdate.proficiencyBonus = input.proficiencyBonus;
   if (input.inspiration !== undefined) characterUpdate.inspiration = input.inspiration;
@@ -348,11 +361,9 @@ export async function updateCharacter(
 
     if (input.saveProficiencies) {
       if (input.saveProficiencies.strengthSaveProficient !== undefined)
-        scoresUpdate.strengthSaveProficient =
-          input.saveProficiencies.strengthSaveProficient;
+        scoresUpdate.strengthSaveProficient = input.saveProficiencies.strengthSaveProficient;
       if (input.saveProficiencies.dexteritySaveProficient !== undefined)
-        scoresUpdate.dexteritySaveProficient =
-          input.saveProficiencies.dexteritySaveProficient;
+        scoresUpdate.dexteritySaveProficient = input.saveProficiencies.dexteritySaveProficient;
       if (input.saveProficiencies.constitutionSaveProficient !== undefined)
         scoresUpdate.constitutionSaveProficient =
           input.saveProficiencies.constitutionSaveProficient;
@@ -360,11 +371,9 @@ export async function updateCharacter(
         scoresUpdate.intelligenceSaveProficient =
           input.saveProficiencies.intelligenceSaveProficient;
       if (input.saveProficiencies.wisdomSaveProficient !== undefined)
-        scoresUpdate.wisdomSaveProficient =
-          input.saveProficiencies.wisdomSaveProficient;
+        scoresUpdate.wisdomSaveProficient = input.saveProficiencies.wisdomSaveProficient;
       if (input.saveProficiencies.charismaSaveProficient !== undefined)
-        scoresUpdate.charismaSaveProficient =
-          input.saveProficiencies.charismaSaveProficient;
+        scoresUpdate.charismaSaveProficient = input.saveProficiencies.charismaSaveProficient;
     }
 
     if (Object.keys(scoresUpdate).length > 0) {
@@ -384,10 +393,7 @@ export async function updateCharacter(
  * Manually deletes all child records to handle cases where DB CASCADE
  * constraints weren't applied (e.g. after a manual migration fix).
  */
-export async function deleteCharacter(
-  userId: string,
-  characterId: string,
-): Promise<void> {
+export async function deleteCharacter(userId: string, characterId: string): Promise<void> {
   const db = getDb();
 
   const character = await db.query.characters.findFirst({
@@ -410,9 +416,13 @@ export async function deleteCharacter(
   await db.delete(characterSpellSlots).where(eq(characterSpellSlots.characterId, characterId));
   await db.delete(characterResources).where(eq(characterResources.characterId, characterId));
   await db.delete(characterCurrencies).where(eq(characterCurrencies.characterId, characterId));
-  await db.delete(characterProficiencies).where(eq(characterProficiencies.characterId, characterId));
+  await db
+    .delete(characterProficiencies)
+    .where(eq(characterProficiencies.characterId, characterId));
   await db.delete(characterSkills).where(eq(characterSkills.characterId, characterId));
-  await db.delete(characterAbilityScores).where(eq(characterAbilityScores.characterId, characterId));
+  await db
+    .delete(characterAbilityScores)
+    .where(eq(characterAbilityScores.characterId, characterId));
   await db.delete(characterClasses).where(eq(characterClasses.characterId, characterId));
   await db.delete(characters).where(eq(characters.id, characterId));
 }

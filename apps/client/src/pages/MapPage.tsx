@@ -646,6 +646,33 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     return map;
   }, [playerCharacterIds, playerCharacterQueries]);
 
+  // When the socket broadcasts a token:hp_update (anyone edits HP), patch the
+  // React Query cache for that token's character so all clients see the change
+  // immediately — without waiting for a stale-time expiry or page refresh.
+  useEffect(() => {
+    for (const t of tokens) {
+      if (t.tokenType !== 'character' || !t.characterId) continue;
+      const liveHp = tokenHpMap[t.id];
+      if (!liveHp) continue;
+      queryClient.setQueryData<CharacterFullDetailResponse>(
+        ['characters', t.characterId, 'full'],
+        (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            character: {
+              ...old.character,
+              hitPointsCurrent: liveHp.current,
+              hitPointsMax: liveHp.max,
+              hitPointsTemp: liveHp.temp ?? old.character.hitPointsTemp,
+            },
+          };
+        },
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokenHpMap]);
+
   const { session, party, initiative } = useSessionData({
     campaignId,
     mapId: activeMapId,
