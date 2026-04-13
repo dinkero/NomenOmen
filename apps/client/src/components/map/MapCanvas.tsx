@@ -39,7 +39,7 @@ import { LightLayer } from './LightLayer';
 import { PingLayer } from './PingLayer';
 import { snapToGrid, pixelToGrid } from './gridUtils';
 import { computeVisibilityPolygon } from './visibilityPolygon';
-import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions } from './types';
+import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions, TokenHoverPayload } from './types';
 import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
 import type {
   Point,
@@ -113,6 +113,7 @@ export function MapCanvas({
   lightToolOptions,
   drawingCallbacks,
   incomingPings = [],
+  onTokenHover,
 }: MapCanvasProps) {
   // Flips to `true` once the async PixiJS `app.init()` promise resolves and all
   // layers (token, fog, wall, etc.) have been created and added to the stage.
@@ -162,6 +163,15 @@ export function MapCanvas({
   useEffect(() => {
     onTokenDropRef.current = onTokenDrop;
   }, [onTokenDrop]);
+
+  // Token hover ref
+  const onTokenHoverRef = useRef(onTokenHover);
+  useEffect(() => {
+    onTokenHoverRef.current = onTokenHover;
+  }, [onTokenHover]);
+
+  // Track the currently hovered token id to avoid redundant callbacks
+  const hoveredTokenIdRef = useRef<string | null>(null);
 
   // Drawing callbacks ref
   const drawingCbRef = useRef(drawingCallbacks);
@@ -420,6 +430,42 @@ export function MapCanvas({
     }
 
     function _onStagePointerMove(e: FederatedPointerEvent) {
+      // ── Token hover detection ───────────────────────────────────────────
+      // Hit-test pointer against all visible token bounding boxes (world pixels).
+      // Emit onTokenHover when entering/leaving a token.
+      if (onTokenHoverRef.current) {
+        const wld = stageToWorld(e.globalX, e.globalY);
+        const cellPx = map.gridCellPx;
+        const offsetX = map.gridOffsetX ?? 0;
+        const offsetY = map.gridOffsetY ?? 0;
+
+        let hitTokenId: string | null = null;
+        // Iterate in reverse zIndex order so topmost token wins
+        const sortedTokens = [...tokens].sort((a, b) => (b.zIndex ?? 0) - (a.zIndex ?? 0));
+        for (const t of sortedTokens) {
+          const tx = offsetX + t.x * cellPx;
+          const ty = offsetY + t.y * cellPx;
+          const tw = (t.width ?? 1) * cellPx;
+          const th = (t.height ?? 1) * cellPx;
+          if (wld.x >= tx && wld.x <= tx + tw && wld.y >= ty && wld.y <= ty + th) {
+            hitTokenId = t.id;
+            break;
+          }
+        }
+
+        if (hitTokenId !== hoveredTokenIdRef.current) {
+          hoveredTokenIdRef.current = hitTokenId;
+          if (hitTokenId) {
+            onTokenHoverRef.current({ tokenId: hitTokenId, screenX: e.clientX, screenY: e.clientY });
+          } else {
+            onTokenHoverRef.current(null);
+          }
+        } else if (hitTokenId) {
+          // Update screen position even if same token (mouse moved within token)
+          onTokenHoverRef.current({ tokenId: hitTokenId, screenX: e.clientX, screenY: e.clientY });
+        }
+      }
+
       if (panState.current.panning && worldRef.current) {
         const dx = e.globalX - panState.current.lastX;
         const dy = e.globalY - panState.current.lastY;

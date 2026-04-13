@@ -129,6 +129,8 @@ import { getPresetImageUrl } from '../components/session/tokenPresets';
 import { computeAllWallSplits } from '../components/map/wallUtils';
 import { DmCombatHpSetupModal } from '../components/session/DmCombatHpSetupModal';
 import { TokenInfoPopup } from '../components/session/TokenInfoPopup';
+import { TokenConditionTooltip, type TokenHoverInfo } from '../components/session/TokenConditionTooltip';
+import type { TokenHoverPayload } from '../components/map/types';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -704,6 +706,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // ── Canvas interaction handlers ───────────────────────────────────────────
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  // Token hover state — drives the condition tooltip overlay
+  const [tokenHoverInfo, setTokenHoverInfo] = useState<TokenHoverInfo | null>(null);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
   const [showCombatHpModal, setShowCombatHpModal] = useState(false);
 
@@ -737,6 +742,36 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       emitTokenMove(tokenId, x, y);
     },
     [optimisticMoveToken, emitTokenMove],
+  );
+
+  const handleTokenHover = useCallback(
+    (payload: TokenHoverPayload | null) => {
+      if (!payload) {
+        setTokenHoverInfo(null);
+        return;
+      }
+      const tok = tokens.find((t) => t.id === payload.tokenId);
+      if (!tok) {
+        setTokenHoverInfo(null);
+        return;
+      }
+      // Only show tooltip if token has conditions (excluding npc_status internal tag)
+      const hasConds = tok.conditions?.some(
+        (c) => c.startsWith('cond:')
+      );
+      if (!hasConds) {
+        setTokenHoverInfo(null);
+        return;
+      }
+      setTokenHoverInfo({
+        tokenId: payload.tokenId,
+        tokenLabel: tok.label,
+        conditions: tok.conditions ?? [],
+        screenX: payload.screenX,
+        screenY: payload.screenY,
+      });
+    },
+    [tokens],
   );
 
   const handleTokenSelect = useCallback((id: string | null) => {
@@ -1955,6 +1990,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   return (
     <div
+      ref={mapContainerRef}
       className="relative h-screen w-screen overflow-hidden bg-[var(--color-bg)]"
       style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
     >
@@ -1970,6 +2006,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onTokenMove={handleCanvasTokenMove}
         onTokenSelect={handleTokenSelect}
         onTokenDrop={session.isDm ? handleTokenDrop : undefined}
+        onTokenHover={handleTokenHover}
         debug={isDev}
         gridOpacity={effectiveGridOpacity}
         fogRegions={fogRegions}
@@ -2180,6 +2217,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             />
           );
         })()}
+
+      {/* ── Condition tooltip — shown on token hover if conditions active ── */}
+      {tokenHoverInfo && (
+        <TokenConditionTooltip
+          hover={tokenHoverInfo}
+          containerRect={mapContainerRef.current?.getBoundingClientRect() ?? null}
+        />
+      )}
 
       {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
       {/*   Player: always visible when they have an active character.      */}

@@ -111,6 +111,12 @@ export interface MapCanvasProps {
   onTokenMove?: (tokenId: string, x: number, y: number) => void;
   /** Called when a token is clicked / selected. */
   onTokenSelect?: (tokenId: string | null) => void;
+  /**
+   * Called when the pointer enters or leaves a token.
+   * Passes null when the pointer leaves all tokens.
+   * Used to show the condition tooltip overlay.
+   */
+  onTokenHover?: (payload: TokenHoverPayload | null) => void;
   /** Override canvas width (defaults to container width). */
   width?: number;
   /** Override canvas height (defaults to container height). */
@@ -208,4 +214,15 @@ export interface ViewportControls {
   resetViewport: () => void;
   panBy: (dx: number, dy: number) => void;
   zoomTo: (scale: number, cx: number, cy: number) => void;
+}
+
+// ── Token hover for condition tooltip (added for condition system) ─────────
+
+/** Payload emitted when the pointer moves over a token on the canvas. */
+export interface TokenHoverPayload {
+  tokenId: string;
+  /** Screen-space X position of the pointer (for tooltip anchoring). */
+  screenX: number;
+  /** Screen-space Y position of the pointer (for tooltip anchoring). */
+  screenY: number;
 }

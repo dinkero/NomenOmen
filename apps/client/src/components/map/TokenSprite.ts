@@ -8,6 +8,7 @@
 //   • Label:         white bold text with drop-shadow below the circle
 //   • HP bar:        thin coloured bar above the circle
 //   • Selection ring: pulsing yellow ring (replaces static CSS outline)
+//   • Condition arcs: colored arc segments around the border for active conditions
 //
 // Animations (PixiJS ticker):
 //   • Entry pop       — scale from 0 → 1 with elastic overshoot (mount)
@@ -26,6 +27,7 @@ import {
   type FederatedPointerEvent,
 } from 'pixi.js';
 import type { CanvasToken, TokenHpBar } from './types';
+import { getActiveConditionObjects, type DndCondition } from '../session/dndConditions';
 
 /** Emitted when the user starts dragging this token. */
 export type DragStartCb = (tokenId: string, startX: number, startY: number) => void;
@@ -70,6 +72,8 @@ const BREATH_PERIOD_MS = 3000;
 const BREATH_AMPLITUDE = 0.025;
 /** Frequency of the selection ring pulse (full period in ms). */
 const PULSE_PERIOD_MS = 1200;
+/** Frequency of condition arc rotation (full rotation in ms). */
+const CONDITION_ROTATE_PERIOD_MS = 8000;
 
 export class TokenSprite extends Container {
   _token: CanvasToken;
@@ -80,6 +84,8 @@ export class TokenSprite extends Container {
   // ── Graphics layers ──────────────────────────────────────────────────────
   /** Coloured circle fill + border ring — bottom layer */
   private _bg: Graphics;
+  /** Condition arc segments — rendered just outside the token ring */
+  private _conditionArcs: Graphics;
   /** Selection / hover ring — top layer */
   private _ring: Graphics;
   /** Token name label */
@@ -116,6 +122,8 @@ export class TokenSprite extends Container {
   private _tickerCb: ((ticker: Ticker) => void) | null = null;
   /** Cached base scale applied after entry (always 1.0 between drags). */
   private _baseScale = 1.0;
+  /** Current rotation phase for condition arcs (radians). Driven by ticker. */
+  private _conditionPhase = 0;
 
   // ── Image caching ────────────────────────────────────────────────────────
   private _loadedImageUrl: string | null = null;
@@ -136,12 +144,14 @@ export class TokenSprite extends Container {
 
     // ── Layer order (bottom → top) ─────────────────────────────────────────
     this._bg = new Graphics();
+    this._conditionArcs = new Graphics();
     this._ring = new Graphics();
     this._hpBar = new Graphics();
     this._label = new Text({ text: '', style: this._makeLabelStyle() });
     this._label.anchor.set(0.5, 0);
 
     this.addChild(this._bg);
+    this.addChild(this._conditionArcs);
     this.addChild(this._ring);
     this.addChild(this._hpBar);
     this.addChild(this._label);
@@ -275,6 +285,22 @@ export class TokenSprite extends Container {
         this._ring.alpha = 1;
       }
 
+      // ── Condition arc phase advance ────────────────────────────────────
+      // Advance the angular offset used when drawing arc start angles.
+      // We re-draw the arcs every frame only when there are active conditions
+      // (cheap — just a few arc calls). This avoids rotating the Graphics
+      // object (which would orbit it around the wrong origin).
+      const activeConditions = getActiveConditionObjects((this._token.conditions as string[]) ?? []);
+      if (activeConditions.length > 0) {
+        const rotPhase = (elapsed % CONDITION_ROTATE_PERIOD_MS) / CONDITION_ROTATE_PERIOD_MS;
+        this._conditionPhase = rotPhase * Math.PI * 2;
+        // Re-draw arcs with updated phase
+        const wPx2 = (this._token.width ?? 1) * this._cellPx;
+        const hPx2 = (this._token.height ?? 1) * this._cellPx;
+        const r2 = Math.min(wPx2, hPx2) * 0.46;
+        this._renderConditionArcs(wPx2 / 2, hPx2 / 2, r2);
+      }
+
       this.scale.set(this._baseScale);
     };
 
@@ -310,8 +336,7 @@ export class TokenSprite extends Container {
     const { tokenType, width: wCells, height: hCells, label, hp, selected, imageUrl } = this._token;
     const wPx = (wCells ?? 1) * this._cellPx;
     const hPx = (hCells ?? 1) * this._cellPx;
-    // Circle radius: slightly smaller than half the cell, matching the panel's
-    // `h-[52px] w-[52px] rounded-full border-2` which leaves a little padding.
+    // Circle radius: slightly smaller than half the cell
     const r = Math.min(wPx, hPx) * 0.46;
     const cx = wPx / 2;
     const cy = hPx / 2;
@@ -323,25 +348,24 @@ export class TokenSprite extends Container {
       : (TOKEN_COLORS[tokenType] ?? 0x888888);
 
     // ── Background circle ─────────────────────────────────────────────────
-    // Fill: near-black (app bg colour) — same for every token type
-    // Stroke: tokenColor at full opacity — the coloured ring is the identity
-    // Outer halo: tokenColor at very low alpha for a subtle glow aura
     this._bg.clear();
 
-    // Outer soft glow halo (barely visible, just enough to bleed colour)
+    // Outer soft glow halo
     this._bg.setFillStyle({ color, alpha: 0.06 });
     this._bg.circle(cx, cy, r + 6);
     this._bg.fill();
 
-    // Token color fill at 20% opacity — same hue as the border, darkened 80%
+    // Token color fill at 20% opacity
     this._bg.setFillStyle({ color: 0x000000, alpha: 0.3 });
     this._bg.setStrokeStyle({ width: 3, color, alpha: 1 });
     this._bg.circle(cx, cy, r);
     this._bg.fill();
     this._bg.stroke();
 
+    // ── Condition arc segments ─────────────────────────────────────────────
+    this._renderConditionArcs(cx, cy, r);
+
     // ── Selection ring ────────────────────────────────────────────────────
-    // Two rings for depth, pulsed by the ticker
     this._ring.clear();
     if (selected) {
       // Outer glow ring
@@ -376,6 +400,60 @@ export class TokenSprite extends Container {
         this._imageMask = null;
       }
       this._loadedImageUrl = null;
+    }
+  }
+
+  /**
+   * Render arc segments around the outer ring for each active condition.
+   * Each condition gets an equal arc slice, colored with its condition color.
+   * A small gap separates each arc for clarity.
+   */
+  private _renderConditionArcs(cx: number, cy: number, r: number) {
+    this._conditionArcs.clear();
+    // No .rotation applied here — we bake the phase into the arc start angles
+
+    const conditions = getActiveConditionObjects((this._token.conditions as string[]) ?? []);
+    if (conditions.length === 0) return;
+
+    const arcRadius = r + 8;   // distance from center to arc midpoint
+    const arcWidth = 5;        // stroke width of each arc
+    const gapAngle = conditions.length > 1 ? 0.15 : 0; // radians gap between arcs
+    const totalAngle = Math.PI * 2;
+    const arcAngle = (totalAngle - gapAngle * conditions.length) / conditions.length;
+
+    conditions.forEach((cond, i) => {
+      const startAngle = i * (arcAngle + gapAngle) - Math.PI / 2 + this._conditionPhase;
+      const endAngle = startAngle + arcAngle;
+
+      // Outer glow arc (wider, lower alpha)
+      this._conditionArcs.setStrokeStyle({
+        width: arcWidth + 4,
+        color: cond.pixiColor,
+        alpha: 0.25,
+      });
+      this._conditionArcs.arc(cx, cy, arcRadius, startAngle, endAngle);
+      this._conditionArcs.stroke();
+
+      // Sharp inner arc
+      this._conditionArcs.setStrokeStyle({
+        width: arcWidth,
+        color: cond.pixiColor,
+        alpha: 0.95,
+      });
+      this._conditionArcs.arc(cx, cy, arcRadius, startAngle, endAngle);
+      this._conditionArcs.stroke();
+    });
+
+    // For a single high-severity condition: add a small colored dot indicator
+    // that blinks to draw attention
+    const firstCond = conditions[0];
+    if (conditions.length === 1 && firstCond && firstCond.severity === 3) {
+      const dotAngle = -Math.PI / 2 + this._conditionPhase; // rotates with arcs
+      const dotX = cx + Math.cos(dotAngle) * arcRadius;
+      const dotY = cy + Math.sin(dotAngle) * arcRadius;
+      this._conditionArcs.setFillStyle({ color: firstCond.pixiColor, alpha: 1 });
+      this._conditionArcs.circle(dotX, dotY, 4);
+      this._conditionArcs.fill();
     }
   }
 
@@ -429,9 +507,6 @@ export class TokenSprite extends Container {
         this._imageMask = null;
       }
 
-      // The icon sprite fills 70% of the circle diameter (matching the panel
-      // where icons are sized to ~26px inside a 52px circle → 50%).
-      // Portraits fill the full diameter.
       const isPortrait = !url.startsWith('data:image/svg+xml');
       const spriteSize = isPortrait ? r * 2 : r * 1.45;
 
@@ -456,9 +531,11 @@ export class TokenSprite extends Container {
       this._loadedImageUrl = url;
       this.addChild(sprite);
 
-      // Keep ring and label on top
+      // Keep condition arcs, ring and label on top
+      this.removeChild(this._conditionArcs);
       this.removeChild(this._ring);
       this.removeChild(this._label);
+      this.addChild(this._conditionArcs);
       this.addChild(this._ring);
       this.addChild(this._label);
     } catch {
@@ -525,8 +602,6 @@ export class TokenSprite extends Container {
     const world = this._screenToWorld(e.clientX, e.clientY);
     this._pointerDownWorldX = world.x;
     this._pointerDownWorldY = world.y;
-    // Offset relative to the sprite's top-left corner (not pivot).
-    // this.x/y points at the pivot (centre), so adjust for pivot.
     const wPx = (this._token.width ?? 1) * this._cellPx;
     const hPx = (this._token.height ?? 1) * this._cellPx;
     const topLeftX = this.x - wPx / 2;

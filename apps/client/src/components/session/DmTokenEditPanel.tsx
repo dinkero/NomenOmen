@@ -9,6 +9,13 @@ import type { CanvasToken } from '../map/types';
 import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
 import { hpGradientColor } from './DmCombatHpSetupModal';
 import { type NpcStatus, NPC_STATUS_COLORS, getNpcStatus, setNpcStatus } from './types';
+import {
+  DND_CONDITIONS,
+  getActiveConditions,
+  hasCondition,
+  toggleCondition,
+  clearAllConditions,
+} from './dndConditions';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -71,6 +78,9 @@ export function DmTokenEditPanel({
   // NPC status (friendly / neutral / enemy) — stored in token.conditions
   const [npcStatus, setNpcStatusState] = useState<NpcStatus>('enemy');
 
+  // Conditions section open/collapsed
+  const [conditionsExpanded, setConditionsExpanded] = useState(false);
+
   // Track which token we're editing to re-seed when selection changes
   const prevTokenId = useRef<string | null>(null);
 
@@ -86,6 +96,9 @@ export function DmTokenEditPanel({
       if (token.tokenType === 'npc') {
         setNpcStatusState(getNpcStatus((token.conditions as string[]) ?? []));
       }
+      // Auto-expand conditions if token already has some
+      const activeConds = getActiveConditions((token.conditions as string[]) ?? []);
+      if (activeConds.length > 0) setConditionsExpanded(true);
       prevTokenId.current = token.id;
     }
   }, [token]);
@@ -184,6 +197,23 @@ export function DmTokenEditPanel({
     [token, onUpdateToken],
   );
 
+  const handleToggleCondition = useCallback(
+    (conditionId: string) => {
+      if (!token) return;
+      const currentConditions = (token.conditions as string[]) ?? [];
+      const updated = toggleCondition(currentConditions, conditionId);
+      onUpdateToken(token.id, { conditions: updated });
+    },
+    [token, onUpdateToken],
+  );
+
+  const handleClearAllConditions = useCallback(() => {
+    if (!token) return;
+    const currentConditions = (token.conditions as string[]) ?? [];
+    const updated = clearAllConditions(currentConditions);
+    onUpdateToken(token.id, { conditions: updated });
+  }, [token, onUpdateToken]);
+
   const handleDeleteClick = useCallback(() => {
     if (!token) return;
     if (!confirmDelete) {
@@ -220,10 +250,14 @@ export function DmTokenEditPanel({
   const hpPercent = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
   const hpBarColor = hpGradientColor(hpPercent);
 
+  const tokenConditions = (token.conditions as string[]) ?? [];
+  const activeConditionIds = getActiveConditions(tokenConditions);
+  const activeCount = activeConditionIds.length;
+
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute right-[348px] top-3 z-30 w-[260px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+    <div className="absolute right-[348px] top-3 z-30 w-[272px] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
       {/* ── Header ────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2">
         <div className="min-w-0 flex-1">
@@ -253,6 +287,14 @@ export function DmTokenEditPanel({
           </span>
           {!token.visible && (
             <span className="rounded bg-yellow-900/40 px-1.5 py-0.5 text-yellow-200">hidden</span>
+          )}
+          {activeCount > 0 && (
+            <span
+              className="rounded px-1.5 py-0.5 font-semibold"
+              style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171' }}
+            >
+              {activeCount} condition{activeCount !== 1 ? 's' : ''}
+            </span>
           )}
         </div>
 
@@ -365,7 +407,7 @@ export function DmTokenEditPanel({
               {(['friendly', 'neutral', 'enemy'] as NpcStatus[]).map((status) => {
                 const isActive = (persistedNpcStatus ?? npcStatus) === status;
                 const color = NPC_STATUS_COLORS[status];
-                const label = status.charAt(0).toUpperCase() + status.slice(1);
+                const lbl = status.charAt(0).toUpperCase() + status.slice(1);
                 return (
                   <button
                     key={status}
@@ -377,15 +419,123 @@ export function DmTokenEditPanel({
                       background: isActive ? `${color}22` : 'transparent',
                       color: isActive ? color : 'var(--color-text-muted)',
                     }}
-                    title={`Mark as ${label}`}
+                    title={`Mark as ${lbl}`}
                   >
-                    {label}
+                    {lbl}
                   </button>
                 );
               })}
             </div>
           </div>
         )}
+
+        {/* ── D&D Conditions ───────────────────────────────────────────── */}
+        <div>
+          {/* Collapsible header */}
+          <button
+            onClick={() => setConditionsExpanded((v) => !v)}
+            className="flex w-full items-center justify-between rounded px-1 py-0.5 hover:bg-[var(--color-surface-alt)] transition"
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                Conditions
+              </span>
+              {activeCount > 0 && (
+                <span
+                  className="flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                  style={{ background: '#ef444440', color: '#f87171' }}
+                >
+                  {activeCount}
+                </span>
+              )}
+            </div>
+            <span
+              className="text-[10px] transition-transform duration-150"
+              style={{
+                color: 'var(--color-text-muted)',
+                display: 'inline-block',
+                transform: conditionsExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              }}
+            >
+              ▾
+            </span>
+          </button>
+
+          {/* Active condition pills preview (always visible when any active) */}
+          {!conditionsExpanded && activeCount > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {DND_CONDITIONS.filter((c) => hasCondition(tokenConditions, c.id)).map((cond) => (
+                <span
+                  key={cond.id}
+                  className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    background: `${cond.color}22`,
+                    border: `1px solid ${cond.color}55`,
+                    color: cond.color,
+                  }}
+                >
+                  <span>{cond.icon}</span>
+                  <span>{cond.label}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Expanded condition grid */}
+          {conditionsExpanded && (
+            <div className="mt-2 space-y-1.5">
+              {/* Clear all button */}
+              {activeCount > 0 && (
+                <button
+                  onClick={handleClearAllConditions}
+                  disabled={isSaving}
+                  className="mb-1 w-full rounded border border-[var(--color-border)] px-2 py-1 text-[10px] font-medium text-[var(--color-text-muted)] transition hover:border-red-700/50 hover:bg-red-900/10 hover:text-red-400"
+                >
+                  ✕ Clear all conditions
+                </button>
+              )}
+
+              {/* Group by severity */}
+              {[3, 2, 1].map((severity) => {
+                const group = DND_CONDITIONS.filter((c) => c.severity === severity);
+                const groupLabel =
+                  severity === 3 ? 'Severe' : severity === 2 ? 'Moderate' : 'Minor';
+                return (
+                  <div key={severity}>
+                    <p className="mb-1 text-[9px] font-bold uppercase tracking-widest"
+                       style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>
+                      {groupLabel}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1">
+                      {group.map((cond) => {
+                        const active = hasCondition(tokenConditions, cond.id);
+                        return (
+                          <button
+                            key={cond.id}
+                            onClick={() => handleToggleCondition(cond.id)}
+                            disabled={isSaving}
+                            title={cond.description}
+                            className="flex items-center gap-1.5 rounded px-2 py-1.5 text-left text-[10px] font-medium transition"
+                            style={{
+                              background: active ? `${cond.color}22` : 'transparent',
+                              border: active
+                                ? `1px solid ${cond.color}88`
+                                : '1px solid var(--color-border)',
+                              color: active ? cond.color : 'var(--color-text-muted)',
+                            }}
+                          >
+                            <span className="text-sm leading-none">{cond.icon}</span>
+                            <span className="leading-tight">{cond.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* ── HP editor — NPC only; player HP is managed via the character HUD ── */}
         {isPlayer ? (
