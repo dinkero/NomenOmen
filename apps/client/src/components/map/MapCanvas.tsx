@@ -39,7 +39,13 @@ import { LightLayer } from './LightLayer';
 import { PingLayer } from './PingLayer';
 import { snapToGrid, pixelToGrid } from './gridUtils';
 import { computeVisibilityPolygon } from './visibilityPolygon';
-import type { MapCanvasProps, FogToolOptions, WallToolOptions, LightToolOptions, TokenHoverPayload } from './types';
+import type {
+  MapCanvasProps,
+  FogToolOptions,
+  WallToolOptions,
+  LightToolOptions,
+  TokenHoverPayload,
+} from './types';
 import { TOKEN_DRAG_MIME, type TokenDragData } from '../session/TokenBar';
 import type {
   Point,
@@ -311,6 +317,9 @@ export function MapCanvas({
         world.addChild(fogLayer);
         fogLayerRef.current = fogLayer;
         fogLayer.sync(fogRegions);
+        // DM fog overlay is hidden by default; it becomes visible only while the
+        // fog tool is active (controlled by the setDmFogVisible effect below).
+        if (isDm) fogLayer.setDmFogVisible(activeToolRef.current === 'fog');
 
         // Immediately compute player sight during init so fog cutouts are
         // visible as soon as the canvas appears.  The sync effects
@@ -456,7 +465,11 @@ export function MapCanvas({
         if (hitTokenId !== hoveredTokenIdRef.current) {
           hoveredTokenIdRef.current = hitTokenId;
           if (hitTokenId) {
-            onTokenHoverRef.current({ tokenId: hitTokenId, screenX: e.clientX, screenY: e.clientY });
+            onTokenHoverRef.current({
+              tokenId: hitTokenId,
+              screenX: e.clientX,
+              screenY: e.clientY,
+            });
           } else {
             onTokenHoverRef.current(null);
           }
@@ -1044,6 +1057,13 @@ export function MapCanvas({
     fogLayerRef.current.setIsDm(isDm);
     fogLayerRef.current.sync(fogRegions);
   }, [isDm, fogRegions, pixiReady]);
+
+  // ── DM fog visibility — only show fog overlay while fog tool is active ───
+
+  useEffect(() => {
+    if (!isDm) return;
+    fogLayerRef.current?.setDmFogVisible(activeTool === 'fog');
+  }, [isDm, activeTool, pixiReady]);
 
   // ── Sync fog regions ─────────────────────────────────────────────────────
 

@@ -106,7 +106,6 @@ import {
   DmWallPanel,
   DmWallEditPanel,
   DmLightPanel,
-  SessionDock,
   FloatingPanel,
   GameplayHud,
 } from '../components/session';
@@ -129,7 +128,10 @@ import { getPresetImageUrl } from '../components/session/tokenPresets';
 import { computeAllWallSplits } from '../components/map/wallUtils';
 import { DmCombatHpSetupModal } from '../components/session/DmCombatHpSetupModal';
 import { TokenInfoPopup } from '../components/session/TokenInfoPopup';
-import { TokenConditionTooltip, type TokenHoverInfo } from '../components/session/TokenConditionTooltip';
+import {
+  TokenConditionTooltip,
+  type TokenHoverInfo,
+} from '../components/session/TokenConditionTooltip';
 import type { TokenHoverPayload } from '../components/map/types';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -756,9 +758,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         return;
       }
       // Only show tooltip if token has conditions (excluding npc_status internal tag)
-      const hasConds = tok.conditions?.some(
-        (c) => c.startsWith('cond:')
-      );
+      const hasConds = tok.conditions?.some((c) => c.startsWith('cond:'));
       if (!hasConds) {
         setTokenHoverInfo(null);
         return;
@@ -2032,20 +2032,37 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
       {/* ── Top bar overlay (z-20) — DM only ─────────────────────────── */}
       {session.isDm && (
-        <SessionTopBar
-          session={session}
-          maps={maps}
-          onMapChange={handleDmMapChange}
-          dmMapInfo={{
-            gridWidth: effectiveMap.gridWidth,
-            gridHeight: effectiveMap.gridHeight,
-            gridCellPx: effectiveMap.gridCellPx,
-            gridOffsetX: effectiveMap.gridOffsetX ?? 0,
-            gridOffsetY: effectiveMap.gridOffsetY ?? 0,
-            tokenCount: tokens.length,
-            gridEditing: gridPanelOpen,
-          }}
-        />
+        <>
+          <SessionTopBar
+            session={session}
+            maps={maps}
+            onMapChange={handleDmMapChange}
+            openPanels={openPanels}
+            onTogglePanel={handleTogglePanel}
+            dmMapInfo={{
+              gridWidth: effectiveMap.gridWidth,
+              gridHeight: effectiveMap.gridHeight,
+              gridCellPx: effectiveMap.gridCellPx,
+              gridOffsetX: effectiveMap.gridOffsetX ?? 0,
+              gridOffsetY: effectiveMap.gridOffsetY ?? 0,
+              tokenCount: tokens.length,
+              gridEditing: gridPanelOpen,
+            }}
+          />
+          {/* Grid panel tray — slides down from below the top bar */}
+          {gridPanelOpen && map && (
+            <div className="session-topbar-grid-tray">
+              <DmGridPanel
+                map={map}
+                onPreview={handleGridPreview}
+                onApply={handleGridApply}
+                onCancel={handleGridCancel}
+                isSaving={updateMapMutation.isPending}
+                initialOpacity={sessionGridOpacity}
+              />
+            </div>
+          )}
+        </>
       )}
 
       {/* ── DM tool overlays (z-10) ──────────────────────────────────────
@@ -2285,26 +2302,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           </button>
         </div>
       )}
-
-      {/* ── Bottom dock — panel toggle toolbar (z-30) ─────────────────── */}
-      <SessionDock
-        openPanels={openPanels}
-        onTogglePanel={handleTogglePanel}
-        isDm={session.isDm}
-        mapName={session.mapName}
-        gridPanel={
-          session.isDm && map ? (
-            <DmGridPanel
-              map={map}
-              onPreview={handleGridPreview}
-              onApply={handleGridApply}
-              onCancel={handleGridCancel}
-              isSaving={updateMapMutation.isPending}
-              initialOpacity={sessionGridOpacity}
-            />
-          ) : undefined
-        }
-      />
 
       {/* ── DM Combat HP Setup Modal (shown before starting combat) ──────── */}
       {session.isDm && showCombatHpModal && (

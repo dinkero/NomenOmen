@@ -5,8 +5,10 @@
 //   ┌─ FogLayer (Container, sortableChildren, eventMode='none')
 //   │
 //   ├─ For DM:
-//   │    ├─ _dmHiddenContainer   — hidden regions, 55% alpha dark fill  (zIndex 1)
-//   │    └─ _dmRevealedContainer — revealed regions, light-blue tint    (zIndex 2)
+//   │    └─ _dmHiddenContainer — hidden (unrevealed) regions, 55% alpha dark fill
+//   │       Visibility is controlled by setDmFogVisible(): the DM fog overlay is
+//   │       only shown while the fog tool is active.  Revealed regions are NOT
+//   │       tinted — the DM simply sees the map normally through those areas.
 //   │
 //   └─ For Players:
 //        └─ _playerFogGroup — Container with cacheAsTexture(true)
@@ -34,8 +36,6 @@ const HIDDEN_FILL_ALPHA_DM = 0.55;
 const HIDDEN_FILL_ALPHA_PLAYER = 1.0;
 const HIDDEN_FILL_COLOR_DM = 0x0a0a14;
 const HIDDEN_FILL_COLOR_PLAYER = 0x1a1a2e;
-const REVEALED_FILL_COLOR = 0x88aaff;
-const REVEALED_FILL_ALPHA_DM = 0.18;
 const DRAW_PREVIEW_COLOR = 0x4488ff;
 const DRAW_PREVIEW_FILL_ALPHA = 0.25;
 const DRAW_PREVIEW_STROKE_ALPHA = 0.8;
@@ -53,9 +53,7 @@ export class FogLayer extends Container {
 
   // ── DM-only ──────────────────────────────────────────────────────────────
   private _dmHiddenSprites = new Map<string, Graphics>();
-  private _dmRevealedSprites = new Map<string, Graphics>();
   private _dmHiddenContainer: Container;
-  private _dmRevealedContainer: Container;
 
   // ── Player-only ───────────────────────────────────────────────────────────
   private _playerFogSprites = new Map<string, Graphics>();
@@ -89,8 +87,6 @@ export class FogLayer extends Container {
     // DM containers
     this._dmHiddenContainer = new Container();
     this._dmHiddenContainer.zIndex = 1;
-    this._dmRevealedContainer = new Container();
-    this._dmRevealedContainer.zIndex = 2;
 
     // Player containers
     this._playerFogGroup = new Container();
@@ -126,7 +122,6 @@ export class FogLayer extends Container {
 
     if (this._isDm) {
       this.addChild(this._dmHiddenContainer);
-      this.addChild(this._dmRevealedContainer);
     } else {
       // cacheAsTexture creates an intermediate RenderTexture which makes
       // blendMode='erase' on _eraseContainer work correctly.
@@ -141,6 +136,16 @@ export class FogLayer extends Container {
     if (this._isDm === isDm) return;
     this._isDm = isDm;
     this._applyLayout();
+  }
+
+  /**
+   * Show or hide the DM fog overlay.  When the DM is not using the fog tool
+   * the fog should be invisible so they can see the full map clearly.
+   * Has no effect in player mode.
+   */
+  setDmFogVisible(visible: boolean) {
+    if (!this._isDm) return;
+    this._dmHiddenContainer.visible = visible;
   }
 
   /**
@@ -159,8 +164,8 @@ export class FogLayer extends Container {
 
   private _syncDm(regions: FogRegion[]) {
     const hiddenIds = new Set(regions.filter((r) => !r.revealed).map((r) => r.id));
-    const revealedIds = new Set(regions.filter((r) => r.revealed).map((r) => r.id));
 
+    // Remove sprites for regions that are no longer hidden (deleted or revealed).
     for (const [id, g] of this._dmHiddenSprites) {
       if (!hiddenIds.has(id)) {
         this._dmHiddenContainer.removeChild(g);
@@ -168,46 +173,10 @@ export class FogLayer extends Container {
         this._dmHiddenSprites.delete(id);
       }
     }
-    for (const [id, g] of this._dmRevealedSprites) {
-      if (!revealedIds.has(id)) {
-        this._dmRevealedContainer.removeChild(g);
-        g.destroy();
-        this._dmRevealedSprites.delete(id);
-      }
-    }
 
+    // Add / update hidden fog sprites.
     for (const region of regions) {
-      if (region.revealed) {
-        if (this._dmHiddenSprites.has(region.id)) {
-          const g = this._dmHiddenSprites.get(region.id)!;
-          this._dmHiddenContainer.removeChild(g);
-          g.destroy();
-          this._dmHiddenSprites.delete(region.id);
-        }
-      } else {
-        if (this._dmRevealedSprites.has(region.id)) {
-          const g = this._dmRevealedSprites.get(region.id)!;
-          this._dmRevealedContainer.removeChild(g);
-          g.destroy();
-          this._dmRevealedSprites.delete(region.id);
-        }
-      }
-    }
-
-    for (const region of regions) {
-      if (region.revealed) {
-        if (!this._dmRevealedSprites.has(region.id)) {
-          const g = new Graphics();
-          this._dmRevealedSprites.set(region.id, g);
-          this._dmRevealedContainer.addChild(g);
-        }
-        const g = this._dmRevealedSprites.get(region.id)!;
-        g.clear();
-        _drawShape(g, region.shape, region.points);
-        g.fill({ color: REVEALED_FILL_COLOR, alpha: REVEALED_FILL_ALPHA_DM });
-        _drawShape(g, region.shape, region.points);
-        g.stroke({ width: 1.5, color: 0x6699ff, alpha: 0.5 });
-      } else {
+      if (!region.revealed) {
         if (!this._dmHiddenSprites.has(region.id)) {
           const g = new Graphics();
           this._dmHiddenSprites.set(region.id, g);

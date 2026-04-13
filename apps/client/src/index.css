@@ -1729,6 +1729,86 @@ main > * {
     transform 0.2s;
 }
 
+/* ── Top-bar DM tool toggle buttons (Tokens, Grid) ───────────────────────── */
+
+.session-topbar-tool-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    color 0.18s,
+    box-shadow 0.18s;
+  flex-shrink: 0;
+}
+
+.session-topbar-tool-btn:hover {
+  background: rgba(30, 40, 64, 0.7);
+  border-color: rgba(62, 78, 122, 0.5);
+  color: var(--color-text);
+}
+
+.session-topbar-tool-btn--active {
+  background: color-mix(in srgb, var(--tool-color, #7c5cbf) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--tool-color, #7c5cbf) 50%, transparent) !important;
+  color: var(--tool-color, var(--color-text)) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tool-color, #7c5cbf) 20%, transparent),
+    0 0 10px color-mix(in srgb, var(--tool-color, #7c5cbf) 15%, transparent);
+}
+
+/* Grid panel tray — drops down below the top bar */
+.session-topbar-grid-tray {
+  position: absolute;
+  top: 48px; /* just below the topbar */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  animation: grid-tray-top-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes grid-tray-top-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* Override grid-panel-drawer corners when shown from top */
+.session-topbar-grid-tray .grid-panel-drawer {
+  border-radius: 0 0 12px 12px;
+  border-top: none;
+  border-bottom: 1px solid rgba(30, 40, 64, 0.9);
+  box-shadow:
+    0 0 0 1px rgba(96, 165, 250, 0.07),
+    0 6px 32px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.session-topbar-grid-tray .grid-panel-drawer--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 /* ── DM TOOLBAR ──────────────────────────────────────────────────────────── */
 
 .dm-toolbar {
