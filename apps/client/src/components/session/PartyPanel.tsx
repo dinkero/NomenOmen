@@ -70,11 +70,17 @@ interface PartyMemberRowProps {
   member: PartyMember;
   isSelected: boolean;
   onSelect: (id: string) => void;
+  /** When true the row shows a sheet-inspect affordance for the DM. */
+  viewerIsDm?: boolean;
 }
 
-function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
+function PartyMemberRow({ member, isSelected, onSelect, viewerIsDm }: PartyMemberRowProps) {
   const playerName = member.playerName ?? member.name;
   const characterName = member.characterName ?? null;
+
+  // DMs can inspect any player's character sheet; rows without a characterId are
+  // not inspectable.
+  const canInspect = viewerIsDm && !member.isDm && !!member.characterId;
 
   const avatarContent = member.portraitUrl ? (
     <img
@@ -100,10 +106,14 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
   return (
     <button
       onClick={() => onSelect(member.id)}
-      className={`party-panel-member ${isSelected ? 'party-panel-member--selected' : ''}`}
+      className={`party-panel-member ${isSelected ? 'party-panel-member--selected' : ''} ${canInspect ? 'party-panel-member--inspectable' : ''}`}
+      title={canInspect ? `Inspect ${characterName ?? playerName}'s sheet` : undefined}
+      disabled={viewerIsDm && member.isDm}
     >
       {/* Avatar */}
-      <div className={`party-panel-avatar ${member.isOwn ? 'party-panel-avatar--own' : ''}`}>
+      <div
+        className={`party-panel-avatar ${member.isOwn ? 'party-panel-avatar--own' : ''} ${isSelected && canInspect ? 'party-panel-avatar--inspecting' : ''}`}
+      >
         {avatarContent}
       </div>
 
@@ -147,7 +157,31 @@ function PartyMemberRow({ member, isSelected, onSelect }: PartyMemberRowProps) {
         >
           {member.isDm ? 'Dungeon Master' : (characterName ?? 'No character')}
         </div>
+        {/* HP bar — shown in DM view so DM can see player health at a glance */}
+        {viewerIsDm && !member.isDm && member.hpMax > 0 && (
+          <HpBar current={member.hpCurrent} max={member.hpMax} />
+        )}
       </div>
+
+      {/* Eye icon hint — shown on inspectable rows when selected or on hover */}
+      {canInspect && (
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          className="party-panel-member-eye shrink-0"
+          style={{
+            width: 12,
+            height: 12,
+            color: isSelected ? 'var(--color-primary)' : 'var(--color-text-muted)',
+            opacity: isSelected ? 1 : 0.5,
+            flexShrink: 0,
+          }}
+          aria-hidden
+        >
+          <ellipse cx="8" cy="8" rx="7" ry="5" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="8" cy="8" r="2.5" fill="currentColor" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -396,12 +430,13 @@ export function PartyPanel({
                     member={m}
                     isSelected={selectedMemberId === m.id}
                     onSelect={onSelectMember ?? (() => {})}
+                    viewerIsDm={isDm}
                   />
                 ))}
               </div>
             )}
 
-            {isDm && party.length > 0 && (
+            {isDm && party.some((m) => !m.isDm && m.characterId) && (
               <p
                 className="mt-1.5 px-1 italic opacity-50"
                 style={{
@@ -410,7 +445,7 @@ export function PartyPanel({
                   fontFamily: 'var(--font-body)',
                 }}
               >
-                Click a member to view their sheet
+                Click a player to inspect their live HUD
               </p>
             )}
           </section>
