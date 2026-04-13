@@ -100,6 +100,11 @@ export function useSessionData({
       const token = fallbackPlayer?.characterId
         ? tokens.find((t) => t.characterId === fallbackPlayer.characterId)
         : undefined;
+      // Character cache HP is authoritative for players; fall back to live token hp.
+      const charHp =
+        !entryIsDm && fallbackPlayer?.characterId
+          ? characterHpMap?.[fallbackPlayer.characterId]
+          : undefined;
 
       const resolvedCharacterName = fallbackPlayer?.characterName ?? null;
       const resolvedPlayerName = fallbackPlayer?.username ?? presenceEntry.username ?? 'Player';
@@ -113,8 +118,9 @@ export function useSessionData({
         name: resolvedCharacterName ?? resolvedPlayerName,
         className: '—',
         level: 1,
-        hpCurrent: token?.hp?.current ?? 0,
-        hpMax: token?.hp?.max ?? 0,
+        hpCurrent: charHp?.current ?? token?.hp?.current ?? 0,
+        hpMax: charHp?.max ?? token?.hp?.max ?? 0,
+        hpTemp: entryIsDm ? undefined : (charHp?.temp ?? token?.hp?.temp ?? 0),
         ac: 10,
         initiativeBonus: 0,
         portraitUrl: token?.imageUrl ?? null,
@@ -212,7 +218,16 @@ export function useSessionData({
     }
 
     return fallbackParty;
-  }, [campaign?.dmUserId, campaignId, campaignPlayers, mapId, presence, tokens, userId]);
+  }, [
+    campaign?.dmUserId,
+    campaignId,
+    campaignPlayers,
+    characterHpMap,
+    mapId,
+    presence,
+    tokens,
+    userId,
+  ]);
 
   // Build a mock initiative list from all tokens (sorted by a stable pseudo-roll)
   const initiative = useMemo<InitiativeEntry[]>(() => {

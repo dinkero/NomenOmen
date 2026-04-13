@@ -140,14 +140,14 @@ export function DmTokenEditPanel({
 
   const handleHpMaxChange = useCallback(
     (raw: string) => {
-      if (!token || isPlayer) return; // max is locked for players
+      if (!token) return;
       const value = Math.max(0, parseInt(raw, 10) || 0);
       const clampedCurrent = Math.min(hpCurrent, value);
       setHpMax(value);
       setHpCurrent(clampedCurrent);
       onUpdateTokenHp?.(token.id, { current: clampedCurrent, max: value });
     },
-    [token, hpCurrent, isPlayer, onUpdateTokenHp],
+    [token, hpCurrent, onUpdateTokenHp],
   );
 
   const handleQuickSize = useCallback(
@@ -387,54 +387,62 @@ export function DmTokenEditPanel({
           </div>
         )}
 
-        {/* ── HP editor ────────────────────────────────────────────────── */}
-        <div>
-          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-            Hit Points
-            {isPlayer && (
-              <span className="ml-1.5 text-[9px] font-normal normal-case opacity-60">
-                (max locked to character sheet)
-              </span>
-            )}
-          </label>
-          {/* HP bar preview */}
+        {/* ── HP editor — NPC only; player HP is managed via the character HUD ── */}
+        {isPlayer ? (
           <div
-            className="mb-2 h-2 w-full overflow-hidden rounded-full"
-            style={{ background: 'var(--color-border)' }}
+            className="rounded-md px-3 py-2 text-[11px] italic"
+            style={{
+              background: 'rgba(124,92,191,0.08)',
+              border: '1px solid rgba(124,92,191,0.2)',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-body)',
+            }}
           >
+            Player HP is managed by the player from their character HUD.
+          </div>
+        ) : (
+          <div>
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+              Hit Points
+            </label>
+            {/* HP bar preview */}
             <div
-              className="h-full rounded-full transition-all duration-150"
-              style={{ width: `${hpPercent * 100}%`, background: hpBarColor }}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <label className="text-[10px] text-[var(--color-text-muted)]">Current</label>
-              <input
-                type="number"
-                min={0}
-                max={hpMax}
-                value={hpCurrent}
-                onChange={(e) => handleHpCurrentChange(e.target.value)}
-                className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+              className="mb-2 h-2 w-full overflow-hidden rounded-full"
+              style={{ background: 'var(--color-border)' }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-150"
+                style={{ width: `${hpPercent * 100}%`, background: hpBarColor }}
               />
             </div>
-            <span className="text-[10px] text-[var(--color-text-muted)]">/</span>
-            <div className="flex items-center gap-1">
-              <label className="text-[10px] text-[var(--color-text-muted)]">Max</label>
-              <input
-                type="number"
-                min={0}
-                max={999}
-                value={hpMax}
-                onChange={(e) => handleHpMaxChange(e.target.value)}
-                disabled={isPlayer}
-                className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-              />
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
+                <label className="text-[10px] text-[var(--color-text-muted)]">Current</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={hpMax}
+                  value={hpCurrent}
+                  onChange={(e) => handleHpCurrentChange(e.target.value)}
+                  className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+                />
+              </div>
+              <span className="text-[10px] text-[var(--color-text-muted)]">/</span>
+              <div className="flex items-center gap-1">
+                <label className="text-[10px] text-[var(--color-text-muted)]">Max</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={hpMax}
+                  onChange={(e) => handleHpMaxChange(e.target.value)}
+                  className="w-14 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-center text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+                />
+              </div>
+              <span className="text-[10px] text-[var(--color-text-muted)]">HP</span>
             </div>
-            <span className="text-[10px] text-[var(--color-text-muted)]">HP</span>
           </div>
-        </div>
+        )}
 
         {/* ── Save button (for label changes that aren't instant) ──────── */}
         {hasChanges && (

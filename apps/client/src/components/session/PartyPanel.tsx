@@ -155,9 +155,17 @@ function PartyMemberRow({ member, isSelected, onSelect, viewerIsDm }: PartyMembe
         >
           {member.isDm ? 'Dungeon Master' : (characterName ?? 'No character')}
         </div>
-        {/* HP bar — shown in DM view so DM can see player health at a glance */}
-        {viewerIsDm && !member.isDm && member.hpMax > 0 && (
-          <HpBar current={member.hpCurrent} max={member.hpMax} />
+        {/* HP bar + exact numbers — visible to all users for non-DM members */}
+        {!member.isDm && member.hpMax > 0 && (
+          <>
+            <HpBar current={member.hpCurrent} max={member.hpMax} />
+            <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
+              {member.hpCurrent}/{member.hpMax} HP
+              {(member.hpTemp ?? 0) > 0 && (
+                <span style={{ color: '#60a5fa', marginLeft: 4 }}>+{member.hpTemp} THP</span>
+              )}
+            </span>
+          </>
         )}
       </div>
 

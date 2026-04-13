@@ -81,6 +81,7 @@ export interface PartyMember {
   level: number;
   hpCurrent: number;
   hpMax: number;
+  hpTemp?: number;
   ac: number;
   initiativeBonus: number;
   portraitUrl?: string | null;

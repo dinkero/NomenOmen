@@ -48,7 +48,7 @@
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, useQueries } from '@tanstack/react-query';
 import {
   useMapDetail,
   useUpdateToken,
@@ -75,6 +75,7 @@ import {
   useDeleteItem,
   useUpdateCurrencies,
 } from '../hooks/useCharacters';
+import { getFullCharacter } from '../services/character.service';
 import { useSrdSpells } from '../hooks/useSrd';
 import { useCampaign, useSetActiveMap } from '../hooks/useCampaigns';
 import { MapCanvas } from '../components/map/MapCanvas';
@@ -602,32 +603,48 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   // ── Session state (campaign info, party list, initiative) ─────────────────
 
-  // Build a characterId → HP snapshot from the React Query cache for all
-  // campaign players. This ensures player HP is shown correctly in the
-  // initiative panel from the character sheet, even before a live broadcast.
+  // Collect all character IDs from player tokens on the map — includes tokens
+  // belonging to players who are not currently in the session.
+  const playerCharacterIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const t of tokens) {
+      if (t.tokenType === 'character' && t.characterId) ids.add(t.characterId);
+    }
+    // Also include characters from campaign player roster (covers players whose
+    // token may not yet be on the map).
+    for (const p of campaignQuery.data?.players ?? []) {
+      if (p.characterId) ids.add(p.characterId);
+    }
+    return [...ids];
+  }, [tokens, campaignQuery.data?.players]);
+
+  // Fetch full character data for every player character on the map.
+  // useQueries fires one request per characterId, all sharing the same cache
+  // key as useFullCharacter — so results are shared across the component.
+  // Absent players' characters are fetched here so their HP is always visible.
+  const playerCharacterQueries = useQueries({
+    queries: playerCharacterIds.map((id) => ({
+      queryKey: ['characters', id, 'full'],
+      queryFn: () => getFullCharacter(id),
+      staleTime: 30_000,
+    })),
+  });
+
+  // Build characterId → HP map from the query results (live, not cache snapshot).
   const characterHpMap = useMemo(() => {
     const map: Record<string, { current: number; max: number; temp: number }> = {};
-    const players = campaignQuery.data?.players ?? [];
-    for (const p of players) {
-      if (!p.characterId) continue;
-      const cached = queryClient.getQueryData<CharacterFullDetailResponse>([
-        'characters',
-        p.characterId,
-        'full',
-      ]);
-      if (cached?.character) {
-        map[p.characterId] = {
-          current: cached.character.hitPointsCurrent,
-          max: cached.character.hitPointsMax,
-          temp: cached.character.hitPointsTemp ?? 0,
+    playerCharacterIds.forEach((id, i) => {
+      const data = playerCharacterQueries[i]?.data;
+      if (data?.character) {
+        map[id] = {
+          current: data.character.hitPointsCurrent,
+          max: data.character.hitPointsMax,
+          temp: data.character.hitPointsTemp ?? 0,
         };
       }
-    }
+    });
     return map;
-    // Re-compute whenever tokenHpMap changes — that's the signal that a player
-    // just broadcast a new HP value, so the cache will have been updated too.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [campaignQuery.data?.players, tokenHpMap, queryClient]);
+  }, [playerCharacterIds, playerCharacterQueries]);
 
   const { session, party, initiative } = useSessionData({
     campaignId,
@@ -1148,30 +1165,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     const byId = new Map(derived.map((e) => [e.id, e]));
     const liveHpMap = useSessionStore.getState().tokenHpMap;
 
-    // Build a map of tokenId → character cache HP for player tokens.
-    // Priority for player HP: React Query character cache (authoritative DB value)
-    // → tokenHpMap (player's live broadcast) → derived base → 0.
-    const tokenCharacterHp: Record<string, { current: number; max: number; temp: number }> = {};
-    for (const t of tokens) {
-      if (t.tokenType !== 'character' || !t.characterId) continue;
-      const cached = queryClient.getQueryData<CharacterFullDetailResponse>([
-        'characters',
-        t.characterId,
-        'full',
-      ]);
-      if (cached?.character) {
-        tokenCharacterHp[t.id] = {
-          current: cached.character.hitPointsCurrent,
-          max: cached.character.hitPointsMax,
-          temp: cached.character.hitPointsTemp ?? 0,
-        };
-      }
-    }
+    // tokenId → characterId lookup (for resolving character HP by token).
+    const tokenToCharId = new Map(
+      tokens.filter((t) => t.characterId).map((t) => [t.id, t.characterId!]),
+    );
 
     return payloadEntries.map((p) => {
       const base = byId.get(p.tokenId);
       const liveHp = liveHpMap[p.tokenId];
-      const charHp = p.isPlayer ? tokenCharacterHp[p.tokenId] : undefined;
+      // Player HP: character cache (covers absent players too) → live broadcast → derived.
+      // NPC HP: DM-set tokenHpMap → derived.
+      const charId = p.isPlayer ? tokenToCharId.get(p.tokenId) : undefined;
+      const charHp = charId ? characterHpMap[charId] : undefined;
 
       return {
         id: p.tokenId,
@@ -1179,8 +1184,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         initiative: p.initiative,
         isActive: p.isActive,
         isPlayer: p.isPlayer,
-        // Player HP: character cache is authoritative, then live broadcast, then derived.
-        // NPC HP: DM-set tokenHpMap, then derived.
         hpCurrent: charHp?.current ?? liveHp?.current ?? base?.hpCurrent ?? 0,
         hpMax: charHp?.max ?? liveHp?.max ?? base?.hpMax ?? 0,
         hpTemp: p.isPlayer ? (charHp?.temp ?? liveHp?.temp ?? base?.hpTemp ?? 0) : undefined,
@@ -1626,12 +1629,20 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
       // 3. Broadcast live HP (current + max + temp) to all clients via
       //    token:hp_update so the initiative panel reflects the change.
-      //    Only players may broadcast their own character's HP this way.
-      if (playerTokenId) {
-        const hpMax = characterData?.character?.hitPointsMax ?? newCurrent;
+      const hpMax = characterData?.character?.hitPointsMax ?? newCurrent;
+      if (playerTokenId && !isDm) {
+        // Player editing their own character.
         emitTokenHpUpdate({
           [playerTokenId]: { current: newCurrent, max: hpMax, temp: newTemp },
         });
+      } else if (isDm && activeCharacterId) {
+        // DM editing a player's character — find the token linked to this character.
+        const linkedToken = tokens.find((t) => t.characterId === activeCharacterId);
+        if (linkedToken) {
+          emitTokenHpUpdate({
+            [linkedToken.id]: { current: newCurrent, max: hpMax, temp: newTemp },
+          });
+        }
       }
     },
     [
@@ -1641,6 +1652,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       updateCharacterMutation,
       queryClient,
       playerTokenId,
+      isDm,
+      tokens,
       characterData,
       emitTokenHpUpdate,
     ],
