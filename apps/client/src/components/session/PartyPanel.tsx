@@ -275,13 +275,20 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative, onUpdateHp }: Init
             <SegmentedHpBar current={entry.hpCurrent} max={entry.hpMax} />
             {isDm &&
               (editingHp ? (
-                <div className="mt-0.5 flex items-center gap-1" onBlur={commitEditHp}>
+                <div className="mt-0.5 flex items-center gap-1">
                   <input
                     ref={hpCurrentRef}
                     type="number"
                     value={hpCurrentDraft}
                     onChange={(e) => setHpCurrentDraft(e.target.value)}
                     onKeyDown={handleHpKeyDown}
+                    onBlur={(e) => {
+                      // Only commit if focus is leaving the entire edit group
+                      // (i.e. not moving to the max-HP input).
+                      if (!e.currentTarget.parentElement?.contains(e.relatedTarget)) {
+                        commitEditHp();
+                      }
+                    }}
                     className="w-10 rounded px-0.5 text-center text-[9px] font-semibold outline-none"
                     style={{
                       background: 'rgba(10,14,24,0.9)',
@@ -297,6 +304,11 @@ function InitiativeRow({ entry, index, isDm, onSetInitiative, onUpdateHp }: Init
                     value={hpMaxDraft}
                     onChange={(e) => setHpMaxDraft(e.target.value)}
                     onKeyDown={handleHpKeyDown}
+                    onBlur={(e) => {
+                      if (!e.currentTarget.parentElement?.contains(e.relatedTarget)) {
+                        commitEditHp();
+                      }
+                    }}
                     className="w-10 rounded px-0.5 text-center text-[9px] font-semibold outline-none"
                     style={{
                       background: 'rgba(10,14,24,0.9)',
