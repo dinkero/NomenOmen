@@ -5,7 +5,7 @@
 // directly above the dock, visually attached — not a separate floating window.
 // ---------------------------------------------------------------------------
 
-import { useState, type ReactNode } from 'react';
+import { useState, useRef, useLayoutEffect, type ReactNode } from 'react';
 import type React from 'react';
 import type { OverlayPanelId } from './types';
 
@@ -14,6 +14,8 @@ interface SessionDockProps {
   onTogglePanel: (id: OverlayPanelId) => void;
   isDm: boolean;
   mapName: string;
+  /** When provided and the 'tokens' panel is open, renders anchored above Tokens button. */
+  tokenPanel?: ReactNode;
   /** When provided and the 'grid' panel is open, renders as a tray above the dock. */
   gridPanel?: ReactNode;
 }
@@ -76,24 +78,109 @@ export function SessionDock({
   onTogglePanel,
   isDm,
   mapName,
+  tokenPanel,
   gridPanel,
 }: SessionDockProps) {
   const [hovered, setHovered] = useState<OverlayPanelId | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const tokensBtnWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [tokensTrayLeft, setTokensTrayLeft] = useState<number | null>(null);
 
   if (!isDm) return null;
 
   const visibleButtons = DOCK_BUTTONS.filter((b) => !b.dmOnly || isDm);
+  const tokensOpen = openPanels.has('tokens') && !!tokenPanel;
   const gridOpen = openPanels.has('grid') && !!gridPanel;
 
+  useLayoutEffect(() => {
+    const updateTokensTrayAnchor = () => {
+      if (!rootRef.current || !tokensBtnWrapperRef.current) {
+        setTokensTrayLeft(null);
+        return;
+      }
+      const rootRect = rootRef.current.getBoundingClientRect();
+      const btnRect = tokensBtnWrapperRef.current.getBoundingClientRect();
+      const centerX = btnRect.left + btnRect.width / 2 - rootRect.left;
+      setTokensTrayLeft(centerX);
+    };
+
+    updateTokensTrayAnchor();
+    window.addEventListener('resize', updateTokensTrayAnchor);
+    return () => window.removeEventListener('resize', updateTokensTrayAnchor);
+  }, [tokensOpen, gridOpen]);
+
   return (
-    <div className="session-dock-root" aria-label="Session dock">
+    <div ref={rootRef} className="session-dock-root" aria-label="Session dock">
+      {/* ── Tokens tray — anchored above the Tokens button ─────────── */}
+      {tokensOpen && (
+        <div className="session-dock-token-tray">
+          <div
+            className="session-dock-token-tray-anchor"
+            style={tokensTrayLeft !== null ? { left: `${tokensTrayLeft}px` } : undefined}
+          >
+            {tokenPanel}
+          </div>
+        </div>
+      )}
+
       {/* ── Grid tray — slides up from above the dock ─────────────── */}
       {gridOpen && <div className="session-dock-grid-tray">{gridPanel}</div>}
 
       {/* ── Dock bar ──────────────────────────────────────────────── */}
       <div className="session-dock">
-        {/* Map name chip */}
-        <div className="session-dock-mapname hidden sm:flex">
+        <div className="session-dock-buttons">
+          {visibleButtons.map((btn) => {
+            const isOpen = openPanels.has(btn.id);
+            const isHov = hovered === btn.id;
+
+            return (
+              <div
+                key={btn.id}
+                className="session-dock-btn-wrapper"
+                ref={btn.id === 'tokens' ? tokensBtnWrapperRef : undefined}
+              >
+                {isHov && (
+                  <div className="session-dock-tooltip">
+                    {isOpen ? 'Close' : 'Open'} {btn.label}
+                  </div>
+                )}
+                <button
+                  onClick={() => onTogglePanel(btn.id)}
+                  onMouseEnter={() => setHovered(btn.id)}
+                  onMouseLeave={() => setHovered(null)}
+                  title={`${isOpen ? 'Close' : 'Open'} ${btn.label}`}
+                  aria-pressed={isOpen}
+                  className={`session-dock-btn ${isOpen ? 'session-dock-btn--active' : ''}`}
+                  style={
+                    isOpen
+                      ? ({
+                          '--dock-color': btn.color,
+                          '--dock-glow': btn.color + '44',
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  <span
+                    className="session-dock-btn-icon"
+                    style={isOpen ? { color: btn.color } : undefined}
+                  >
+                    {btn.icon}
+                  </span>
+                  <span className="session-dock-btn-label hidden sm:inline">{btn.label}</span>
+                  {isOpen && (
+                    <span
+                      className="session-dock-btn-indicator"
+                      style={{ background: btn.color }}
+                    />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Map name chip (kept out of button flow so Tokens/Grid stay centered) */}
+        <div className="session-dock-mapname session-dock-mapname--floating hidden sm:flex">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -109,50 +196,6 @@ export function SessionDock({
           </svg>
           <span>{mapName || 'No Map'}</span>
         </div>
-
-        <div className="session-dock-sep hidden sm:block" />
-
-        {visibleButtons.map((btn) => {
-          const isOpen = openPanels.has(btn.id);
-          const isHov = hovered === btn.id;
-
-          return (
-            <div key={btn.id} className="session-dock-btn-wrapper">
-              {isHov && (
-                <div className="session-dock-tooltip">
-                  {isOpen ? 'Close' : 'Open'} {btn.label}
-                </div>
-              )}
-              <button
-                onClick={() => onTogglePanel(btn.id)}
-                onMouseEnter={() => setHovered(btn.id)}
-                onMouseLeave={() => setHovered(null)}
-                title={`${isOpen ? 'Close' : 'Open'} ${btn.label}`}
-                aria-pressed={isOpen}
-                className={`session-dock-btn ${isOpen ? 'session-dock-btn--active' : ''}`}
-                style={
-                  isOpen
-                    ? ({
-                        '--dock-color': btn.color,
-                        '--dock-glow': btn.color + '44',
-                      } as React.CSSProperties)
-                    : undefined
-                }
-              >
-                <span
-                  className="session-dock-btn-icon"
-                  style={isOpen ? { color: btn.color } : undefined}
-                >
-                  {btn.icon}
-                </span>
-                <span className="session-dock-btn-label hidden sm:inline">{btn.label}</span>
-                {isOpen && (
-                  <span className="session-dock-btn-indicator" style={{ background: btn.color }} />
-                )}
-              </button>
-            </div>
-          );
-        })}
       </div>
     </div>
   );

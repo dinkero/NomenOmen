@@ -223,43 +223,41 @@ export function SessionTopBar({
         )}
       </div>
 
+      {/* ── Center cluster (DM tools) ─────────────────────────────────── */}
+      {session.isDm && onTogglePanel && openPanels && (
+        <div className="session-topbar-center-tools" aria-label="Session tools">
+          <button
+            onClick={() => onTogglePanel('tokens')}
+            title={`${openPanels.has('tokens') ? 'Close' : 'Open'} Tokens`}
+            aria-pressed={openPanels.has('tokens')}
+            className={`session-topbar-tool-btn ${openPanels.has('tokens') ? 'session-topbar-tool-btn--active' : ''}`}
+            style={
+              openPanels.has('tokens')
+                ? ({ '--tool-color': '#f59e0b' } as CSSProperties)
+                : undefined
+            }
+          >
+            <TokensIcon />
+            <span className="hidden sm:inline">Tokens</span>
+          </button>
+
+          <button
+            onClick={() => onTogglePanel('grid')}
+            title={`${openPanels.has('grid') ? 'Close' : 'Open'} Grid`}
+            aria-pressed={openPanels.has('grid')}
+            className={`session-topbar-tool-btn ${openPanels.has('grid') ? 'session-topbar-tool-btn--active' : ''}`}
+            style={
+              openPanels.has('grid') ? ({ '--tool-color': '#60a5fa' } as CSSProperties) : undefined
+            }
+          >
+            <GridIconTop />
+            <span className="hidden sm:inline">Grid</span>
+          </button>
+        </div>
+      )}
+
       {/* ── Right cluster ─────────────────────────────────────────────── */}
       <div className="session-topbar-right">
-        {/* DM tool toggle buttons — Tokens & Grid */}
-        {session.isDm && onTogglePanel && openPanels && (
-          <>
-            <button
-              onClick={() => onTogglePanel('tokens')}
-              title={`${openPanels.has('tokens') ? 'Close' : 'Open'} Tokens`}
-              aria-pressed={openPanels.has('tokens')}
-              className={`session-topbar-tool-btn ${openPanels.has('tokens') ? 'session-topbar-tool-btn--active' : ''}`}
-              style={
-                openPanels.has('tokens')
-                  ? ({ '--tool-color': '#f59e0b' } as CSSProperties)
-                  : undefined
-              }
-            >
-              <TokensIcon />
-              <span className="hidden sm:inline">Tokens</span>
-            </button>
-            <button
-              onClick={() => onTogglePanel('grid')}
-              title={`${openPanels.has('grid') ? 'Close' : 'Open'} Grid`}
-              aria-pressed={openPanels.has('grid')}
-              className={`session-topbar-tool-btn ${openPanels.has('grid') ? 'session-topbar-tool-btn--active' : ''}`}
-              style={
-                openPanels.has('grid')
-                  ? ({ '--tool-color': '#60a5fa' } as CSSProperties)
-                  : undefined
-              }
-            >
-              <GridIconTop />
-              <span className="hidden sm:inline">Grid</span>
-            </button>
-            <div className="session-topbar-sep" />
-          </>
-        )}
-
         {/* DM grid info strip */}
         {session.isDm && dmMapInfo && (
           <div className="session-topbar-dm-info hidden sm:flex">

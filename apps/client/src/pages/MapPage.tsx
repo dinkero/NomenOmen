@@ -1448,6 +1448,19 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const handleTogglePanel = useCallback((id: OverlayPanelId) => {
     setOpenPanels((prev) => {
       const next = new Set(prev);
+
+      // Tokens and Grid are mutually exclusive in the top bar tool cluster.
+      if (id === 'tokens' || id === 'grid') {
+        const other = id === 'tokens' ? 'grid' : 'tokens';
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+          next.delete(other);
+        }
+        return next;
+      }
+
       if (next.has(id)) {
         next.delete(id);
       } else {
@@ -2049,6 +2062,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               gridEditing: gridPanelOpen,
             }}
           />
+          {/* Token bar tray — slides down from below the top bar */}
+          {openPanels.has('tokens') && (
+            <div className="session-topbar-token-tray">
+              <TokenBar
+                players={campaignQuery.data?.players ?? []}
+                tokens={tokens}
+                onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
+                isCreating={createTokenMutation.isPending}
+              />
+            </div>
+          )}
+
           {/* Grid panel tray — slides down from below the top bar */}
           {gridPanelOpen && map && (
             <div className="session-topbar-grid-tray">
@@ -2076,16 +2101,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         <>
           {/* Right-side vertical tool palette */}
           <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
-
-          {/* Token palette bar — visible when 'tokens' dock button is active */}
-          {openPanels.has('tokens') && (
-            <TokenBar
-              players={campaignQuery.data?.players ?? []}
-              tokens={tokens}
-              onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
-              isCreating={createTokenMutation.isPending}
-            />
-          )}
 
           {/* Token edit panel — appears when a token is selected */}
           <DmTokenEditPanel

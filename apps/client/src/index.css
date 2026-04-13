@@ -1433,6 +1433,35 @@ main > * {
   animation: map-ui-slide-down 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.session-topbar-center-tools {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-topbar-tool-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Token bar tray — identical positioning to the grid tray */
+.session-topbar-token-tray {
+  position: absolute;
+  top: 48px; /* flush against topbar bottom edge */
+  left: 0;
+  right: 0;
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  animation: grid-tray-top-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .session-topbar-left {
   display: flex;
   align-items: center;
@@ -1774,8 +1803,8 @@ main > * {
 .session-topbar-grid-tray {
   position: absolute;
   top: 48px; /* just below the topbar */
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   z-index: 25;
   display: flex;
   justify-content: center;
@@ -1785,11 +1814,11 @@ main > * {
 @keyframes grid-tray-top-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-8px);
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 }
 

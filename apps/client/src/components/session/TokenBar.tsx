@@ -159,10 +159,10 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
   // ── Render ─────────────────────────────────────────────────────────────
 
   return (
-    <div className="absolute bottom-10 left-1/2 z-20 w-[calc(100%-2rem)] max-w-[900px] -translate-x-1/2">
+    <div className="w-[min(900px,calc(100vw-2rem))]">
       <div
-        className="rounded-t-xl border border-b-0 border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl backdrop-blur-sm"
-        style={{ animation: 'tokenBarSlideUp 200ms ease-out' }}
+        className="rounded-b-xl border border-t-0 border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl backdrop-blur-sm"
+        style={{ animation: 'tokenBarSlideDown 200ms ease-out' }}
       >
         {/* ── Header ──────────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 border-b border-[var(--color-border)] px-3 py-1.5">
@@ -293,8 +293,8 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
 
       {/* ── Inline CSS keyframes (scoped via animation name) ──────────── */}
       <style>{`
-        @keyframes tokenBarSlideUp {
-          from { opacity: 0; transform: translateY(12px); }
+        @keyframes tokenBarSlideDown {
+          from { opacity: 0; transform: translateY(-12px); }
           to   { opacity: 1; transform: translateY(0); }
         }
         .scrollbar-thin::-webkit-scrollbar { height: 4px; }
