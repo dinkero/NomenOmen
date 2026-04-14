@@ -132,7 +132,11 @@ export function getOrCreateSocket(token: string): AppSocket {
   _socket = io(WS_URL, {
     auth: { token },
     path: '/socket.io',
-    transports: ['websocket', 'polling'],
+    // WebSocket-only: skip HTTP long-polling entirely.  Polling fallback
+    // causes ping timeouts when multiple simultaneous broadcasts (e.g.
+    // session:started → all lobby clients) overwhelm a polling client's
+    // HTTP request queue and prevent it from responding to engine pings.
+    transports: ['websocket'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,

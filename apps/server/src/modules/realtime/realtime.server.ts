@@ -36,11 +36,15 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<NomenOme
       methods: ['GET', 'POST'],
       credentials: true,
     },
-    // Allow both WebSocket and long-polling transports
-    transports: ['websocket', 'polling'],
-    // Ping / keepalive
-    pingInterval: 25_000,
-    pingTimeout: 60_000,
+    // WebSocket-only: disallow HTTP long-polling.  Polling is vulnerable to
+    // ping timeouts when multiple simultaneous broadcasts hit all lobby clients
+    // at once (e.g. session:started) — polling clients cannot respond to engine
+    // pings fast enough because their HTTP request queue is backed up.
+    transports: ['websocket'],
+    // Ping / keepalive — tightened so dead connections are detected in ~45s
+    // instead of the previous worst-case 85s (25s interval + 60s timeout).
+    pingInterval: 20_000,
+    pingTimeout: 25_000,
   });
 
   // ── Redis pub/sub adapter ────────────────────────────────────────────────
@@ -107,10 +111,7 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<NomenOme
         username: socket.data.username,
       });
     }
-    app.log.debug(
-      { socketId: socket.id, userId: socket.data.userId },
-      'Socket connected',
-    );
+    app.log.debug({ socketId: socket.id, userId: socket.data.userId }, 'Socket connected');
 
     registerSocketHandlers(io, socket);
 

@@ -394,21 +394,12 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
       // Join the campaign room
       await socket.join(campaignRoom(data.campaignId));
 
-      if (process.env.NODE_ENV !== 'production') {
-        const roomSockets = await io.in(campaignRoom(data.campaignId)).fetchSockets();
-        console.debug('[realtime] campaign:join', {
-          campaignId: data.campaignId,
-          userId,
-          username,
-          socketId: socket.id,
-          roomMemberCount: roomSockets.length,
-          roomMembers: roomSockets.map((memberSocket) => ({
-            socketId: memberSocket.id,
-            userId: memberSocket.data.userId,
-            username: memberSocket.data.username,
-          })),
-        });
-      }
+      debugRT('campaign:join', {
+        campaignId: data.campaignId,
+        userId,
+        username,
+        socketId: socket.id,
+      });
 
       // Track presence
       upsertPresence(userId, username, data.campaignId, null);
