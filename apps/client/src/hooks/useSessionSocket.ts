@@ -112,6 +112,20 @@ export interface UseSessionSocketOptions {
 let _socket: AppSocket | null = null;
 let _socketToken: string | null = null;
 
+/**
+ * Monotonically increasing counter bumped every time joinRooms() is called.
+ * The deferred campaign:leave in the cleanup function captures the counter
+ * value at cleanup time; when the microtask fires it compares against the
+ * current value.  If they differ, a NEW mount has already called joinRooms()
+ * and the stale leave must be suppressed — otherwise it would remove the
+ * socket from the campaign room that the new mount just joined.
+ *
+ * This fixes the CampaignPage→MapPage navigation race where the lobby
+ * useSessionSocket cleanup defers a campaign:leave that arrives at the
+ * server AFTER the session page's campaign:join.
+ */
+let _joinEpoch = 0;
+
 export function getOrCreateSocket(token: string): AppSocket {
   // If the socket exists AND was created with the same token, reuse it
   // regardless of connected state (it may be mid-handshake or reconnecting).
@@ -224,6 +238,10 @@ export function useSessionSocket({
 
     // ── Room-join helper — fired on every connect / reconnect ──────────────
     function joinRooms() {
+      // Bump the join epoch so any pending deferred campaign:leave from a
+      // previous mount is suppressed (see cleanup function below).
+      _joinEpoch++;
+
       const store = useSessionStore.getState();
       if (import.meta.env.DEV) {
         console.debug('[useSessionSocket] joinRooms', {
@@ -231,6 +249,7 @@ export function useSessionSocket({
           mapId: mapIdRef.current,
           socketId: socket.id,
           connected: socket.connected,
+          joinEpoch: _joinEpoch,
         });
       }
       store.setConnected(true, socket.id ?? null);
@@ -796,8 +815,15 @@ export function useSessionSocket({
       // in the same task, so by the time the microtask executes the flag is true
       // and we can skip the spurious leave.  On a true unmount no re-mount
       // follows, so the flag stays false and we correctly leave the rooms.
+      //
+      // Additionally, the _joinEpoch counter handles cross-component navigation
+      // (CampaignPage → MapPage): if a NEW hook instance called joinRooms()
+      // between the cleanup and the microtask, the epoch will have advanced and
+      // we must suppress the stale campaign:leave to avoid removing the socket
+      // from the room the new instance just joined.
       const cleanupCampaignId = campaignIdRef.current;
       const cleanupMapId = mapIdRef.current;
+      const cleanupEpoch = _joinEpoch;
       Promise.resolve().then(() => {
         if (isMountedRef.current) {
           // StrictMode re-mount happened — skip leave to avoid the race where
@@ -805,6 +831,19 @@ export function useSessionSocket({
           if (import.meta.env.DEV) {
             console.debug(
               '[useSessionSocket] cleanup deferred — re-mounted, skipping campaign:leave',
+            );
+          }
+          return;
+        }
+
+        if (cleanupEpoch !== _joinEpoch) {
+          // A new mount has already called joinRooms() — suppress the stale
+          // campaign:leave to avoid removing the socket from the room the new
+          // mount just joined (CampaignPage → MapPage navigation race).
+          if (import.meta.env.DEV) {
+            console.debug(
+              '[useSessionSocket] cleanup deferred — new joinRooms() detected, skipping campaign:leave',
+              { cleanupEpoch, currentEpoch: _joinEpoch },
             );
           }
           return;

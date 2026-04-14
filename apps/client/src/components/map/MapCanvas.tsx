@@ -180,6 +180,16 @@ export function MapCanvas({
   // Track the currently hovered token id to avoid redundant callbacks
   const hoveredTokenIdRef = useRef<string | null>(null);
 
+  // Track the player token's last known position to avoid redundant visibility
+  // polygon recomputation when other tokens move.
+  const lastPlayerPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Timer ID for deferred visibility polygon computation — lets us cancel
+  // pending computations when a newer one is queued and ensures the heavy
+  // raycast runs outside the current React commit, yielding to the event
+  // loop so socket pings and UI interactions remain responsive.
+  const visibilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Drawing callbacks ref
   const drawingCbRef = useRef(drawingCallbacks);
   useEffect(() => {
@@ -322,18 +332,23 @@ export function MapCanvas({
         // fog tool is active (controlled by the setDmFogVisible effect below).
         if (isDm) fogLayer.setDmFogVisible(activeToolRef.current === 'fog');
 
-        // Immediately compute player sight during init so fog cutouts are
-        // visible as soon as the canvas appears.  The sync effects
-        // (triggered by `pixiReady`) will also run on the next render, but
-        // computing sight here avoids a single-frame flash of opaque fog.
+        // Compute player sight during init — deferred via setTimeout(0) so
+        // the browser can process socket pings and other events first.
+        // A brief flash of opaque fog is acceptable vs freezing the tab.
         if (!isDm && playerTokenId) {
           const pt = tokens.find((t) => t.id === playerTokenId);
           if (pt) {
-            const cx = (map.gridOffsetX ?? 0) + (pt.x + (pt.width ?? 1) / 2) * map.gridCellPx;
-            const cy = (map.gridOffsetY ?? 0) + (pt.y + (pt.height ?? 1) / 2) * map.gridCellPx;
-            const radiusPx = (30 / 5) * map.gridCellPx;
-            const poly = computeVisibilityPolygon(cx, cy, radiusPx, walls);
-            fogLayer.setPlayerSight(cx, cy, radiusPx, poly);
+            lastPlayerPosRef.current = { x: pt.x, y: pt.y };
+            const initWalls = walls;
+            visibilityTimerRef.current = setTimeout(() => {
+              visibilityTimerRef.current = null;
+              if (destroyed) return;
+              const cx = (map.gridOffsetX ?? 0) + (pt.x + (pt.width ?? 1) / 2) * map.gridCellPx;
+              const cy = (map.gridOffsetY ?? 0) + (pt.y + (pt.height ?? 1) / 2) * map.gridCellPx;
+              const radiusPx = (30 / 5) * map.gridCellPx;
+              const poly = computeVisibilityPolygon(cx, cy, radiusPx, initWalls);
+              fogLayer.setPlayerSight(cx, cy, radiusPx, poly);
+            }, 0);
           }
         }
 
@@ -854,6 +869,11 @@ export function MapCanvas({
       destroyed = true;
       setPixiReady(false);
       resizeObs.disconnect();
+      // Cancel any pending visibility polygon computation
+      if (visibilityTimerRef.current) {
+        clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
       if (appRef.current) {
         appRef.current.destroy(true);
         appRef.current = null;
@@ -1019,26 +1039,42 @@ export function MapCanvas({
   useEffect(() => {
     tokenLayerRef.current?.sync(tokens);
 
-    // Update player sight in FogLayer whenever tokens or walls change.
-    // For players (not DM), compute a wall-occluded visibility polygon around their token.
+    // Update player sight in FogLayer when the PLAYER'S token moves.
+    // Skip the expensive visibility polygon computation if the player's
+    // token position hasn't changed — other tokens moving shouldn't trigger it.
     if (!isDm && playerTokenId && fogLayerRef.current) {
       const playerToken = tokens.find((t) => t.id === playerTokenId);
       if (playerToken) {
-        const cellPx = map.gridCellPx;
-        const offsetX = map.gridOffsetX ?? 0;
-        const offsetY = map.gridOffsetY ?? 0;
-        // Token centre in world pixels
-        const wCells = playerToken.width ?? 1;
-        const hCells = playerToken.height ?? 1;
-        const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
-        const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
-        // Default sight: 30 ft. One D&D grid cell = 5 ft.
-        const SIGHT_FEET = 30;
-        const radiusPx = (SIGHT_FEET / 5) * cellPx;
-        // Compute visibility polygon — walls that block vision occlude sight
-        const polygon = computeVisibilityPolygon(cx, cy, radiusPx, wallsRef.current);
-        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx, polygon);
+        const lastPos = lastPlayerPosRef.current;
+        const posChanged = !lastPos || lastPos.x !== playerToken.x || lastPos.y !== playerToken.y;
+
+        if (posChanged) {
+          lastPlayerPosRef.current = { x: playerToken.x, y: playerToken.y };
+
+          // Defer the expensive raycast to a setTimeout(0) so the browser
+          // can process socket pings and other events between React commits.
+          // Cancel any pending computation first.
+          if (visibilityTimerRef.current) clearTimeout(visibilityTimerRef.current);
+          const fogLayer = fogLayerRef.current;
+          const currentWalls = wallsRef.current;
+          visibilityTimerRef.current = setTimeout(() => {
+            visibilityTimerRef.current = null;
+            const cellPx = map.gridCellPx;
+            const offsetX = map.gridOffsetX ?? 0;
+            const offsetY = map.gridOffsetY ?? 0;
+            const wCells = playerToken.width ?? 1;
+            const hCells = playerToken.height ?? 1;
+            const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
+            const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
+            const SIGHT_FEET = 30;
+            const radiusPx = (SIGHT_FEET / 5) * cellPx;
+            const polygon = computeVisibilityPolygon(cx, cy, radiusPx, currentWalls);
+            fogLayer.setPlayerSight(cx, cy, radiusPx, polygon);
+          }, 0);
+        }
       } else {
+        if (visibilityTimerRef.current) clearTimeout(visibilityTimerRef.current);
+        lastPlayerPosRef.current = null;
         fogLayerRef.current.clearPlayerSight();
       }
     }
@@ -1086,20 +1122,27 @@ export function MapCanvas({
     tokenLayerRef.current?.updateWalls(walls);
 
     // Recompute player sight polygon when walls change (walls affect LOS).
+    // Deferred via setTimeout(0) to yield to the event loop.
     if (!isDm && playerTokenId && fogLayerRef.current) {
       const playerToken = tokens.find((t) => t.id === playerTokenId);
       if (playerToken) {
-        const cellPx = map.gridCellPx;
-        const offsetX = map.gridOffsetX ?? 0;
-        const offsetY = map.gridOffsetY ?? 0;
-        const wCells = playerToken.width ?? 1;
-        const hCells = playerToken.height ?? 1;
-        const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
-        const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
-        const SIGHT_FEET = 30;
-        const radiusPx = (SIGHT_FEET / 5) * cellPx;
-        const polygon = computeVisibilityPolygon(cx, cy, radiusPx, walls);
-        fogLayerRef.current.setPlayerSight(cx, cy, radiusPx, polygon);
+        if (visibilityTimerRef.current) clearTimeout(visibilityTimerRef.current);
+        const fogLayer = fogLayerRef.current;
+        const currentWalls = walls;
+        visibilityTimerRef.current = setTimeout(() => {
+          visibilityTimerRef.current = null;
+          const cellPx = map.gridCellPx;
+          const offsetX = map.gridOffsetX ?? 0;
+          const offsetY = map.gridOffsetY ?? 0;
+          const wCells = playerToken.width ?? 1;
+          const hCells = playerToken.height ?? 1;
+          const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
+          const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
+          const SIGHT_FEET = 30;
+          const radiusPx = (SIGHT_FEET / 5) * cellPx;
+          const polygon = computeVisibilityPolygon(cx, cy, radiusPx, currentWalls);
+          fogLayer.setPlayerSight(cx, cy, radiusPx, polygon);
+        }, 0);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

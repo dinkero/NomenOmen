@@ -35,11 +35,33 @@ export function useCampaignLobby({ campaignId }: UseCampaignLobbyOptions): void 
   // It handles all campaign-scoped events and writes to sessionStore.
   useSessionSocket({ campaignId, mapId: null });
 
-  // Reset store on lobby unmount to avoid stale presence/player data
-  // leaking if the user navigates back to the lobby from a different campaign.
+  // Reset store on lobby unmount — but only clear map-scoped state and
+  // connection data.  We intentionally PRESERVE `sessionActive`,
+  // `sessionStartedAt`, and `activeMapId` so that when the user navigates
+  // from CampaignPage to MapPage (same campaign), the MapPage can
+  // immediately see that the session is active and which map to join,
+  // without waiting for the server to re-send SESSION_STARTED.
+  //
+  // The MapPage has its own reset() on unmount to do a full cleanup when
+  // leaving the session entirely.
   useEffect(() => {
     return () => {
-      useSessionStore.getState().reset();
+      const state = useSessionStore.getState();
+      // Snapshot session-lifecycle state before reset
+      const { sessionActive, sessionStartedAt, activeMapId } = state;
+      state.reset();
+      // Restore preserved fields
+      if (sessionActive || activeMapId) {
+        const restored: Record<string, unknown> = {};
+        if (sessionActive) {
+          restored.sessionActive = true;
+          restored.sessionStartedAt = sessionStartedAt;
+        }
+        if (activeMapId) {
+          restored.activeMapId = activeMapId;
+        }
+        useSessionStore.setState(restored);
+      }
     };
   }, []);
 }

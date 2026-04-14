@@ -513,10 +513,11 @@ export function computeVisibilityPolygon(
   // 720 rays is 3× the original 240.  The extra rays are critical for
   // complex geometry near the circle boundary (doorway corners, wall
   // clusters at the edge of vision) where 1.5° spacing left gaps too
-  // wide for the arc interpolator to bridge.  At modern JS speeds the
-  // cost of ~500 extra ray–segment intersection loops is negligible
-  // (sub-millisecond for typical VTT maps with < 200 wall segments).
-  const CIRCLE_STEPS = 720;
+  // wide for the arc interpolator to bridge.  240 steps (1.5° spacing)
+  // provides good visual quality while keeping ray-cast cost low — the
+  // vertex-derived smart offset rays fill in fine detail around wall
+  // endpoints where it matters most.
+  const CIRCLE_STEPS = 240;
   for (let i = 0; i < CIRCLE_STEPS; i++) {
     angles.push((i / CIRCLE_STEPS) * Math.PI * 2);
   }

@@ -401,6 +401,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   //  - Otherwise the store value (driven by socket events and local updates).
   const activeMapId: string | null = urlMapId ?? storeActiveMapId;
 
+  // For non-DM players, don't join the map room until the session is active.
+  // This prevents the server from sending the full map:state (tokens, walls,
+  // fog, lights) which triggers the expensive PixiJS + visibility polygon
+  // initialisation — the main cause of the player-side browser freeze.
+  // The socket still joins the campaign room so it can receive session:started.
+  const sessionActive = useSessionStore((s) => s.sessionActive);
+  const socketMapId = isDm ? activeMapId : sessionActive ? activeMapId : null;
+
   // ── Realtime socket (single instance for the whole page) ─────────────────
   //
   // useSessionSocket handles ALL events by writing to sessionStore directly.
@@ -449,7 +457,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitTokenHpUpdate,
     emitSessionStart,
     emitSessionEnd,
-  } = useSessionSocket({ campaignId, mapId: activeMapId, onMapPing: handleMapPingReceived });
+  } = useSessionSocket({ campaignId, mapId: socketMapId, onMapPing: handleMapPingReceived });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
   //
@@ -479,7 +487,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
   const rtTokens = useSessionStore((s) => s.rtTokens);
   const chatMessages = useSessionStore((s) => s.chatMessages);
-  const sessionActive = useSessionStore((s) => s.sessionActive);
+  // sessionActive is read earlier (before useSessionSocket) to gate map:join
   const sessionStartedAt = useSessionStore((s) => s.sessionStartedAt);
   const mapHydrated = useSessionStore((s) => s.mapHydrated);
   const fogRegions = useSessionStore((s) => s.fogRegions);
@@ -490,11 +498,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const combatActive = useSessionStore((s) => s.combatActive);
   const rtGridOpacity = useSessionStore((s) => s.rtGridOpacity);
   const tokenHpMap = useSessionStore((s) => s.tokenHpMap);
-  const storeAddToken = useSessionStore((s) => s.addToken);
-  const storeAddFogRegion = useSessionStore((s) => s.addFogRegion);
-  const storeAddWall = useSessionStore((s) => s.addWall);
-  const storeAddLightSource = useSessionStore((s) => s.addLightSource);
-  const storeAddTerrainZone = useSessionStore((s) => s.addTerrainZone);
+  const seedFromHttpData = useSessionStore((s) => s.seedFromHttpData);
 
   // Declared early so it can be used for characterHpMap and later for mutations.
   const queryClient = useQueryClient();
@@ -516,28 +520,21 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // incremental socket events (fog:create, fog:update, etc.) always mutate
   // the same data source the canvas is reading.
 
-  // Seed sessionStore.rtTokens from HTTP data the first time it arrives
-  // (before socket joins).  We check rtTokens === null to avoid overwriting
-  // the authoritative socket state once it has arrived.
-  useEffect(() => {
-    if (data?.tokens && rtTokens === null) {
-      // Insert each HTTP token into the store (addToken is idempotent)
-      data.tokens.forEach((t) => storeAddToken(t));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.tokens]);
-
-  // Seed fog/walls/lights/terrain from HTTP snapshot before socket hydrates.
-  // Only seed when the store hasn't been hydrated by the socket yet — once
-  // `mapHydrated` is true the socket data is authoritative.
+  // Seed sessionStore from HTTP data before socket hydrates.
+  // Uses seedFromHttpData for a single atomic batch update, avoiding N
+  // individual store updates which would trigger N re-renders during load.
+  // The socket's hydrateMapState will overwrite these once it arrives.
   useEffect(() => {
     if (mapHydrated) return; // socket already hydrated — don't overwrite
-    if (data?.fogRegions) data.fogRegions.forEach((r) => storeAddFogRegion(r));
-    if (data?.walls) data.walls.forEach((w) => storeAddWall(w));
-    if (data?.lightSources) data.lightSources.forEach((l) => storeAddLightSource(l));
-    if (data?.terrainZones) data.terrainZones.forEach((z) => storeAddTerrainZone(z));
+    seedFromHttpData({
+      tokens: data?.tokens,
+      fogRegions: data?.fogRegions,
+      walls: data?.walls,
+      lightSources: data?.lightSources,
+      terrainZones: data?.terrainZones,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.fogRegions, data?.walls, data?.lightSources, data?.terrainZones]);
+  }, [data?.tokens, data?.fogRegions, data?.walls, data?.lightSources, data?.terrainZones]);
 
   // ── Chat / dice action handlers ───────────────────────────────────────────
 
@@ -609,9 +606,14 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // Priority: rtTokens (from socket) > data.tokens (from HTTP initial load)
   // rtTokens is seeded from HTTP data above, so after first render this is
   // always the socket-maintained list.
+  //
+  // Memoized to avoid creating a new array reference on every render — the
+  // MapCanvas token-sync effect depends on this reference and triggers an
+  // expensive visibility polygon recomputation each time it changes.
 
-  const tokens: CanvasToken[] = (rtTokens ?? data?.tokens ?? []).map((t) =>
-    toCanvasToken(t, tokenHpMap),
+  const tokens: CanvasToken[] = useMemo(
+    () => (rtTokens ?? data?.tokens ?? []).map((t) => toCanvasToken(t, tokenHpMap)),
+    [rtTokens, data?.tokens, tokenHpMap],
   );
 
   // ── Session state (campaign info, party list, initiative) ─────────────────
@@ -1165,17 +1167,41 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     [emitMapPing, session.isDm, playerToken?.color],
   );
 
-  const drawingCallbacks: DrawingCallbacks = {
-    onFogCreate: handleFogCreate,
-    onWallCreate: handleWallCreate,
-    onLightCreate: handleLightCreate,
-    onFogToggleReveal: handleFogToggleReveal,
-    onLightDelete: handleLightDeleteFromCanvas,
-    onWallDelete: handleWallDeleteFromCanvas,
-    onFogDelete: handleFogDeleteFromCanvas,
-    onPingPlace: handlePingPlace,
-    onWallSelect: handleWallSelect,
-  };
+  const drawingCallbacks: DrawingCallbacks = useMemo(
+    () => ({
+      onFogCreate: handleFogCreate,
+      onWallCreate: handleWallCreate,
+      onLightCreate: handleLightCreate,
+      onFogToggleReveal: handleFogToggleReveal,
+      onLightDelete: handleLightDeleteFromCanvas,
+      onWallDelete: handleWallDeleteFromCanvas,
+      onFogDelete: handleFogDeleteFromCanvas,
+      onPingPlace: handlePingPlace,
+      onWallSelect: handleWallSelect,
+    }),
+    [
+      handleFogCreate,
+      handleWallCreate,
+      handleLightCreate,
+      handleFogToggleReveal,
+      handleLightDeleteFromCanvas,
+      handleWallDeleteFromCanvas,
+      handleFogDeleteFromCanvas,
+      handlePingPlace,
+      handleWallSelect,
+    ],
+  );
+
+  // Player-only drawing callbacks — memoized to avoid new reference each render
+  const playerDrawingCallbacks = useMemo(
+    () => ({
+      onPingPlace: (pos: { x: number; y: number }) => {
+        handlePingPlace(pos);
+        setPlayerActiveTool('select'); // auto-reset after placing ping
+      },
+    }),
+    [handlePingPlace],
+  );
 
   // ── Fog All / Clear All fog helpers ──────────────────────────────────────
 
@@ -1981,6 +2007,18 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     ? (party.find((m) => m.characterId === activeCharacterId)?.id ?? null)
     : null;
 
+  // Players only see visible tokens; DM sees all tokens (invisible ones rendered
+  // at reduced opacity inside TokenSprite).  The player's own token is always
+  // included — even if marked invisible — so the fog-of-war sight circle can
+  // be computed from its position.
+  // NOTE: This useMemo must stay ABOVE the early returns below (React hooks
+  // must be called in the same order on every render).
+  const canvasTokens = useMemo(
+    () =>
+      session.isDm ? tokens : tokens.filter((t) => t.visible !== false || t.id === playerTokenId),
+    [tokens, session.isDm, playerTokenId],
+  );
+
   // ── Render states ─────────────────────────────────────────────────────────
 
   // Campaign is still loading — show spinner
@@ -2016,14 +2054,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const effectiveGridOpacity =
     gridPreview?.gridOpacity ?? sessionGridOpacity ?? rtGridOpacity ?? map.gridOpacity;
 
-  // Players only see visible tokens; DM sees all tokens (invisible ones rendered
-  // at reduced opacity inside TokenSprite).  The player's own token is always
-  // included — even if marked invisible — so the fog-of-war sight circle can
-  // be computed from its position.
-  const canvasTokens = session.isDm
-    ? tokens
-    : tokens.filter((t) => t.visible !== false || t.id === playerTokenId);
-
   return (
     <div
       ref={mapContainerRef}
@@ -2033,39 +2063,38 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       {/* ── PixiJS canvas — full viewport surface ─────────────────────────
           The canvas is the primary surface. All other UI elements are
           absolutely-positioned overlays layered on top of it.
+
+          For non-DM players, the canvas is only mounted after the DM has
+          started the session.  This avoids the expensive PixiJS + WebGL
+          initialisation (background image decode, visibility polygon
+          raycast, fog cacheAsTexture) running while the player is still
+          on the "Waiting for session" screen — which previously froze the
+          browser tab and caused socket.io ping timeouts.
       ──────────────────────────────────────────────────────────────────── */}
-      <MapCanvas
-        map={effectiveMap}
-        tokens={canvasTokens}
-        playerTokenId={playerTokenId}
-        isDm={session.isDm}
-        onTokenMove={handleCanvasTokenMove}
-        onTokenSelect={handleTokenSelect}
-        onTokenDrop={session.isDm ? handleTokenDrop : undefined}
-        onTokenHover={handleTokenHover}
-        debug={isDev}
-        gridOpacity={effectiveGridOpacity}
-        fogRegions={fogRegions}
-        walls={walls}
-        lightSources={lightSources}
-        terrainZones={terrainZones}
-        activeTool={session.isDm ? activeTool : playerActiveTool}
-        fogToolOptions={fogToolOptions}
-        wallToolOptions={wallToolOptions}
-        lightToolOptions={lightToolOptions}
-        drawingCallbacks={
-          session.isDm
-            ? drawingCallbacks
-            : {
-                // Players can ping but cannot draw fog/walls/lights
-                onPingPlace: (pos) => {
-                  handlePingPlace(pos);
-                  setPlayerActiveTool('select'); // auto-reset after placing ping
-                },
-              }
-        }
-        incomingPings={incomingPings}
-      />
+      {(session.isDm || sessionActive) && (
+        <MapCanvas
+          map={effectiveMap}
+          tokens={canvasTokens}
+          playerTokenId={playerTokenId}
+          isDm={session.isDm}
+          onTokenMove={handleCanvasTokenMove}
+          onTokenSelect={handleTokenSelect}
+          onTokenDrop={session.isDm ? handleTokenDrop : undefined}
+          onTokenHover={handleTokenHover}
+          debug={isDev}
+          gridOpacity={effectiveGridOpacity}
+          fogRegions={fogRegions}
+          walls={walls}
+          lightSources={lightSources}
+          terrainZones={terrainZones}
+          activeTool={session.isDm ? activeTool : playerActiveTool}
+          fogToolOptions={fogToolOptions}
+          wallToolOptions={wallToolOptions}
+          lightToolOptions={lightToolOptions}
+          drawingCallbacks={session.isDm ? drawingCallbacks : playerDrawingCallbacks}
+          incomingPings={incomingPings}
+        />
+      )}
 
       {/* ── Top bar overlay (z-20) ─────────────────────────────────────── */}
       {session.isDm ? (
@@ -2116,7 +2145,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           player knows the map loaded) but interactive controls are disabled.
       ──────────────────────────────────────────────────────────────────── */}
       {!session.isDm && !sessionActive && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/60 backdrop-blur-sm pointer-events-none">
+        <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/70 pointer-events-none">
           <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/90 px-8 py-6 shadow-2xl pointer-events-auto">
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)]">
               <svg

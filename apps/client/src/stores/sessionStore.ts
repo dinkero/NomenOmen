@@ -214,6 +214,22 @@ export interface SessionStoreState {
   /** Remove a terrain zone from `terrain:delete`. */
   removeTerrainZone: (terrainZoneId: string) => void;
 
+  /**
+   * Seed map-scoped state from HTTP data before the socket has hydrated.
+   * This is a single atomic update to avoid N individual store updates
+   * (which would trigger N re-renders during initial page load).
+   *
+   * Only seeds fields that are currently empty; does NOT overwrite if the
+   * socket has already hydrated (check `mapHydrated` first).
+   */
+  seedFromHttpData: (data: {
+    tokens?: MapToken[];
+    fogRegions?: FogRegion[];
+    walls?: Wall[];
+    lightSources?: LightSource[];
+    terrainZones?: TerrainZone[];
+  }) => void;
+
   /** Replace the initiative tracker with the authoritative server broadcast. */
   setRtInitiative: (entries: InitiativeEntryPayload[]) => void;
 
@@ -263,6 +279,7 @@ const initialState: Omit<
   | 'setPlayers'
   | 'setPresence'
   | 'hydrateMapState'
+  | 'seedFromHttpData'
   | 'patchTokenPosition'
   | 'patchToken'
   | 'addToken'
@@ -349,6 +366,44 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       tokenHpMap: payload.tokenHpMap ?? {},
       // Clear any previous socket error on successful hydration
       lastSocketError: null,
+    }),
+
+  // Atomic batch seed from HTTP data — avoids N individual set() calls which
+  // would trigger N re-renders during initial page load.
+  seedFromHttpData: (data) =>
+    set((state) => {
+      // Only seed if the socket hasn't already hydrated (check mapHydrated)
+      // and the arrays are currently empty.
+      const updates: Partial<SessionStoreState> = {};
+
+      // Tokens: only seed if rtTokens is null (not yet hydrated by socket)
+      if (data.tokens && data.tokens.length > 0 && state.rtTokens === null) {
+        updates.rtTokens = data.tokens;
+      }
+
+      // Fog regions: only seed if the array is empty
+      if (data.fogRegions && state.fogRegions.length === 0) {
+        updates.fogRegions = data.fogRegions;
+      }
+
+      // Walls: only seed if the array is empty
+      if (data.walls && state.walls.length === 0) {
+        updates.walls = data.walls;
+      }
+
+      // Light sources: only seed if the array is empty
+      if (data.lightSources && state.lightSources.length === 0) {
+        updates.lightSources = data.lightSources;
+      }
+
+      // Terrain zones: only seed if the array is empty
+      if (data.terrainZones && state.terrainZones.length === 0) {
+        updates.terrainZones = data.terrainZones;
+      }
+
+      // Only update if there's something to update
+      if (Object.keys(updates).length === 0) return state;
+      return updates;
     }),
 
   patchTokenPosition: (tokenId, x, y) =>
