@@ -1949,12 +1949,25 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       const member = party.find((m) => m.id === userId);
       const charId = member?.characterId ?? null;
       if (charId) {
-        setActiveCharacterId(charId);
-        // Automatically open the character sheet panel
-        setOpenPanels((prev) => {
-          const next = new Set(prev);
-          next.add('sheet');
-          return next;
+        // If the DM is already inspecting this member and the sheet panel is open,
+        // clicking again closes the inspection panel (toggle behaviour).
+        setActiveCharacterId((prevCharId) => {
+          if (prevCharId === charId) {
+            // Same member — close the sheet panel and clear the selection
+            setOpenPanels((prev) => {
+              const next = new Set(prev);
+              next.delete('sheet');
+              return next;
+            });
+            return null;
+          }
+          // Different member — open panel and switch to the new character
+          setOpenPanels((prev) => {
+            const next = new Set(prev);
+            next.add('sheet');
+            return next;
+          });
+          return charId;
         });
       }
     },
@@ -2095,13 +2108,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             gridEditing: gridPanelOpen,
           }}
         />
-      ) : (
-        <SessionTopBar
-          session={session}
-          sessionActive={sessionActive}
-          sessionStartedAt={sessionStartedAt}
-        />
-      )}
+      ) : null}
 
       {/* ── Player "waiting for session" overlay ─────────────────────────
           Non-DM players see a translucent overlay when the DM has not yet

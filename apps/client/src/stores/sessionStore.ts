@@ -497,6 +497,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
   setSessionActive: (active, startedAt = null) =>
     set({ sessionActive: active, sessionStartedAt: active ? (startedAt ?? null) : null }),
 
+  clearChatHistory: () => set({ chatMessages: [] }),
+
   clearMapState: () =>
     set({
       rtTokens: null,

@@ -666,18 +666,15 @@ export function useSessionSocket({
 
     // ── session:ended ──────────────────────────────────────────────────────
     // Received when the DM explicitly ends the session or the inactivity
-    // timer fires.  Clear the session flag and reset the chat log.
+    // timer fires.  Clear the session flag and wipe the chat log so the next
+    // session starts clean — map/presence state is intentionally preserved.
     const handleSessionEnded = (payload: SessionEndedPayload) => {
       if (payload.campaignId !== campaignIdRef.current) return;
       debugSessionSocket('RECV session:ended', { campaignId: payload.campaignId });
 
       const store = useSessionStore.getState();
       store.setSessionActive(false);
-      // Clear chat history so a fresh session starts clean
-      store.reset();
-      // Restore connection state that reset() cleared
-      store.setConnected(true, socketRef.current?.id ?? null);
-      store.setCampaignId(campaignIdRef.current);
+      store.clearChatHistory();
     };
 
     const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
