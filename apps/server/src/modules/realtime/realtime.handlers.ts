@@ -409,13 +409,25 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
 
       // If a session is active, send its state + chat history to the joining
       // socket so new players can read the conversation from the beginning.
+      // We also include the campaign's activeMapId so the client can
+      // immediately set it without waiting for an HTTP round-trip.
       if (isSessionActive(data.campaignId)) {
         const history = getChatHistory(data.campaignId);
         const sess = getSession(data.campaignId);
+
+        // Look up the current activeMapId from the database so the joining
+        // client knows which map is active right away.
+        const db = getDb();
+        const campaign = await db.query.campaigns.findFirst({
+          where: eq(campaigns.id, data.campaignId),
+          columns: { activeMapId: true },
+        });
+
         socket.emit(EV.SESSION_STARTED, {
           campaignId: data.campaignId,
           startedAt: sess?.startedAt.toISOString() ?? new Date().toISOString(),
           chatHistory: history,
+          activeMapId: campaign?.activeMapId ?? null,
         });
       }
 
@@ -1452,11 +1464,20 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
 
       const sess = startSession(data.campaignId);
 
+      // Look up the current activeMapId so all clients (including those
+      // already in the room) get it without an extra HTTP round-trip.
+      const db = getDb();
+      const campaign = await db.query.campaigns.findFirst({
+        where: eq(campaigns.id, data.campaignId),
+        columns: { activeMapId: true },
+      });
+
       debugRT('BROADCAST session:started', { campaignId: data.campaignId });
       io.to(campaignRoom(data.campaignId)).emit(EV.SESSION_STARTED, {
         campaignId: data.campaignId,
         startedAt: sess.startedAt.toISOString(),
         chatHistory: [],
+        activeMapId: campaign?.activeMapId ?? null,
       });
     });
   });

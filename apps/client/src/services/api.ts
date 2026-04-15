@@ -30,36 +30,58 @@ export class ApiRequestError extends Error {
 }
 
 /**
+ * In-flight refresh promise.  When multiple requests receive a 401
+ * simultaneously, only the first one actually hits the refresh endpoint;
+ * the rest await the same promise.  This prevents N concurrent refresh
+ * calls from each rotating the token and triggering N accessToken changes
+ * (which would cause the socket to tear down and reconnect N times).
+ */
+let _refreshPromise: Promise<string | null> | null = null;
+
+/**
  * Attempt to refresh the access token using the stored refresh token.
  * Returns the new access token or null on failure.
+ *
+ * Concurrent calls are coalesced — only one refresh request is in-flight
+ * at a time.
  */
-async function tryRefresh(): Promise<string | null> {
-  const { refreshToken, setAccessToken, setRefreshToken, clearAuth } =
-    useAuthStore.getState();
-  if (!refreshToken) return null;
+export async function tryRefresh(): Promise<string | null> {
+  // If a refresh is already in-flight, piggyback on it.
+  if (_refreshPromise) return _refreshPromise;
 
-  try {
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
+  _refreshPromise = (async () => {
+    const { refreshToken, setAccessToken, setRefreshToken, clearAuth } = useAuthStore.getState();
+    if (!refreshToken) return null;
 
-    if (!res.ok) {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      if (!res.ok) {
+        clearAuth();
+        return null;
+      }
+
+      const data = (await res.json()) as {
+        accessToken: string;
+        refreshToken: string;
+      };
+      setAccessToken(data.accessToken);
+      setRefreshToken(data.refreshToken);
+      return data.accessToken;
+    } catch {
       clearAuth();
       return null;
     }
+  })();
 
-    const data = (await res.json()) as {
-      accessToken: string;
-      refreshToken: string;
-    };
-    setAccessToken(data.accessToken);
-    setRefreshToken(data.refreshToken);
-    return data.accessToken;
-  } catch {
-    clearAuth();
-    return null;
+  try {
+    return await _refreshPromise;
+  } finally {
+    _refreshPromise = null;
   }
 }
 
@@ -70,10 +92,7 @@ async function tryRefresh(): Promise<string | null> {
  *  - Attempts a single token refresh on 401 and retries
  *  - Parses JSON responses and throws `ApiRequestError` on non-2xx
  */
-export async function apiFetch<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${path}`;
 
   const doFetch = async (token: string | null): Promise<Response> => {

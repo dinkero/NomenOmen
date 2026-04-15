@@ -656,10 +656,19 @@ export function useSessionSocket({
         campaignId: payload.campaignId,
         startedAt: payload.startedAt,
         historyCount: payload.chatHistory.length,
+        activeMapId: payload.activeMapId,
       });
 
       const store = useSessionStore.getState();
       store.setSessionActive(true, payload.startedAt);
+
+      // Set activeMapId from the payload so late-joining clients immediately
+      // know which map is active without waiting for an HTTP round-trip.
+      // Only set if the payload carries a value — avoids overwriting a
+      // socket-fresh value that may have arrived via a prior map:change event.
+      if (payload.activeMapId && !store.activeMapId) {
+        store.setActiveMapId(payload.activeMapId);
+      }
 
       // Replay chat history: convert server ChatMessage → SessionChatMessage
       // and add each one (addChatMessage is idempotent on duplicate IDs).

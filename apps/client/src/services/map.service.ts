@@ -2,7 +2,7 @@
 // Map / VTT HTTP service — Milestones 3-4
 // ---------------------------------------------------------------------------
 
-import { apiFetch } from './api';
+import { apiFetch, tryRefresh } from './api';
 import { useAuthStore } from '../stores/authStore';
 import type {
   GameMap,
@@ -148,20 +148,12 @@ export async function uploadMapImage(mapId: string, file: File): Promise<UploadM
   });
 
   if (res.status === 401 && useAuthStore.getState().refreshToken) {
-    // Attempt token refresh — simplified; for full retry logic see apiFetch
-    const refreshRes = await fetch('/api/v1/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: useAuthStore.getState().refreshToken }),
-    });
-    if (refreshRes.ok) {
-      const data = (await refreshRes.json()) as { accessToken: string; refreshToken: string };
-      useAuthStore.getState().setAccessToken(data.accessToken);
-      useAuthStore.getState().setRefreshToken(data.refreshToken);
-
+    // Use the shared tryRefresh() to coalesce concurrent refresh calls
+    const newToken = await tryRefresh();
+    if (newToken) {
       const retryRes = await fetch(`/api/v1/maps/${mapId}/image`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${data.accessToken}` },
+        headers: { Authorization: `Bearer ${newToken}` },
         body: formData,
       });
       if (!retryRes.ok) {

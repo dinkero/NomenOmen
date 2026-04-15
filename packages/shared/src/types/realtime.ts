@@ -560,6 +560,13 @@ export interface SessionStartedPayload {
   startedAt: string; // ISO-8601
   /** Full chat history replay for the session (empty on fresh start). */
   chatHistory: ChatMessage[];
+  /**
+   * The campaign's current active map ID.
+   * Included so late-joining clients can immediately set their activeMapId
+   * without waiting for an HTTP round-trip or a map:change event.
+   * `null` when no active map is set.
+   */
+  activeMapId: string | null;
 }
 
 /** Server → all campaign-room clients: the game session has ended and history is cleared. */
