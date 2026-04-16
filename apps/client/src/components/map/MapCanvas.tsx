@@ -345,7 +345,8 @@ export function MapCanvas({
               if (destroyed) return;
               const cx = (map.gridOffsetX ?? 0) + (pt.x + (pt.width ?? 1) / 2) * map.gridCellPx;
               const cy = (map.gridOffsetY ?? 0) + (pt.y + (pt.height ?? 1) / 2) * map.gridCellPx;
-              const radiusPx = (30 / 5) * map.gridCellPx;
+              const sightFeet = pt.visionRange ?? 30;
+              const radiusPx = (sightFeet / 5) * map.gridCellPx;
               const poly = computeVisibilityPolygon(cx, cy, radiusPx, initWalls);
               fogLayer.setPlayerSight(cx, cy, radiusPx, poly);
             }, 0);
@@ -1066,8 +1067,8 @@ export function MapCanvas({
             const hCells = playerToken.height ?? 1;
             const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
             const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
-            const SIGHT_FEET = 30;
-            const radiusPx = (SIGHT_FEET / 5) * cellPx;
+            const sightFeet = playerToken.visionRange ?? 30;
+            const radiusPx = (sightFeet / 5) * cellPx;
             const polygon = computeVisibilityPolygon(cx, cy, radiusPx, currentWalls);
             fogLayer.setPlayerSight(cx, cy, radiusPx, polygon);
           }, 0);
@@ -1138,8 +1139,8 @@ export function MapCanvas({
           const hCells = playerToken.height ?? 1;
           const cx = offsetX + (playerToken.x + wCells / 2) * cellPx;
           const cy = offsetY + (playerToken.y + hCells / 2) * cellPx;
-          const SIGHT_FEET = 30;
-          const radiusPx = (SIGHT_FEET / 5) * cellPx;
+          const sightFeet = playerToken.visionRange ?? 30;
+          const radiusPx = (sightFeet / 5) * cellPx;
           const polygon = computeVisibilityPolygon(cx, cy, radiusPx, currentWalls);
           fogLayer.setPlayerSight(cx, cy, radiusPx, polygon);
         }, 0);

@@ -161,6 +161,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     visible: row.visible,
     zIndex: row.zIndex,
     conditions: (row.conditions ?? []) as string[],
+    visionRange: row.visionRange ?? 30,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -670,6 +671,7 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
           ...(data.changes.visible !== undefined && { visible: data.changes.visible }),
           ...(data.changes.zIndex !== undefined && { zIndex: data.changes.zIndex }),
           ...(data.changes.conditions !== undefined && { conditions: data.changes.conditions }),
+          ...(data.changes.visionRange !== undefined && { visionRange: data.changes.visionRange }),
           updatedAt: new Date(),
         })
         .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)))

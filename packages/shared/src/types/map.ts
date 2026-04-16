@@ -92,6 +92,11 @@ export interface MapToken {
   zIndex: number;
   /** Extra conditions / auras the DM can attach as JSON. */
   conditions: string[];
+  /**
+   * Vision radius in feet. Drives fog-of-war sight polygon.
+   * Default 30 ft (standard D&D 5e). Darkvision races: 60 or 120 ft.
+   */
+  visionRange: number;
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -217,6 +222,8 @@ export interface UpdateTokenInput {
   visible?: boolean;
   zIndex?: number;
   conditions?: string[];
+  /** Vision radius in feet (drives fog-of-war sight radius on canvas). */
+  visionRange?: number;
 }
 
 export interface CreateFogRegionInput {

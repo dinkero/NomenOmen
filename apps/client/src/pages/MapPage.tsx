@@ -1828,6 +1828,22 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     });
   }, [activeCharacterId, canEditCharacter, longRestMutation, queryClient]);
 
+  /**
+   * Called from GameplayHud when player or DM changes vision range.
+   * Updates the player's own token (or the DM's inspected character token).
+   * Optimistic via patchToken → persisted via HTTP → broadcast via token:update.
+   */
+  const handleVisionChange = useCallback(
+    (newFeet: number) => {
+      const tokenToUpdate = session.isDm
+        ? tokens.find((t) => t.characterId === activeCharacterId)
+        : playerToken;
+      if (!tokenToUpdate) return;
+      handleUpdateToken(tokenToUpdate.id, { visionRange: newFeet });
+    },
+    [session.isDm, tokens, activeCharacterId, playerToken, handleUpdateToken],
+  );
+
   /** Update character currencies with optimistic patch. */
   const handleCurrencyChange = useCallback(
     (input: UpdateCurrenciesInput) => {
@@ -2369,6 +2385,12 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onRollDice={handleHudRollDice}
         onRollInitiative={canEditCharacter ? handleHudRollInitiative : undefined}
         onHpChange={canEditCharacter ? handleHudHpChange : undefined}
+        visionRange={
+          session.isDm
+            ? tokens.find((t) => t.characterId === activeCharacterId)?.visionRange
+            : playerToken?.visionRange
+        }
+        onVisionChange={canEditCharacter ? handleVisionChange : undefined}
       />
 
       {/* ── Player ping button — bottom-centre (z-20) ────────────────────

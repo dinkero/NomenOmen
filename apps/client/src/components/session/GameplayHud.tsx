@@ -64,6 +64,10 @@ export interface GameplayHudProps {
   onAddItem?: (input: AddItemInput) => void;
   onUpdateItem?: (itemId: string, input: UpdateItemInput) => void;
   onDeleteItem?: (itemId: string) => void;
+  /** Current vision radius of the player's map token in feet. */
+  visionRange?: number;
+  /** Called when the player/DM changes the vision range. Receives new value in feet. */
+  onVisionChange?: (newFeet: number) => void;
 }
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
@@ -102,23 +106,46 @@ function hpBarClass(pct: number): string {
 function schoolAbbr(school: string | null | undefined): string {
   if (!school) return '';
   const map: Record<string, string> = {
-    Abjuration: 'Abj', Conjuration: 'Conj', Divination: 'Div',
-    Enchantment: 'Ench', Evocation: 'Evoc', Illusion: 'Illu',
-    Necromancy: 'Nec', Transmutation: 'Trans',
+    Abjuration: 'Abj',
+    Conjuration: 'Conj',
+    Divination: 'Div',
+    Enchantment: 'Ench',
+    Evocation: 'Evoc',
+    Illusion: 'Illu',
+    Necromancy: 'Nec',
+    Transmutation: 'Trans',
   };
   return map[school] ?? school.slice(0, 4);
 }
 
-type AbilityScoreKey = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
+type AbilityScoreKey =
+  | 'strength'
+  | 'dexterity'
+  | 'constitution'
+  | 'intelligence'
+  | 'wisdom'
+  | 'charisma';
 
 const ABILITY_KEY_MAP: Record<string, AbilityScoreKey> = {
-  str: 'strength', dex: 'dexterity', con: 'constitution',
-  int: 'intelligence', wis: 'wisdom', cha: 'charisma',
-  strength: 'strength', dexterity: 'dexterity', constitution: 'constitution',
-  intelligence: 'intelligence', wisdom: 'wisdom', charisma: 'charisma',
+  str: 'strength',
+  dex: 'dexterity',
+  con: 'constitution',
+  int: 'intelligence',
+  wis: 'wisdom',
+  cha: 'charisma',
+  strength: 'strength',
+  dexterity: 'dexterity',
+  constitution: 'constitution',
+  intelligence: 'intelligence',
+  wisdom: 'wisdom',
+  charisma: 'charisma',
 };
 
-function attackToHitNotation(atk: CharacterAttack, scores: CharacterAbilityScores, prof: number): string {
+function attackToHitNotation(
+  atk: CharacterAttack,
+  scores: CharacterAbilityScores,
+  prof: number,
+): string {
   const key = ABILITY_KEY_MAP[atk.ability ?? 'str'] ?? 'strength';
   const mod = abilityModifier(scores[key] ?? 10);
   const total = mod + (atk.proficient ? prof : 0) + (atk.magicBonus ?? 0);
@@ -158,7 +185,13 @@ function spellDamageNotation(
 function IconD20({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden>
-      <polygon points="10,1 18,6 18,14 10,19 2,14 2,6" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" fill="none" />
+      <polygon
+        points="10,1 18,6 18,14 10,19 2,14 2,6"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        fill="none"
+      />
       <polygon points="10,4 15,7 15,13 10,16 5,13 5,7" fill="currentColor" opacity="0.12" />
       <line x1="10" y1="1" x2="10" y2="4" stroke="currentColor" strokeWidth="1" />
       <line x1="18" y1="6" x2="15" y2="7" stroke="currentColor" strokeWidth="1" />
@@ -174,9 +207,22 @@ function IconSword({ size = 12 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
       <path d="M3 13L12 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M10 2L14 6L12 4L10 2Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill="currentColor" opacity="0.6" />
+      <path
+        d="M10 2L14 6L12 4L10 2Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+        fill="currentColor"
+        opacity="0.6"
+      />
       <path d="M3 13L2 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M6 11L4 13" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity="0.5" />
+      <path
+        d="M6 11L4 13"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        opacity="0.5"
+      />
     </svg>
   );
 }
@@ -184,8 +230,13 @@ function IconSword({ size = 12 }: { size?: number }) {
 function IconShield({ size = 12 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 18" fill="none" aria-hidden>
-      <path d="M8 1L1 4V9C1 13.4 4.1 16.7 8 18C11.9 16.7 15 13.4 15 9V4L8 1Z"
-        fill="currentColor" opacity="0.12" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d="M8 1L1 4V9C1 13.4 4.1 16.7 8 18C11.9 16.7 15 13.4 15 9V4L8 1Z"
+        fill="currentColor"
+        opacity="0.12"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
     </svg>
   );
 }
@@ -193,7 +244,14 @@ function IconShield({ size = 12 }: { size?: number }) {
 function IconBolt({ size = 12 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 14 18" fill="none" aria-hidden>
-      <path d="M8 1L1 10H7L6 17L13 8H7L8 1Z" stroke="currentColor" strokeWidth="1.2" fill="currentColor" opacity="0.15" strokeLinejoin="round" />
+      <path
+        d="M8 1L1 10H7L6 17L13 8H7L8 1Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        fill="currentColor"
+        opacity="0.15"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -201,7 +259,13 @@ function IconBolt({ size = 12 }: { size?: number }) {
 function IconChevronDown({ size = 10 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 6" fill="none" aria-hidden>
-      <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M1 1L5 5L9 1"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -209,7 +273,13 @@ function IconChevronDown({ size = 10 }: { size?: number }) {
 function IconChevronUp({ size = 10 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 6" fill="none" aria-hidden>
-      <path d="M9 5L5 1L1 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M9 5L5 1L1 5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -222,12 +292,34 @@ function IconX({ size = 10 }: { size?: number }) {
   );
 }
 
+function IconEye({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 14" fill="none" aria-hidden>
+      <path
+        d="M1 7C1 7 4 1 10 1C16 1 19 7 19 7C19 7 16 13 10 13C4 13 1 7 1 7Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        fill="currentColor"
+        opacity="0.1"
+      />
+      <circle
+        cx="10"
+        cy="7"
+        r="2.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        fill="currentColor"
+        opacity="0.2"
+      />
+    </svg>
+  );
+}
+
 // ── Section label ─────────────────────────────────────────────────────────────
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="hud-section-label">{children}</p>
-  );
+  return <p className="hud-section-label">{children}</p>;
 }
 
 // ── Divider ───────────────────────────────────────────────────────────────────
@@ -244,15 +336,19 @@ interface TabConfig {
   show: boolean;
 }
 
-function TabBar({ tabs, active, onChange }: {
+function TabBar({
+  tabs,
+  active,
+  onChange,
+}: {
   tabs: TabConfig[];
   active: HudTab;
   onChange: (t: HudTab) => void;
 }) {
-  const visible = tabs.filter(t => t.show);
+  const visible = tabs.filter((t) => t.show);
   return (
     <div className="hud-tab-bar">
-      {visible.map(t => (
+      {visible.map((t) => (
         <button
           key={t.id}
           type="button"
@@ -268,7 +364,11 @@ function TabBar({ tabs, active, onChange }: {
 
 // ── MicroBar ──────────────────────────────────────────────────────────────────
 
-function MicroBar({ character, classes, onExpand }: {
+function MicroBar({
+  character,
+  classes,
+  onExpand,
+}: {
   character: Character;
   classes?: CharacterClass[];
   onExpand: () => void;
@@ -282,7 +382,11 @@ function MicroBar({ character, classes, onExpand }: {
       {/* Portrait */}
       <div className="hud-portrait hud-portrait--sm">
         {character.portraitUrl ? (
-          <img src={character.portraitUrl} alt={character.name} className="h-full w-full rounded-full object-cover" />
+          <img
+            src={character.portraitUrl}
+            alt={character.name}
+            className="h-full w-full rounded-full object-cover"
+          />
         ) : (
           <span>{character.name.charAt(0).toUpperCase()}</span>
         )}
@@ -298,7 +402,9 @@ function MicroBar({ character, classes, onExpand }: {
           <div className="hud-hp-track flex-1">
             <div className={`hud-hp-fill ${hpBarClass(pct)}`} style={{ width: `${pct}%` }} />
           </div>
-          <span className="hud-micro-hp">{character.hitPointsCurrent}/{character.hitPointsMax}</span>
+          <span className="hud-micro-hp">
+            {character.hitPointsCurrent}/{character.hitPointsMax}
+          </span>
         </div>
       </div>
 
@@ -308,14 +414,20 @@ function MicroBar({ character, classes, onExpand }: {
         <span className="hud-stat-chip-label">AC</span>
       </div>
 
-      <span className="hud-micro-chevron"><IconChevronDown size={9} /></span>
+      <span className="hud-micro-chevron">
+        <IconChevronDown size={9} />
+      </span>
     </button>
   );
 }
 
 // ── Identity strip ────────────────────────────────────────────────────────────
 
-function IdentityStrip({ character, classes, isDm }: {
+function IdentityStrip({
+  character,
+  classes,
+  isDm,
+}: {
   character: Character;
   classes?: CharacterClass[];
   isDm?: boolean;
@@ -329,7 +441,11 @@ function IdentityStrip({ character, classes, isDm }: {
     <div className="hud-identity">
       <div className="hud-portrait">
         {character.portraitUrl ? (
-          <img src={character.portraitUrl} alt={character.name} className="h-full w-full rounded-full object-cover" />
+          <img
+            src={character.portraitUrl}
+            alt={character.name}
+            className="h-full w-full rounded-full object-cover"
+          />
         ) : (
           <span>{character.name.charAt(0).toUpperCase()}</span>
         )}
@@ -337,15 +453,137 @@ function IdentityStrip({ character, classes, isDm }: {
       <div className="min-w-0 flex-1">
         {isDm && <p className="hud-inspecting-label">Inspecting</p>}
         <p className="hud-character-name truncate">{character.name}</p>
-        <p className="hud-character-sub">{[character.race, classLabel].filter(Boolean).join(' · ')}</p>
+        <p className="hud-character-sub">
+          {[character.race, classLabel].filter(Boolean).join(' · ')}
+        </p>
       </div>
+    </div>
+  );
+}
+
+// ── Vision Range Control ───────────────────────────────────────────────────────
+
+/** D&D 5e standard vision presets in feet. */
+const VISION_PRESETS = [30, 60, 120] as const;
+
+function VisionRangeControl({
+  visionRange,
+  onVisionChange,
+  disabled,
+}: {
+  visionRange: number;
+  onVisionChange?: (feet: number) => void;
+  disabled?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const canEdit = !!onVisionChange;
+
+  const startEdit = () => {
+    if (!canEdit) return;
+    setDraft(String(visionRange));
+    setEditing(true);
+    setTimeout(() => inputRef.current?.select(), 0);
+  };
+
+  const commit = () => {
+    const v = parseInt(draft, 10);
+    if (!isNaN(v) && v > 0 && v !== visionRange) {
+      // Snap to nearest 5 ft (D&D grid unit)
+      onVisionChange!(Math.round(v / 5) * 5);
+    }
+    setEditing(false);
+  };
+
+  return (
+    <div className="hud-vision-block">
+      <div className="hud-vision-header">
+        <span className="hud-section-label">Vision</span>
+        {canEdit && !editing && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={startEdit}
+            className="hud-btn hud-btn--ghost hud-btn--xs"
+          >
+            Edit
+          </button>
+        )}
+      </div>
+
+      {editing ? (
+        <div className="hud-vision-edit">
+          <input
+            ref={inputRef}
+            type="number"
+            min={5}
+            max={600}
+            step={5}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              if (e.key === 'Escape') setEditing(false);
+            }}
+            className="hud-vision-input"
+          />
+          <span className="hud-vision-unit">ft</span>
+          <div className="hud-vision-presets">
+            {VISION_PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  onVisionChange!(p);
+                  setEditing(false);
+                }}
+                className={`hud-btn hud-btn--xs ${visionRange === p ? 'hud-btn--primary' : 'hud-btn--ghost'}`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="hud-vision-display">
+          <button
+            type="button"
+            onClick={canEdit ? startEdit : undefined}
+            disabled={disabled || !canEdit}
+            className={`hud-vision-value ${canEdit ? 'hud-vision-value--editable' : ''}`}
+            title={canEdit ? 'Click to change vision range' : undefined}
+          >
+            <IconEye size={11} />
+            <span>{visionRange} ft</span>
+          </button>
+          <span className="hud-vision-hint">
+            {visionRange <= 30
+              ? 'Normal'
+              : visionRange <= 60
+                ? 'Darkvision'
+                : 'Superior Darkvision'}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
 // ── Vitals Tab ────────────────────────────────────────────────────────────────
 
-function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShortRest, onLongRest, isMutating }: {
+function VitalsTab({
+  character,
+  onRollDice,
+  onRollInitiative,
+  onHpChange,
+  onShortRest,
+  onLongRest,
+  isMutating,
+  visionRange,
+  onVisionChange,
+}: {
   character: Character;
   onRollDice?: (notation: string, label: string) => void;
   onRollInitiative?: () => void;
@@ -353,6 +591,8 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
   onShortRest?: () => void;
   onLongRest?: () => void;
   isMutating?: boolean;
+  visionRange?: number;
+  onVisionChange?: (newFeet: number) => void;
 }) {
   const pct = hpPercent(character.hitPointsCurrent, character.hitPointsMax);
   const walkSpeed = character.speed?.walk ?? 30;
@@ -375,7 +615,9 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
 
   const commitHp = useCallback(() => {
     const v = parseInt(hpDraft, 10);
-    const next = isNaN(v) ? character.hitPointsCurrent : Math.max(0, Math.min(v, character.hitPointsMax));
+    const next = isNaN(v)
+      ? character.hitPointsCurrent
+      : Math.max(0, Math.min(v, character.hitPointsMax));
     onHpChange?.(next, character.hitPointsTemp);
     setEditingHp(false);
   }, [hpDraft, character, onHpChange]);
@@ -415,9 +657,12 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
                 ref={hpInputRef}
                 type="number"
                 value={hpDraft}
-                onChange={e => setHpDraft(e.target.value)}
+                onChange={(e) => setHpDraft(e.target.value)}
                 onBlur={commitHp}
-                onKeyDown={e => { if (e.key === 'Enter') commitHp(); if (e.key === 'Escape') setEditingHp(false); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitHp();
+                  if (e.key === 'Escape') setEditingHp(false);
+                }}
                 className="hud-hp-input"
               />
             ) : (
@@ -446,14 +691,19 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
                 ref={tempInputRef}
                 type="number"
                 value={tempDraft}
-                onChange={e => setTempDraft(e.target.value)}
+                onChange={(e) => setTempDraft(e.target.value)}
                 onBlur={commitTemp}
-                onKeyDown={e => { if (e.key === 'Enter') commitTemp(); if (e.key === 'Escape') setEditingTemp(false); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitTemp();
+                  if (e.key === 'Escape') setEditingTemp(false);
+                }}
                 className="hud-hp-input hud-hp-input--temp"
               />
             )}
             {!character.hitPointsTemp && !editingTemp && onHpChange && (
-              <button type="button" onClick={startTemp} className="hud-thp-add">+THP</button>
+              <button type="button" onClick={startTemp} className="hud-thp-add">
+                +THP
+              </button>
             )}
           </div>
           <span className="hud-hp-label">HP</span>
@@ -465,7 +715,12 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
         </div>
         {character.hitPointsTemp > 0 && (
           <div className="hud-hp-track hud-hp-track--temp">
-            <div className="hud-hp-fill hud-hp--temp" style={{ width: `${Math.min(100, (character.hitPointsTemp / character.hitPointsMax) * 100)}%` }} />
+            <div
+              className="hud-hp-fill hud-hp--temp"
+              style={{
+                width: `${Math.min(100, (character.hitPointsTemp / character.hitPointsMax) * 100)}%`,
+              }}
+            />
           </div>
         )}
       </div>
@@ -474,7 +729,9 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
       <div className="hud-stats-row">
         {/* AC */}
         <div className="hud-stat-block">
-          <div className="hud-stat-icon hud-stat-icon--gold"><IconShield size={11} /></div>
+          <div className="hud-stat-icon hud-stat-icon--gold">
+            <IconShield size={11} />
+          </div>
           <span className="hud-stat-value">{character.armorClass}</span>
           <span className="hud-stat-label">AC</span>
         </div>
@@ -488,8 +745,8 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
         {/* Initiative — clickable */}
         <button
           type="button"
-          onClick={(onRollInitiative || onRollDice) ? handleInit : undefined}
-          className={`hud-stat-block ${(onRollInitiative || onRollDice) ? 'hud-stat-block--roll' : ''}`}
+          onClick={onRollInitiative || onRollDice ? handleInit : undefined}
+          className={`hud-stat-block ${onRollInitiative || onRollDice ? 'hud-stat-block--roll' : ''}`}
           title="Roll initiative"
         >
           <span className="hud-stat-value">{formatModifier(character.initiativeBonus ?? 0)}</span>
@@ -503,6 +760,15 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
         </div>
       </div>
 
+      {/* Vision range */}
+      {visionRange !== undefined && (
+        <VisionRangeControl
+          visionRange={visionRange}
+          onVisionChange={onVisionChange}
+          disabled={isMutating}
+        />
+      )}
+
       {/* Rest actions */}
       {hasRest && (
         <>
@@ -514,25 +780,45 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
               </span>
               <button
                 type="button"
-                onClick={() => { if (confirm === 'short') onShortRest?.(); else onLongRest?.(); setConfirm(null); }}
+                onClick={() => {
+                  if (confirm === 'short') onShortRest?.();
+                  else onLongRest?.();
+                  setConfirm(null);
+                }}
                 disabled={isMutating}
                 className="hud-btn hud-btn--primary hud-btn--xs"
               >
                 Confirm
               </button>
-              <button type="button" onClick={() => setConfirm(null)} className="hud-btn hud-btn--ghost hud-btn--xs">
+              <button
+                type="button"
+                onClick={() => setConfirm(null)}
+                className="hud-btn hud-btn--ghost hud-btn--xs"
+              >
                 Cancel
               </button>
             </div>
           ) : (
             <div className="hud-rest-row">
               {onShortRest && (
-                <button type="button" disabled={isMutating} onClick={() => setConfirm('short')} className="hud-btn hud-btn--ghost hud-btn--sm flex-1" title="Short Rest">
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() => setConfirm('short')}
+                  className="hud-btn hud-btn--ghost hud-btn--sm flex-1"
+                  title="Short Rest"
+                >
                   Short Rest
                 </button>
               )}
               {onLongRest && (
-                <button type="button" disabled={isMutating} onClick={() => setConfirm('long')} className="hud-btn hud-btn--ghost hud-btn--sm flex-1" title="Long Rest">
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() => setConfirm('long')}
+                  className="hud-btn hud-btn--ghost hud-btn--sm flex-1"
+                  title="Long Rest"
+                >
                   Long Rest
                 </button>
               )}
@@ -546,7 +832,17 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
 
 // ── Combat Tab ────────────────────────────────────────────────────────────────
 
-function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resources, onRollDice, onSpellSlotChange, onResourceChange, isMutating }: {
+function CombatTab({
+  attacks,
+  abilityScores,
+  proficiencyBonus,
+  spellSlots,
+  resources,
+  onRollDice,
+  onSpellSlotChange,
+  onResourceChange,
+  isMutating,
+}: {
   attacks: CharacterAttack[];
   abilityScores?: CharacterAbilityScores;
   proficiencyBonus: number;
@@ -557,7 +853,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
   onResourceChange?: (resourceId: string, newCurrent: number) => void;
   isMutating?: boolean;
 }) {
-  const activeSlots = spellSlots.filter(s => s.total > 0);
+  const activeSlots = spellSlots.filter((s) => s.total > 0);
 
   return (
     <div className="hud-tab-content">
@@ -566,12 +862,22 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
         <>
           <SectionLabel>Attacks</SectionLabel>
           <div className="hud-attacks">
-            {attacks.slice(0, 8).map(atk => {
+            {attacks.slice(0, 8).map((atk) => {
               const canRoll = !!(onRollDice && abilityScores);
-              const toHit = canRoll ? attackToHitNotation(atk, abilityScores!, proficiencyBonus) : null;
+              const toHit = canRoll
+                ? attackToHitNotation(atk, abilityScores!, proficiencyBonus)
+                : null;
               const dmg = canRoll ? attackDamageNotation(atk, abilityScores!) : null;
               return (
-                <div key={atk.id} className="hud-attack-row" title={[atk.attackType, atk.reachRange, atk.damageType, atk.notes].filter(Boolean).join(' · ') || undefined}>
+                <div
+                  key={atk.id}
+                  className="hud-attack-row"
+                  title={
+                    [atk.attackType, atk.reachRange, atk.damageType, atk.notes]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
+                >
                   <span className="hud-attack-name">{atk.name}</span>
                   {atk.damageType && <span className="hud-attack-type">{atk.damageType}</span>}
                   {toHit && (
@@ -612,7 +918,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
           {attacks.length > 0 && <Divider />}
           <SectionLabel>Spell Slots</SectionLabel>
           <div className="hud-slots">
-            {activeSlots.map(slot => {
+            {activeSlots.map((slot) => {
               const remaining = slot.total - slot.used;
               return (
                 <div key={slot.slotLevel} className="hud-slot-row">
@@ -626,21 +932,30 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
                             key={i}
                             type="button"
                             disabled={isMutating}
-                            title={filled
-                              ? `Level ${slot.slotLevel} — click to expend`
-                              : `Level ${slot.slotLevel} — right-click to restore`}
+                            title={
+                              filled
+                                ? `Level ${slot.slotLevel} — click to expend`
+                                : `Level ${slot.slotLevel} — right-click to restore`
+                            }
                             className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`}
-                            onClick={() => filled && onSpellSlotChange(slot.slotLevel, slot.used + 1)}
-                            onContextMenu={e => {
+                            onClick={() =>
+                              filled && onSpellSlotChange(slot.slotLevel, slot.used + 1)
+                            }
+                            onContextMenu={(e) => {
                               e.preventDefault();
-                              if (!filled) onSpellSlotChange(slot.slotLevel, Math.max(0, slot.used - 1));
+                              if (!filled)
+                                onSpellSlotChange(slot.slotLevel, Math.max(0, slot.used - 1));
                             }}
                           />
                         );
                       }
-                      return <span key={i} className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`} />;
+                      return (
+                        <span key={i} className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`} />
+                      );
                     })}
-                    <span className="hud-slot-count">{remaining}/{slot.total}</span>
+                    <span className="hud-slot-count">
+                      {remaining}/{slot.total}
+                    </span>
                   </div>
                 </div>
               );
@@ -655,7 +970,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
           {(attacks.length > 0 || activeSlots.length > 0) && <Divider />}
           <SectionLabel>Resources</SectionLabel>
           <div className="hud-resources">
-            {resources.map(res => (
+            {resources.map((res) => (
               <div key={res.id} className="hud-resource-row">
                 <span className="hud-resource-name">{res.name}</span>
                 <div className="hud-pips">
@@ -669,17 +984,29 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
                           disabled={isMutating}
                           title={filled ? 'Click to expend' : 'Right-click to restore'}
                           className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`}
-                          onClick={() => filled && onResourceChange(res.id, Math.max(0, res.current - 1))}
-                          onContextMenu={e => {
+                          onClick={() =>
+                            filled && onResourceChange(res.id, Math.max(0, res.current - 1))
+                          }
+                          onContextMenu={(e) => {
                             e.preventDefault();
-                            if (!filled) onResourceChange(res.id, Math.min(res.max, res.current + 1));
+                            if (!filled)
+                              onResourceChange(res.id, Math.min(res.max, res.current + 1));
                           }}
                         />
                       );
                     }
-                    return <span key={i} className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`} />;
+                    return (
+                      <span
+                        key={i}
+                        className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`}
+                      />
+                    );
                   })}
-                  {res.max > 12 && <span className="hud-slot-count">{res.current}/{res.max}</span>}
+                  {res.max > 12 && (
+                    <span className="hud-slot-count">
+                      {res.current}/{res.max}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
@@ -696,7 +1023,16 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus, spellSlots, resou
 
 // ── Spells Tab ────────────────────────────────────────────────────────────────
 
-function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, abilityScores, spellcastingAbility, isMutating }: {
+function SpellsTab({
+  spells,
+  srdSpellMap,
+  spellSlots,
+  onCastSpell,
+  onRollDice,
+  abilityScores,
+  spellcastingAbility,
+  isMutating,
+}: {
   spells: CharacterSpell[];
   srdSpellMap: Record<string, SrdSpell>;
   spellSlots: CharacterSpellSlot[];
@@ -708,8 +1044,8 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, a
 }) {
   const [pickerSpellId, setPickerSpellId] = useState<string | null>(null);
 
-  const active = spells.filter(s => s.prepared || s.known || s.alwaysPrepared);
-  const availableSlots = spellSlots.filter(s => s.total > 0 && s.used < s.total);
+  const active = spells.filter((s) => s.prepared || s.known || s.alwaysPrepared);
+  const availableSlots = spellSlots.filter((s) => s.total > 0 && s.used < s.total);
 
   const byLevel: Record<number, CharacterSpell[]> = {};
   for (const s of active) {
@@ -718,20 +1054,35 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, a
     if (!byLevel[lvl]) byLevel[lvl] = [];
     byLevel[lvl].push(s);
   }
-  const levels = Object.keys(byLevel).map(Number).sort((a, b) => a - b);
+  const levels = Object.keys(byLevel)
+    .map(Number)
+    .sort((a, b) => a - b);
 
   const handleCast = (spell: CharacterSpell, spellLevel: number) => {
     if (!onCastSpell) return;
-    if (spellLevel === 0) { onCastSpell(spell.spellId, 0); return; }
-    const slots = availableSlots.filter(s => s.slotLevel >= spellLevel);
-    if (slots.length === 0) { onCastSpell(spell.spellId, spellLevel); return; }
-    if (slots.length === 1 && slots[0]) { onCastSpell(spell.spellId, slots[0].slotLevel); setPickerSpellId(null); return; }
-    setPickerSpellId(prev => prev === spell.spellId ? null : spell.spellId);
+    if (spellLevel === 0) {
+      onCastSpell(spell.spellId, 0);
+      return;
+    }
+    const slots = availableSlots.filter((s) => s.slotLevel >= spellLevel);
+    if (slots.length === 0) {
+      onCastSpell(spell.spellId, spellLevel);
+      return;
+    }
+    if (slots.length === 1 && slots[0]) {
+      onCastSpell(spell.spellId, slots[0].slotLevel);
+      setPickerSpellId(null);
+      return;
+    }
+    setPickerSpellId((prev) => (prev === spell.spellId ? null : spell.spellId));
   };
 
-  if (active.length === 0) return (
-    <div className="hud-tab-content"><p className="hud-empty">No prepared spells</p></div>
-  );
+  if (active.length === 0)
+    return (
+      <div className="hud-tab-content">
+        <p className="hud-empty">No prepared spells</p>
+      </div>
+    );
 
   return (
     <div className="hud-tab-content">
@@ -740,28 +1091,52 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, a
           {li > 0 && <Divider />}
           <SectionLabel>{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</SectionLabel>
           <div className="hud-spell-list">
-            {(byLevel[lvl] ?? []).map(spell => {
+            {(byLevel[lvl] ?? []).map((spell) => {
               const srd = srdSpellMap[spell.spellId];
               const name = srd?.name ?? spell.spellId;
               const school = schoolAbbr(srd?.school);
-              const dmgN = srd ? spellDamageNotation(srd, abilityScores, spellcastingAbility) : null;
+              const dmgN = srd
+                ? spellDamageNotation(srd, abilityScores, spellcastingAbility)
+                : null;
               const isOpen = pickerSpellId === spell.spellId;
               return (
                 <div key={spell.id}>
-                  <div className="hud-spell-row" title={[srd?.school, srd?.castingTime, srd?.range, srd?.duration].filter(Boolean).join(' · ') || undefined}>
+                  <div
+                    className="hud-spell-row"
+                    title={
+                      [srd?.school, srd?.castingTime, srd?.range, srd?.duration]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
+                  >
                     <span className="hud-spell-name">{name}</span>
                     <div className="hud-spell-badges">
                       {school && <span className="hud-badge">{school}</span>}
-                      {srd?.concentration && <span className="hud-badge hud-badge--blue" title="Concentration">C</span>}
-                      {srd?.ritual && <span className="hud-badge hud-badge--violet" title="Ritual">R</span>}
-                      {spell.alwaysPrepared && <span className="hud-badge hud-badge--gold" title="Always prepared">★</span>}
+                      {srd?.concentration && (
+                        <span className="hud-badge hud-badge--blue" title="Concentration">
+                          C
+                        </span>
+                      )}
+                      {srd?.ritual && (
+                        <span className="hud-badge hud-badge--violet" title="Ritual">
+                          R
+                        </span>
+                      )}
+                      {spell.alwaysPrepared && (
+                        <span className="hud-badge hud-badge--gold" title="Always prepared">
+                          ★
+                        </span>
+                      )}
                     </div>
                     <div className="hud-spell-actions">
                       {dmgN && onRollDice && (
                         <button
                           type="button"
                           disabled={isMutating}
-                          onClick={e => { e.stopPropagation(); onRollDice(dmgN, `${name} damage`); }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRollDice(dmgN, `${name} damage`);
+                          }}
                           className="hud-roll-btn hud-roll-btn--dmg hud-roll-btn--xs"
                           title={`Roll damage: ${dmgN}`}
                         >
@@ -785,18 +1160,23 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, a
                   {isOpen && onCastSpell && lvl > 0 && (
                     <div className="hud-slot-picker">
                       <span className="hud-slot-picker-label">At level:</span>
-                      {availableSlots.filter(s => s.slotLevel >= lvl).map(s => (
-                        <button
-                          key={s.slotLevel}
-                          type="button"
-                          disabled={isMutating}
-                          onClick={() => { onCastSpell(spell.spellId, s.slotLevel); setPickerSpellId(null); }}
-                          className="hud-btn hud-btn--slot hud-btn--xs"
-                        >
-                          {s.slotLevel}
-                        </button>
-                      ))}
-                      {availableSlots.filter(s => s.slotLevel >= lvl).length === 0 && (
+                      {availableSlots
+                        .filter((s) => s.slotLevel >= lvl)
+                        .map((s) => (
+                          <button
+                            key={s.slotLevel}
+                            type="button"
+                            disabled={isMutating}
+                            onClick={() => {
+                              onCastSpell(spell.spellId, s.slotLevel);
+                              setPickerSpellId(null);
+                            }}
+                            className="hud-btn hud-btn--slot hud-btn--xs"
+                          >
+                            {s.slotLevel}
+                          </button>
+                        ))}
+                      {availableSlots.filter((s) => s.slotLevel >= lvl).length === 0 && (
                         <span className="hud-no-slots">No slots</span>
                       )}
                     </div>
@@ -813,20 +1193,25 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onRollDice, a
 
 // ── Skills Tab ────────────────────────────────────────────────────────────────
 
-function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
+function SkillsTab({
+  abilityScores,
+  skills,
+  proficiencyBonus,
+  onRollDice,
+}: {
   abilityScores: CharacterAbilityScores;
   skills: CharacterSkill[];
   proficiencyBonus: number;
   onRollDice?: (notation: string, label: string) => void;
 }) {
-  const profMap = new Map(skills.map(s => [s.skillName, s]));
+  const profMap = new Map(skills.map((s) => [s.skillName, s]));
 
   return (
     <div className="hud-tab-content">
       {/* Ability badges */}
       <SectionLabel>Ability Checks</SectionLabel>
       <div className="hud-ability-grid">
-        {ABILITY_NAMES.map(ability => {
+        {ABILITY_NAMES.map((ability) => {
           const score = abilityScores[ability];
           const mod = abilityModifier(score);
           const abbr = ABILITY_ABBREVIATIONS[ability];
@@ -852,12 +1237,18 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
 
       {/* Skill list */}
       <div className="hud-skill-list">
-        {SKILL_NAMES.map(skillName => {
+        {SKILL_NAMES.map((skillName) => {
           const entry = profMap.get(skillName);
           const proficient = entry?.proficient ?? false;
           const expertise = entry?.expertise ?? false;
           const ability = SKILL_ABILITY[skillName];
-          const bonus = skillBonus(skillName, abilityScores, proficient, expertise, proficiencyBonus);
+          const bonus = skillBonus(
+            skillName,
+            abilityScores,
+            proficient,
+            expertise,
+            proficiencyBonus,
+          );
           const n = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
           return (
             <button
@@ -870,9 +1261,17 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
               <span
                 className="hud-skill-pip"
                 style={{
-                  background: expertise ? '#fcd34d' : proficient ? 'var(--color-primary)' : 'transparent',
+                  background: expertise
+                    ? '#fcd34d'
+                    : proficient
+                      ? 'var(--color-primary)'
+                      : 'transparent',
                   borderColor: expertise || proficient ? 'transparent' : 'rgba(30,40,64,0.8)',
-                  boxShadow: expertise ? '0 0 4px rgba(252,211,77,0.5)' : proficient ? '0 0 4px rgba(124,92,191,0.4)' : 'none',
+                  boxShadow: expertise
+                    ? '0 0 4px rgba(252,211,77,0.5)'
+                    : proficient
+                      ? '0 0 4px rgba(124,92,191,0.4)'
+                      : 'none',
                 }}
                 title={expertise ? 'Expertise' : proficient ? 'Proficient' : 'Not proficient'}
               />
@@ -897,7 +1296,15 @@ const CURRENCY_DENOM = [
 ] as const;
 type CurrencyKey = (typeof CURRENCY_DENOM)[number]['key'];
 
-function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdateItem, onDeleteItem, isMutating }: {
+function InventoryTab({
+  items,
+  currencies,
+  onCurrencyChange,
+  onAddItem,
+  onUpdateItem,
+  onDeleteItem,
+  isMutating,
+}: {
   items: CharacterItem[];
   currencies?: CharacterCurrencies;
   onCurrencyChange?: (input: UpdateCurrenciesInput) => void;
@@ -908,8 +1315,11 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
 }) {
   const [editCurrency, setEditCurrency] = useState(false);
   const [draft, setDraft] = useState<Record<CurrencyKey, number>>({
-    copper: currencies?.copper ?? 0, silver: currencies?.silver ?? 0,
-    electrum: currencies?.electrum ?? 0, gold: currencies?.gold ?? 0, platinum: currencies?.platinum ?? 0,
+    copper: currencies?.copper ?? 0,
+    silver: currencies?.silver ?? 0,
+    electrum: currencies?.electrum ?? 0,
+    gold: currencies?.gold ?? 0,
+    platinum: currencies?.platinum ?? 0,
   });
   const [addOpen, setAddOpen] = useState(false);
   const [addName, setAddName] = useState('');
@@ -930,7 +1340,13 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
           <div className="hud-currency-header">
             <SectionLabel>Currency</SectionLabel>
             {onCurrencyChange && !editCurrency && (
-              <button type="button" onClick={() => setEditCurrency(true)} className="hud-btn hud-btn--ghost hud-btn--xs">Edit</button>
+              <button
+                type="button"
+                onClick={() => setEditCurrency(true)}
+                className="hud-btn hud-btn--ghost hud-btn--xs"
+              >
+                Edit
+              </button>
             )}
           </div>
           {editCurrency ? (
@@ -938,26 +1354,49 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
               <div className="hud-currency-inputs">
                 {CURRENCY_DENOM.map(({ key, label, color }) => (
                   <div key={key} className="hud-currency-field">
-                    <span className="hud-currency-label" style={{ color }}>{label}</span>
+                    <span className="hud-currency-label" style={{ color }}>
+                      {label}
+                    </span>
                     <input
-                      type="number" min={0}
+                      type="number"
+                      min={0}
                       value={draft[key as CurrencyKey]}
-                      onChange={e => setDraft(d => ({ ...d, [key]: Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          [key]: Math.max(0, parseInt(e.target.value, 10) || 0),
+                        }))
+                      }
                       className="hud-currency-input"
                     />
                   </div>
                 ))}
               </div>
               <div className="flex gap-1.5">
-                <button type="button" disabled={isMutating} onClick={saveCurrency} className="hud-btn hud-btn--primary hud-btn--sm flex-1">Save</button>
-                <button type="button" onClick={() => setEditCurrency(false)} className="hud-btn hud-btn--ghost hud-btn--sm">Cancel</button>
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={saveCurrency}
+                  className="hud-btn hud-btn--primary hud-btn--sm flex-1"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditCurrency(false)}
+                  className="hud-btn hud-btn--ghost hud-btn--sm"
+                >
+                  Cancel
+                </button>
               </div>
             </div>
           ) : (
             <div className="hud-currency-row">
               {CURRENCY_DENOM.map(({ key, label, color }) => (
                 <div key={key} className="hud-currency-chip" title={label}>
-                  <span className="hud-currency-amount" style={{ color }}>{currencies[key as CurrencyKey] ?? 0}</span>
+                  <span className="hud-currency-amount" style={{ color }}>
+                    {currencies[key as CurrencyKey] ?? 0}
+                  </span>
                   <span className="hud-currency-denom">{label}</span>
                 </div>
               ))}
@@ -970,14 +1409,14 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
       {/* Items */}
       <div className="hud-items-header">
         <SectionLabel>Items ({items.length})</SectionLabel>
-        <span className="hud-items-sub">{items.filter(i => i.equipped).length} equipped</span>
+        <span className="hud-items-sub">{items.filter((i) => i.equipped).length} equipped</span>
       </div>
 
       {items.length === 0 ? (
         <p className="hud-empty">No items</p>
       ) : (
         <div className="hud-item-list">
-          {items.map(item => {
+          {items.map((item) => {
             const name = item.customName ?? item.itemId ?? 'Unknown';
             const isEditQty = editingQtyId === item.id;
             return (
@@ -993,15 +1432,29 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
                     {item.equipped ? 'Eq' : '—'}
                   </button>
                 )}
-                <span className={`hud-item-name min-w-0 flex-1 truncate ${!item.equipped ? 'opacity-60' : ''}`} title={item.notes ?? name}>{name}</span>
+                <span
+                  className={`hud-item-name min-w-0 flex-1 truncate ${!item.equipped ? 'opacity-60' : ''}`}
+                  title={item.notes ?? name}
+                >
+                  {name}
+                </span>
                 {item.attuned && <span className="hud-badge hud-badge--violet">Att</span>}
                 {isEditQty ? (
                   <input
-                    type="number" min={1} autoFocus value={qtyDraft}
-                    onChange={e => setQtyDraft(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    onBlur={() => { onUpdateItem?.(item.id, { quantity: qtyDraft }); setEditingQtyId(null); }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') { onUpdateItem?.(item.id, { quantity: qtyDraft }); setEditingQtyId(null); }
+                    type="number"
+                    min={1}
+                    autoFocus
+                    value={qtyDraft}
+                    onChange={(e) => setQtyDraft(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    onBlur={() => {
+                      onUpdateItem?.(item.id, { quantity: qtyDraft });
+                      setEditingQtyId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        onUpdateItem?.(item.id, { quantity: qtyDraft });
+                        setEditingQtyId(null);
+                      }
                       if (e.key === 'Escape') setEditingQtyId(null);
                     }}
                     className="hud-qty-input"
@@ -1010,7 +1463,12 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
                   <button
                     type="button"
                     disabled={!onUpdateItem || isMutating}
-                    onClick={() => { if (onUpdateItem) { setQtyDraft(item.quantity); setEditingQtyId(item.id); } }}
+                    onClick={() => {
+                      if (onUpdateItem) {
+                        setQtyDraft(item.quantity);
+                        setEditingQtyId(item.id);
+                      }
+                    }}
                     className="hud-qty-badge"
                   >
                     ×{item.quantity}
@@ -1040,19 +1498,51 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
           {addOpen ? (
             <div className="hud-add-form">
               <input
-                type="text" placeholder="Item name…" autoFocus value={addName}
-                onChange={e => setAddName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && addName.trim()) { onAddItem({ customName: addName.trim(), quantity: addQty, equipped: false }); setAddName(''); setAddQty(1); setAddOpen(false); }
+                type="text"
+                placeholder="Item name…"
+                autoFocus
+                value={addName}
+                onChange={(e) => setAddName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && addName.trim()) {
+                    onAddItem({ customName: addName.trim(), quantity: addQty, equipped: false });
+                    setAddName('');
+                    setAddQty(1);
+                    setAddOpen(false);
+                  }
                   if (e.key === 'Escape') setAddOpen(false);
                 }}
                 className="hud-add-input"
               />
               <div className="flex items-center gap-2">
                 <span className="hud-add-qty-label">Qty</span>
-                <input type="number" min={1} value={addQty} onChange={e => setAddQty(Math.max(1, parseInt(e.target.value, 10) || 1))} className="hud-qty-input" />
-                <button type="button" disabled={!addName.trim() || isMutating} onClick={() => { onAddItem({ customName: addName.trim(), quantity: addQty, equipped: false }); setAddName(''); setAddQty(1); setAddOpen(false); }} className="hud-btn hud-btn--primary hud-btn--sm">Add</button>
-                <button type="button" onClick={() => setAddOpen(false)} className="hud-btn hud-btn--ghost hud-btn--sm">✕</button>
+                <input
+                  type="number"
+                  min={1}
+                  value={addQty}
+                  onChange={(e) => setAddQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  className="hud-qty-input"
+                />
+                <button
+                  type="button"
+                  disabled={!addName.trim() || isMutating}
+                  onClick={() => {
+                    onAddItem({ customName: addName.trim(), quantity: addQty, equipped: false });
+                    setAddName('');
+                    setAddQty(1);
+                    setAddOpen(false);
+                  }}
+                  className="hud-btn hud-btn--primary hud-btn--sm"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="hud-btn hud-btn--ghost hud-btn--sm"
+                >
+                  ✕
+                </button>
               </div>
             </div>
           ) : (
@@ -1096,6 +1586,8 @@ export function GameplayHud({
   onRollDice,
   onRollInitiative,
   onHpChange,
+  visionRange,
+  onVisionChange,
 }: GameplayHudProps) {
   const [collapsed, setCollapsed] = useState(!isDm);
   const [activeTab, setActiveTab] = useState<HudTab>('vitals');
@@ -1108,7 +1600,10 @@ export function GameplayHud({
   if (isLoading) {
     return (
       <div className="pointer-events-none absolute right-3 top-3 z-20 w-[300px] animate-pulse">
-        <div className="h-12 rounded-xl" style={{ border: '1px solid rgba(30,40,64,0.8)', background: 'rgba(14,19,32,0.9)' }} />
+        <div
+          className="h-12 rounded-xl"
+          style={{ border: '1px solid rgba(30,40,64,0.8)', background: 'rgba(14,19,32,0.9)' }}
+        />
       </div>
     );
   }
@@ -1116,8 +1611,9 @@ export function GameplayHud({
   if (!character) return null;
 
   // Tab visibility
-  const hasCombat = attacks.length > 0 || spellSlots.some(s => s.total > 0) || resources.length > 0;
-  const hasSpells = spells.some(s => s.prepared || s.known || s.alwaysPrepared);
+  const hasCombat =
+    attacks.length > 0 || spellSlots.some((s) => s.total > 0) || resources.length > 0;
+  const hasSpells = spells.some((s) => s.prepared || s.known || s.alwaysPrepared);
   const hasInventory = items.length > 0 || currencies !== undefined || !!onAddItem;
 
   const tabs: TabConfig[] = [
@@ -1128,7 +1624,8 @@ export function GameplayHud({
     { id: 'inventory', label: 'Bag', show: hasInventory },
   ];
 
-  const spellcastingAbility = SPELLCASTING_ABILITY_BY_CLASS[classes?.[0]?.className ?? ''] ?? undefined;
+  const spellcastingAbility =
+    SPELLCASTING_ABILITY_BY_CLASS[classes?.[0]?.className ?? ''] ?? undefined;
 
   return (
     <div className="absolute right-3 top-3 z-20 w-[300px] max-w-[calc(100vw-1.5rem)]">
@@ -1155,7 +1652,10 @@ export function GameplayHud({
               {isDm && onClose && (
                 <button
                   type="button"
-                  onClick={e => { e.stopPropagation(); onClose(); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose();
+                  }}
                   className="hud-close-btn"
                   aria-label="Close HUD"
                 >
@@ -1187,6 +1687,8 @@ export function GameplayHud({
                 onShortRest={onShortRest}
                 onLongRest={onLongRest}
                 isMutating={isMutating}
+                visionRange={visionRange}
+                onVisionChange={onVisionChange}
               />
             )}
             {activeTab === 'combat' && (

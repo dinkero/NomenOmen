@@ -52,6 +52,12 @@ export const mapTokens = pgTable(
     zIndex: integer('z_index').notNull().default(0),
     /** JSONB array of condition strings the DM can attach. */
     conditions: jsonb('conditions').notNull().default([]),
+    /**
+     * Vision radius in feet (D&D 5e standard = 30 ft normal sight).
+     * Darkvision races get higher values (e.g. 60 for most races, 120 for Deep Gnome).
+     * Drives the fog-of-war sight polygon on the map canvas.
+     */
+    visionRange: integer('vision_range').notNull().default(30),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

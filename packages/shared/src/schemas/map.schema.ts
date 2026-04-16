@@ -214,6 +214,7 @@ export const mapTokenEntitySchema = z.object({
   visible: z.boolean(),
   zIndex: z.number().int(),
   conditions: z.array(z.string()),
+  visionRange: z.number().int().min(0).default(30),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

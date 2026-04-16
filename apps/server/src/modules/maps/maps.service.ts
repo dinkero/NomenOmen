@@ -8,6 +8,7 @@ import {
   getDb,
   campaigns,
   campaignPlayers,
+  characters,
   maps,
   mapTokens,
   mapFogRegions,
@@ -99,6 +100,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     visible: row.visible,
     zIndex: row.zIndex,
     conditions: (row.conditions ?? []) as string[],
+    visionRange: row.visionRange ?? 30,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -486,7 +488,9 @@ export async function getToken(
 }
 
 /**
- * Update a token. Only DM can update tokens.
+ * Update a token.
+ * DM can update any field on any token.
+ * Players can update only `visionRange` on their own character's token.
  */
 export async function updateToken(
   userId: string,
@@ -496,7 +500,7 @@ export async function updateToken(
 ): Promise<TokenResponse> {
   const db = getDb();
 
-  await assertMapDmAccess(userId, mapId);
+  const { isDm } = await assertMapAccess(userId, mapId);
 
   // Verify token exists and belongs to this map
   const existing = await db.query.mapTokens.findFirst({
@@ -505,6 +509,25 @@ export async function updateToken(
 
   if (!existing) {
     throw new NotFoundError('Token not found');
+  }
+
+  if (!isDm) {
+    // Players may only update visionRange, and only on their own character's token.
+    // Find the character linked to this user.
+    const playerChar = await db.query.characters.findFirst({
+      where: eq(characters.userId, userId),
+    });
+    const ownsToken = playerChar && existing.characterId === playerChar.id;
+    if (!ownsToken) {
+      throw new ForbiddenError('Only the DM can update this token');
+    }
+    // Restrict which fields a player can change.
+    const allowedPlayerKeys: (keyof UpdateTokenInput)[] = ['visionRange'];
+    const requestedKeys = Object.keys(input) as (keyof UpdateTokenInput)[];
+    const forbidden = requestedKeys.filter((k) => !allowedPlayerKeys.includes(k));
+    if (forbidden.length > 0) {
+      throw new ForbiddenError(`Players may only update: ${allowedPlayerKeys.join(', ')}`);
+    }
   }
 
   const [updated] = await db
@@ -521,6 +544,7 @@ export async function updateToken(
       ...(input.visible !== undefined && { visible: input.visible }),
       ...(input.zIndex !== undefined && { zIndex: input.zIndex }),
       ...(input.conditions !== undefined && { conditions: input.conditions }),
+      ...(input.visionRange !== undefined && { visionRange: input.visionRange }),
       updatedAt: new Date(),
     })
     .where(eq(mapTokens.id, tokenId))
