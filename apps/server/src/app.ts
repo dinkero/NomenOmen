@@ -173,8 +173,15 @@ export async function buildApp(): Promise<FastifyInstance> {
       wildcard: false,
     });
 
-    // SPA fallback — serve index.html for all non-API, non-asset routes
-    app.setNotFoundHandler(async (_request, reply) => {
+    // SPA fallback — serve index.html for client-side routes.
+    // Requests for files with extensions (assets, favicon, etc.) get a real 404
+    // to avoid confusing reverse proxies / load balancer health checks.
+    app.setNotFoundHandler(async (request, reply) => {
+      const url = request.url.split('?')[0];
+      const hasExtension = /\.[a-zA-Z0-9]+$/.test(url);
+      if (hasExtension) {
+        return reply.code(404).send({ statusCode: 404, error: 'Not Found' });
+      }
       const html = readFileSync(indexHtml, 'utf-8');
       return reply.code(200).type('text/html').send(html);
     });
