@@ -124,12 +124,13 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ── Static file serving for uploads ──────────────────────────────────────
+  // decorateReply: true here so reply.sendFile() is available for SPA fallback.
+  // The client dist registration below uses decorateReply: false to avoid conflict.
   const uploadDir = resolve(__dirname, '..', config.UPLOAD_DIR);
   mkdirSync(uploadDir, { recursive: true });
   await app.register(fastifyStatic, {
     root: uploadDir,
     prefix: '/uploads/',
-    decorateReply: false,
   });
 
   // ── Health check ───────────────────────────────────────────────────────────
@@ -163,7 +164,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
     // SPA fallback — all unmatched routes return index.html
     app.setNotFoundHandler((_request, reply) => {
-      reply.sendFile('index.html', clientDist);
+      return reply.sendFile('index.html');
     });
   } else {
     // Dev fallback when client is not built
