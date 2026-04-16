@@ -151,6 +151,27 @@ export interface GameplayHudProps {
   onDeleteItem?: (itemId: string) => void;
 }
 
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+/**
+ * Standard D&D 5e (2024) spellcasting ability per class.
+ * Used to add the correct ability modifier to spell damage rolls.
+ */
+const SPELLCASTING_ABILITY_BY_CLASS: Record<string, keyof CharacterAbilityScores> = {
+  Bard: 'charisma',
+  Cleric: 'wisdom',
+  Druid: 'wisdom',
+  Paladin: 'charisma',
+  Ranger: 'wisdom',
+  Sorcerer: 'charisma',
+  Warlock: 'charisma',
+  Wizard: 'intelligence',
+  Artificer: 'intelligence',
+  // Subclasses that grant spellcasting (Fighter/Rogue archetypes)
+  'Eldritch Knight': 'intelligence',
+  'Arcane Trickster': 'intelligence',
+};
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function hpPercent(current: number, max: number): number {
@@ -819,8 +840,83 @@ function SkillsList({
   );
 }
 
-/** Quick attack list. */
-function AttacksList({ attacks }: { attacks: CharacterAttack[] }) {
+// ── Attack roll helpers ────────────────────────────────────────────────────
+
+/** Numeric ability score keys on CharacterAbilityScores (excludes boolean save flags). */
+type AbilityScoreKey =
+  | 'strength'
+  | 'dexterity'
+  | 'constitution'
+  | 'intelligence'
+  | 'wisdom'
+  | 'charisma';
+
+/** Map from short ability abbreviation (stored on attacks) to full ability score key. */
+const ABILITY_KEY_MAP: Record<string, AbilityScoreKey> = {
+  str: 'strength',
+  dex: 'dexterity',
+  con: 'constitution',
+  int: 'intelligence',
+  wis: 'wisdom',
+  cha: 'charisma',
+  // Full names (fallback)
+  strength: 'strength',
+  dexterity: 'dexterity',
+  constitution: 'constitution',
+  intelligence: 'intelligence',
+  wisdom: 'wisdom',
+  charisma: 'charisma',
+};
+
+/**
+ * Build the to-hit notation for an attack.
+ * to-hit = 1d20 + abilityMod + (proficient ? profBonus : 0) + magicBonus
+ */
+function attackToHitNotation(
+  atk: CharacterAttack,
+  abilityScores: CharacterAbilityScores,
+  profBonus: number,
+): string {
+  const abilityKey = ABILITY_KEY_MAP[atk.ability ?? 'str'] ?? 'strength';
+  const score: number = abilityScores[abilityKey] ?? 10;
+  const mod = abilityModifier(score);
+  const profAdd = atk.proficient ? profBonus : 0;
+  const total = mod + profAdd + (atk.magicBonus ?? 0);
+  return total >= 0 ? `1d20+${total}` : `1d20${total}`;
+}
+
+/**
+ * Build the damage notation for an attack.
+ * damage = damageDice + damageAbility modifier (if not "none")
+ */
+function attackDamageNotation(
+  atk: CharacterAttack,
+  abilityScores: CharacterAbilityScores,
+): string | null {
+  if (!atk.damageDice) return null;
+  const dmgAbilityRaw = atk.damageAbility ?? 'none';
+  let mod = atk.magicBonus ?? 0;
+  if (dmgAbilityRaw !== 'none') {
+    const abilityKey = ABILITY_KEY_MAP[dmgAbilityRaw] ?? 'strength';
+    const score: number = abilityScores[abilityKey] ?? 10;
+    mod += abilityModifier(score);
+  }
+  if (mod === 0) return atk.damageDice;
+  return mod > 0 ? `${atk.damageDice}+${mod}` : `${atk.damageDice}${mod}`;
+}
+
+/** Quick attack list with clickable attack-roll and damage-roll buttons. */
+function AttacksList({
+  attacks,
+  abilityScores,
+  proficiencyBonus: profBonus,
+  onRollDice,
+}: {
+  attacks: CharacterAttack[];
+  abilityScores?: CharacterAbilityScores;
+  proficiencyBonus?: number;
+  onRollDice?: (notation: string, label: string) => void;
+}) {
   if (attacks.length === 0) return null;
 
   return (
@@ -838,48 +934,132 @@ function AttacksList({ attacks }: { attacks: CharacterAttack[] }) {
       >
         Attacks
       </div>
-      <div className="max-h-[80px] space-y-px overflow-y-auto">
-        {attacks.slice(0, 8).map((atk) => (
-          <div
-            key={atk.id}
-            className="flex items-center justify-between rounded px-1.5 py-0.5 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
-            title={
-              [atk.attackType, atk.reachRange, atk.damageType, atk.notes]
-                .filter(Boolean)
-                .join(' · ') || undefined
-            }
-          >
-            <span
-              style={{
-                fontSize: 10,
-                fontWeight: 500,
-                color: 'var(--color-text)',
-                fontFamily: 'var(--font-ui)',
-              }}
+      <div className="space-y-px">
+        {attacks.slice(0, 8).map((atk) => {
+          const canRoll = !!(onRollDice && abilityScores);
+          const toHitNotation = canRoll
+            ? attackToHitNotation(atk, abilityScores!, profBonus ?? 2)
+            : null;
+          const dmgNotation = canRoll ? attackDamageNotation(atk, abilityScores!) : null;
+
+          return (
+            <div
+              key={atk.id}
+              className="rounded px-1.5 py-0.5 transition-colors hover:bg-[rgba(30,40,64,0.5)]"
+              title={
+                [atk.attackType, atk.reachRange, atk.damageType, atk.notes]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
             >
-              {atk.name}
-            </span>
-            <div className="ml-2 flex shrink-0 items-center gap-1.5">
-              {atk.damageDice && (
+              {/* Attack name row */}
+              <div className="flex items-center justify-between gap-1">
                 <span
                   style={{
                     fontSize: 10,
-                    color: '#fcd34d',
-                    fontFamily: 'var(--font-display)',
-                    fontWeight: 600,
+                    fontWeight: 500,
+                    color: 'var(--color-text)',
+                    fontFamily: 'var(--font-ui)',
+                    flexShrink: 1,
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {atk.damageDice}
+                  {atk.name}
                 </span>
-              )}
-              {atk.damageType && (
-                <span style={{ fontSize: 9, color: 'var(--color-text-muted)', opacity: 0.7 }}>
-                  {atk.damageType}
-                </span>
-              )}
+                {atk.damageType && (
+                  <span
+                    style={{
+                      fontSize: 8,
+                      color: 'var(--color-text-muted)',
+                      opacity: 0.6,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {atk.damageType}
+                  </span>
+                )}
+              </div>
+
+              {/* Roll buttons row */}
+              <div className="mt-0.5 flex items-center gap-1">
+                {/* Attack roll button (to-hit) */}
+                {toHitNotation && (
+                  <button
+                    type="button"
+                    onClick={() => onRollDice!(toHitNotation, `${atk.name} attack`)}
+                    className="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-all active:scale-95"
+                    style={{
+                      fontSize: 9,
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-display)',
+                      background: 'rgba(124,92,191,0.12)',
+                      border: '1px solid rgba(124,92,191,0.35)',
+                      color: '#c4b5fd',
+                      cursor: 'pointer',
+                    }}
+                    title={`Roll attack: ${toHitNotation}`}
+                    onMouseEnter={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = 'rgba(124,92,191,0.25)';
+                      (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,92,191,0.6)';
+                    }}
+                    onMouseLeave={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = 'rgba(124,92,191,0.12)';
+                      (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,92,191,0.35)';
+                    }}
+                  >
+                    🎯 {toHitNotation.replace('1d20', 'd20')}
+                  </button>
+                )}
+
+                {/* Damage roll button */}
+                {dmgNotation && (
+                  <button
+                    type="button"
+                    onClick={() => onRollDice!(dmgNotation, `${atk.name} damage`)}
+                    className="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-all active:scale-95"
+                    style={{
+                      fontSize: 9,
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-display)',
+                      background: 'rgba(220,80,80,0.12)',
+                      border: '1px solid rgba(220,80,80,0.35)',
+                      color: '#fca5a5',
+                      cursor: 'pointer',
+                    }}
+                    title={`Roll damage: ${dmgNotation}`}
+                    onMouseEnter={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = 'rgba(220,80,80,0.25)';
+                      (e.currentTarget as HTMLElement).style.borderColor = 'rgba(220,80,80,0.6)';
+                    }}
+                    onMouseLeave={(e) => {
+                      (e.currentTarget as HTMLElement).style.background = 'rgba(220,80,80,0.12)';
+                      (e.currentTarget as HTMLElement).style.borderColor = 'rgba(220,80,80,0.35)';
+                    }}
+                  >
+                    ⚔ {dmgNotation}
+                  </button>
+                )}
+
+                {/* Fallback: show static dice when no roll handler */}
+                {!canRoll && atk.damageDice && (
+                  <span
+                    style={{
+                      fontSize: 9,
+                      color: '#fcd34d',
+                      fontFamily: 'var(--font-display)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {atk.damageDice}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -1096,9 +1276,39 @@ function SpellSlotsDisplay({
 
 // ── Prepared Spells List ──────────────────────────────────────────────────────
 
+// ── Spell damage roll helper ───────────────────────────────────────────────
+
+/**
+ * Build a damage notation string for a spell, optionally adding a spellcasting
+ * ability modifier for attack spells.
+ *
+ * Returns null when the SRD spell has no damage field.
+ */
+function spellDamageNotation(
+  srd: SrdSpell,
+  abilityScores?: CharacterAbilityScores,
+  spellcastingAbility?: string,
+): string | null {
+  if (!srd.damage) return null;
+  // Damage field may already contain modifier (e.g. "2d6+3") or be bare dice.
+  // Only add spellcasting mod for spells with an attack roll (ranged/melee spell attack).
+  if (srd.attackType && spellcastingAbility && abilityScores) {
+    const abilityKey = ABILITY_KEY_MAP[spellcastingAbility] ?? undefined;
+    if (abilityKey) {
+      const score: number = abilityScores[abilityKey] ?? 10;
+      const mod = abilityModifier(score);
+      if (mod !== 0) {
+        return mod > 0 ? `${srd.damage}+${mod}` : `${srd.damage}${mod}`;
+      }
+    }
+  }
+  return srd.damage;
+}
+
 /**
  * Compact list of prepared / known spells grouped by level.
  * When `onCastSpell` is provided, each spell row shows a ▶ Cast button.
+ * When `onRollDice` is provided, damage spells show a ⚔ Dmg roll button.
  * Cantrips cast immediately (slotLevel=0). Leveled spells show a slot-level
  * picker inline (from slotLevel=spellLevel up to the highest slot with
  * remaining uses).
@@ -1109,12 +1319,18 @@ function PreparedSpellsList({
   spellSlots,
   onCastSpell,
   disabled,
+  onRollDice,
+  abilityScores,
+  spellcastingAbility,
 }: {
   spells: CharacterSpell[];
   srdSpellMap: Record<string, SrdSpell>;
   spellSlots?: CharacterSpellSlot[];
   onCastSpell?: (spellId: string, slotLevel: number) => void;
   disabled?: boolean;
+  onRollDice?: (notation: string, label: string) => void;
+  abilityScores?: CharacterAbilityScores;
+  spellcastingAbility?: string;
 }) {
   // Track which spell's slot picker is open (spellId or null)
   const [slotPickerSpellId, setSlotPickerSpellId] = useState<string | null>(null);
@@ -1203,6 +1419,10 @@ function PreparedSpellsList({
                 srd?.duration,
               ].filter(Boolean);
               const isPickerOpen = slotPickerSpellId === spell.spellId;
+              // Compute spell damage notation (for attack/damage spells)
+              const dmgNotation = srd
+                ? spellDamageNotation(srd, abilityScores, spellcastingAbility)
+                : null;
               return (
                 <div key={spell.id}>
                   <div
@@ -1215,6 +1435,11 @@ function PreparedSpellsList({
                         fontWeight: 500,
                         color: 'var(--color-text)',
                         fontFamily: 'var(--font-ui)',
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        flex: 1,
                       }}
                     >
                       {name}
@@ -1272,12 +1497,47 @@ function PreparedSpellsList({
                           ★
                         </span>
                       )}
+                      {/* Damage roll button — shown for spells that deal damage */}
+                      {dmgNotation && onRollDice && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRollDice(dmgNotation, `${name} damage`);
+                          }}
+                          className={`ml-0.5 rounded px-1 py-px transition-all active:scale-95 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                          style={{
+                            fontSize: 8,
+                            fontWeight: 700,
+                            fontFamily: 'var(--font-display)',
+                            background: 'rgba(220,80,80,0.12)',
+                            border: '1px solid rgba(220,80,80,0.35)',
+                            color: '#fca5a5',
+                          }}
+                          title={`Roll spell damage: ${dmgNotation}`}
+                          onMouseEnter={(e) => {
+                            (e.currentTarget as HTMLElement).style.background =
+                              'rgba(220,80,80,0.25)';
+                            (e.currentTarget as HTMLElement).style.borderColor =
+                              'rgba(220,80,80,0.6)';
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLElement).style.background =
+                              'rgba(220,80,80,0.12)';
+                            (e.currentTarget as HTMLElement).style.borderColor =
+                              'rgba(220,80,80,0.35)';
+                          }}
+                        >
+                          ⚔ {dmgNotation}
+                        </button>
+                      )}
                       {onCastSpell && (
                         <button
                           type="button"
                           disabled={disabled}
                           onClick={() => handleCastClick(spell, lvl)}
-                          className={`ml-1 rounded px-1 py-px transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                          className={`ml-0.5 rounded px-1 py-px transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                           style={{
                             fontSize: 8,
                             fontWeight: 700,
@@ -2598,7 +2858,14 @@ export function GameplayHud({
                 {/* ── Combat ───────────────────────────────────────────── */}
                 {hasCombatData && <Divider />}
 
-                {attacks.length > 0 && <AttacksList attacks={attacks} />}
+                {attacks.length > 0 && (
+                  <AttacksList
+                    attacks={attacks}
+                    abilityScores={abilityScores}
+                    proficiencyBonus={character.proficiencyBonus ?? 2}
+                    onRollDice={onRollDice}
+                  />
+                )}
 
                 {spellSlots.length > 0 && (
                   <SpellSlotsDisplay
@@ -2626,6 +2893,11 @@ export function GameplayHud({
                       spellSlots={spellSlots}
                       onCastSpell={onCastSpell}
                       disabled={isMutating}
+                      onRollDice={onRollDice}
+                      abilityScores={abilityScores}
+                      spellcastingAbility={
+                        SPELLCASTING_ABILITY_BY_CLASS[classes?.[0]?.className ?? ''] ?? undefined
+                      }
                     />
                   </>
                 )}
