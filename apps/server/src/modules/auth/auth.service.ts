@@ -8,27 +8,10 @@ import type { FastifyInstance } from 'fastify';
 import { getDb, users } from '../../db/index.js';
 import { getRedis, refreshTokenKey, userRefreshTokenPattern } from '../../db/redis.js';
 import { env } from '../../config/index.js';
-import { hashPassword, verifyPassword, generateTokenId } from '../../utils/crypto.js';
-import {
-  ConflictError,
-  UnauthorizedError,
-  NotFoundError,
-  ForbiddenError,
-} from '../../utils/errors.js';
+import { verifyPassword, generateTokenId, dummyVerify } from '../../utils/crypto.js';
+import { UnauthorizedError, NotFoundError } from '../../utils/errors.js';
 
 import type { User, AuthResponse, RefreshResponse, MeResponse } from '@nomenomen/shared';
-
-// ── Registration whitelist ─────────────────────────────────────────────────
-// Only these emails are permitted to register.
-
-const REGISTRATION_WHITELIST: ReadonlySet<string> = new Set([
-  'thorin.oakenshield@underhill.net',
-  'arwen.undomiel@rivendell.elf',
-  'gandalf.grey@istari.maia',
-  'legolas.greenleaf@mirkwood.elf',
-  'samwise.gamgee@bagend.shire',
-  'daenerys.stormborn@dragonstone.got',
-]);
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -67,58 +50,6 @@ function parseDurationToSeconds(duration: string): number {
 
 // ── Service functions ──────────────────────────────────────────────────────
 
-export async function register(
-  app: FastifyInstance,
-  input: { email: string; username: string; password: string },
-): Promise<AuthResponse> {
-  const db = getDb();
-  const config = env();
-
-  // Check whitelist
-  if (!REGISTRATION_WHITELIST.has(input.email.toLowerCase())) {
-    throw new ForbiddenError('Registration is not open. Your email is not on the whitelist.');
-  }
-
-  // Check for existing email
-  const existing = await db.query.users.findFirst({
-    where: eq(users.email, input.email.toLowerCase()),
-  });
-  if (existing) {
-    throw new ConflictError('Email already registered');
-  }
-
-  // Create user
-  const passwordHash = await hashPassword(input.password);
-  const [user] = await db
-    .insert(users)
-    .values({
-      email: input.email.toLowerCase(),
-      username: input.username,
-      passwordHash,
-    })
-    .returning();
-
-  if (!user) throw new Error('Failed to create user');
-
-  // Generate tokens
-  const accessToken = app.jwt.sign({
-    sub: user.id,
-    email: user.email,
-    username: user.username,
-  });
-
-  const refreshToken = await createRefreshToken(
-    user.id,
-    parseDurationToSeconds(config.JWT_REFRESH_EXPIRY),
-  );
-
-  return {
-    user: toUserDto(user),
-    accessToken,
-    refreshToken,
-  };
-}
-
 export async function login(
   app: FastifyInstance,
   input: { email: string; password: string },
@@ -129,7 +60,11 @@ export async function login(
   const user = await db.query.users.findFirst({
     where: eq(users.email, input.email.toLowerCase()),
   });
+
   if (!user) {
+    // Run a dummy bcrypt comparison so unknown-email responses take the same
+    // time as wrong-password responses — prevents email enumeration via timing.
+    await dummyVerify(input.password);
     throw new UnauthorizedError('Invalid email or password');
   }
 

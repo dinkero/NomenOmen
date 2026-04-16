@@ -17,6 +17,8 @@ import corsPlugin from './plugins/cors.plugin.js';
 import authPlugin from './plugins/auth.plugin.js';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import rateLimit from '@fastify/rate-limit';
+import { getRedis } from './db/redis.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -53,50 +55,64 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   // ── Global error handler ───────────────────────────────────────────────────
 
-  app.setErrorHandler(
-    (error: FastifyError | AppError | ZodError, _request, reply) => {
-      const log = app.log;
+  app.setErrorHandler((error: FastifyError | AppError | ZodError, _request, reply) => {
+    const log = app.log;
 
-      // Zod validation errors
-      if (error instanceof ZodError) {
-        const details = error.errors.map((e) => ({
-          field: e.path.join('.'),
-          message: e.message,
-        }));
-        return reply.status(400).send({
-          statusCode: 400,
-          error: 'Bad Request',
-          message: 'Validation failed',
-          details,
-        });
-      }
-
-      // Custom application errors
-      if (error instanceof AppError) {
-        return reply.status(error.statusCode).send({
-          statusCode: error.statusCode,
-          error: error.name,
-          message: error.message,
-          details: error.details,
-        });
-      }
-
-      // Fastify errors (e.g., validation, 404)
-      const statusCode =
-        (error as FastifyError).statusCode ?? 500;
-      if (statusCode >= 500) {
-        log.error(error);
-      }
-
-      return reply.status(statusCode).send({
-        statusCode,
-        error: (error as FastifyError).code ?? 'InternalServerError',
-        message: error.message,
+    // Zod validation errors
+    if (error instanceof ZodError) {
+      const details = error.errors.map((e) => ({
+        field: e.path.join('.'),
+        message: e.message,
+      }));
+      return reply.status(400).send({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Validation failed',
+        details,
       });
-    },
-  );
+    }
+
+    // Custom application errors
+    if (error instanceof AppError) {
+      return reply.status(error.statusCode).send({
+        statusCode: error.statusCode,
+        error: error.name,
+        message: error.message,
+        details: error.details,
+      });
+    }
+
+    // Fastify errors (e.g., validation, 404)
+    const statusCode = (error as FastifyError).statusCode ?? 500;
+    if (statusCode >= 500) {
+      log.error(error);
+    }
+
+    return reply.status(statusCode).send({
+      statusCode,
+      error: (error as FastifyError).code ?? 'InternalServerError',
+      message: error.message,
+    });
+  });
 
   // ── Plugins ────────────────────────────────────────────────────────────────
+
+  // Global rate limiter — Redis-backed so limits survive restarts and scale
+  // across multiple server instances. Default: 200 req / 1 min / IP (generous
+  // for normal use). The login route overrides this with a much tighter limit.
+  await app.register(rateLimit, {
+    global: true,
+    max: 200,
+    timeWindow: '1 minute',
+    redis: getRedis(),
+    keyGenerator: (request) =>
+      request.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() ?? request.ip,
+    errorResponseBuilder: (_request, context) => ({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      message: `Rate limit exceeded. Try again in ${Math.ceil(context.ttl / 1000)} seconds.`,
+    }),
+  });
 
   await app.register(corsPlugin);
   await app.register(authPlugin);
