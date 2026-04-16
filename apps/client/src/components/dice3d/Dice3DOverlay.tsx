@@ -54,18 +54,23 @@ type DiceBoxInstance = any;
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Build a plain dice-box notation from the authoritative roll result.
- * Example: a group with count=2, sides=20 → "2d20"
+ * Build a plain dice-box notation array from the authoritative roll result.
+ * Returns one string per die group (e.g. ["2d6", "1d8"]).
  *
- * @3d-dice/dice-box does NOT support @value or any face-forcing syntax.
- * We send plain notation (e.g. "2d20") and let the physics engine run freely.
- * The animation is purely cosmetic — the server-authoritative result is used
- * for both the banner and chat message regardless of what the dice show.
+ * dice-box accepts an array of notation strings — each is parsed independently
+ * and all groups are rolled together in a single physics simulation.
+ * Passing a space-joined string ("2d6 1d8") does NOT work; the parser only
+ * handles one NdM token per string. Array form is the correct multi-group API.
+ *
+ * Negative-count groups (subtracted die pools) are skipped — they are
+ * cosmetic-only and the physics engine cannot animate negative dice.
  */
-function buildPlainNotation(
+function buildDiceBoxNotation(
   dice: Array<{ count: number; sides: number; results: number[] }>,
-): string {
-  return dice.map((group) => `${group.count}d${group.sides}`).join(' ');
+): string[] {
+  return dice
+    .filter((group) => group.count > 0)
+    .map((group) => `${group.count}d${group.sides}`);
 }
 
 /** Check basic WebGL support to decide if 3D dice can run at all. */
@@ -342,11 +347,13 @@ export function Dice3DOverlay() {
           // face-forcing syntax. The physics engine runs freely; when it finishes
           // onRollComplete fires and resolveFromPhysics() sets animationComplete
           // to gate the server-authoritative banner and chat message.
-          const notation = buildPlainNotation(roll.dice);
+          const notationGroups = buildDiceBoxNotation(roll.dice);
           // Clear any previous roll (handles rapid successive rolls)
           await diceBoxRef.current.clear();
           setRolling();
-          await diceBoxRef.current.roll(notation);
+          // Pass array of notation strings — dice-box rolls all groups together
+          // in one physics simulation. A single string only handles one NdM group.
+          await diceBoxRef.current.roll(notationGroups.length === 1 ? notationGroups[0] : notationGroups);
           // onRollComplete will fire → setAnimationComplete()
         } catch {
           // If dice-box fails, force-complete so the banner still appears

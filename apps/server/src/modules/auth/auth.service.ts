@@ -6,24 +6,29 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
 import { getDb, users } from '../../db/index.js';
-import {
-  getRedis,
-  refreshTokenKey,
-  userRefreshTokenPattern,
-} from '../../db/redis.js';
+import { getRedis, refreshTokenKey, userRefreshTokenPattern } from '../../db/redis.js';
 import { env } from '../../config/index.js';
-import {
-  hashPassword,
-  verifyPassword,
-  generateTokenId,
-} from '../../utils/crypto.js';
+import { hashPassword, verifyPassword, generateTokenId } from '../../utils/crypto.js';
 import {
   ConflictError,
   UnauthorizedError,
   NotFoundError,
+  ForbiddenError,
 } from '../../utils/errors.js';
 
 import type { User, AuthResponse, RefreshResponse, MeResponse } from '@nomenomen/shared';
+
+// ── Registration whitelist ─────────────────────────────────────────────────
+// Only these emails are permitted to register.
+
+const REGISTRATION_WHITELIST: ReadonlySet<string> = new Set([
+  'thorin.oakenshield@underhill.net',
+  'arwen.undomiel@rivendell.elf',
+  'gandalf.grey@istari.maia',
+  'legolas.greenleaf@mirkwood.elf',
+  'samwise.gamgee@bagend.shire',
+  'daenerys.stormborn@dragonstone.got',
+]);
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -68,6 +73,11 @@ export async function register(
 ): Promise<AuthResponse> {
   const db = getDb();
   const config = env();
+
+  // Check whitelist
+  if (!REGISTRATION_WHITELIST.has(input.email.toLowerCase())) {
+    throw new ForbiddenError('Registration is not open. Your email is not on the whitelist.');
+  }
 
   // Check for existing email
   const existing = await db.query.users.findFirst({
@@ -225,10 +235,7 @@ export async function getMe(userId: string): Promise<MeResponse> {
 
 // ── Internal helpers ───────────────────────────────────────────────────────
 
-async function createRefreshToken(
-  userId: string,
-  ttlSeconds: number,
-): Promise<string> {
+async function createRefreshToken(userId: string, ttlSeconds: number): Promise<string> {
   const redis = getRedis();
   const tokenId = generateTokenId();
   const key = refreshTokenKey(userId, tokenId);

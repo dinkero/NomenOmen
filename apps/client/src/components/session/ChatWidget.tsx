@@ -4,14 +4,23 @@
 // Behaviour:
 //   • Collapsed: small launcher button in bottom-right corner with an unread
 //     count badge when messages arrive while closed.
-//   • Expanded: 320 × 420 px panel with tab bar, message list, text input,
-//     and the dice roller.
+//   • Expanded: 340 × 480 px panel with tab bar, message list, text input,
+//     and the multi-dice tray roller.
+//
+// Dice tray:
+//   • Each die face (d4, d6, d8, d10, d12, d20, d100) has its own count (0–20).
+//   • Left-click: increment count by 1.
+//   • Right-click OR Ctrl+Left-click: decrement count by 1 (min 0).
+//   • Multiple dice types can be combined in a single throw.
+//   • Modifier input for flat bonus/penalty.
+//   • "Clear" resets all counts to 0.
+//   • Roll button disabled when no dice selected.
 //
 // Unread tracking is managed by `useChatWidgetStore` (Zustand).
 // The widget is self-contained; MapPage simply passes messages + callbacks.
 // ---------------------------------------------------------------------------
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { ChatTab, SessionChatMessage as ChatMessage } from './types';
 import { useChatWidgetStore } from '../../stores/chatWidgetStore';
 
@@ -28,33 +37,61 @@ function formatTime(iso: string): string {
   }
 }
 
-function rollDice(sides: number): number {
+function rollSingle(sides: number): number {
   return Math.floor(Math.random() * sides) + 1;
 }
 
+// ── Die face SVG icons ────────────────────────────────────────────────────────
+
+const DIE_ICONS: Record<number, React.ReactNode> = {
+  4: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <polygon points="12,2 22,20 2,20" />
+    </svg>
+  ),
+  6: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+    </svg>
+  ),
+  8: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <polygon points="12,2 22,9 18,20 6,20 2,9" />
+    </svg>
+  ),
+  10: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <polygon points="12,2 22,8 20,20 4,20 2,8" />
+    </svg>
+  ),
+  12: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <polygon points="12,2 20,6 22,15 16,22 8,22 2,15 4,6" />
+    </svg>
+  ),
+  20: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <polygon points="12,1 22,7 22,17 12,23 2,17 2,7" />
+    </svg>
+  ),
+  100: (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="chat-die-icon">
+      <circle cx="12" cy="12" r="10" />
+    </svg>
+  ),
+};
+
 // ── Message bubble ────────────────────────────────────────────────────────────
 
-/**
- * Renders a single chat message with correct sender identity.
- *
- * `currentUser` is the local user's username (from authStore via MapPage).
- * Messages whose `author` matches `currentUser` are highlighted in primary
- * colour so the player can tell apart their own messages from others'.
- */
 function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: string }) {
   const isSystem = msg.type === 'system';
   const isRoll = msg.type === 'roll';
-  // Determine whether this message was sent by the current user.
-  // Comparison uses the authoritative `msg.author` (server-supplied username)
-  // against the local user's username from authStore.
   const isOwn = !!msg.author && msg.author === currentUser;
 
   if (isSystem) {
     return (
-      <div className="flex justify-center py-0.5">
-        <span className="rounded-full bg-[var(--color-surface-alt)] px-3 py-0.5 text-[10px] text-[var(--color-text-muted)]">
-          {msg.content}
-        </span>
+      <div className="chat-msg-system">
+        <span className="chat-msg-system-pill">{msg.content}</span>
       </div>
     );
   }
@@ -62,39 +99,33 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
   if (isRoll && msg.rollDetails) {
     const { notation, rolls, total, modifier } = msg.rollDetails;
     const modStr = modifier > 0 ? `+${modifier}` : modifier < 0 ? `${modifier}` : '';
-    // For single-die rolls show just the total prominently; for multi-die show breakdown.
     const hasMultipleDice = rolls.length > 1;
+    const diceSum = total - modifier;
+
     return (
-      <div className="rounded-md border border-amber-700/40 bg-amber-900/20 px-3 py-2">
-        <div className="flex items-center justify-between">
-          <span
-            className={`text-[10px] font-semibold ${isOwn ? 'text-[var(--color-primary)]' : 'text-amber-400'}`}
-          >
+      <div className={`chat-msg-roll ${isOwn ? 'chat-msg-roll--own' : ''}`}>
+        <div className="chat-msg-roll-header">
+          <span className={`chat-msg-author ${isOwn ? 'chat-msg-author--own' : 'chat-msg-author--other'}`}>
             {msg.author}
           </span>
-          <span className="text-[10px] text-[var(--color-text-muted)]">{formatTime(msg.timestamp)}</span>
+          <span className="chat-msg-time">{formatTime(msg.timestamp)}</span>
         </div>
-        <div className="mt-0.5 flex items-baseline gap-2">
-          <span className="text-[10px] text-[var(--color-text-muted)]">🎲 {notation}</span>
-          <span className="font-mono text-base font-bold text-amber-400">
-            {total}{modStr && <span className="text-[10px] text-amber-400/60">{modStr}</span>}
+        <div className="chat-msg-roll-body">
+          <span className="chat-msg-roll-notation">{notation}</span>
+          <span className="chat-msg-roll-total">
+            {total}
+            {modStr && <span className="chat-msg-roll-mod">{modStr}</span>}
           </span>
         </div>
-        {/* Individual die breakdown — only shown when rolling multiple dice */}
         {hasMultipleDice && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+          <div className="chat-msg-roll-breakdown">
             {rolls.map((r: number, i: number) => (
-              <span
-                key={i}
-                className="rounded bg-[var(--color-surface-alt)] px-1.5 py-0.5 font-mono text-[10px] text-amber-300"
-              >
-                {r}
-              </span>
+              <span key={i} className="chat-msg-roll-die">{r}</span>
             ))}
             {modifier !== 0 && (
-              <span className="text-[10px] text-[var(--color-text-muted)]">{modStr}</span>
+              <span className="chat-msg-roll-modchip">{modStr}</span>
             )}
-            <span className="ml-1 text-[10px] text-amber-400/60">= {total - modifier}</span>
+            <span className="chat-msg-roll-sum">= {diceSum}</span>
           </div>
         )}
       </div>
@@ -102,102 +133,173 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
   }
 
   return (
-    <div className="flex gap-2 py-0.5">
-      <span
-        className={`shrink-0 text-[10px] font-semibold ${
-          isOwn ? 'text-[var(--color-primary)]' : 'text-amber-400'
-        }`}
-      >
+    <div className={`chat-msg-text ${isOwn ? 'chat-msg-text--own' : ''}`}>
+      <span className={`chat-msg-author ${isOwn ? 'chat-msg-author--own' : 'chat-msg-author--other'}`}>
         {msg.author}
       </span>
-      <span className="shrink-0 text-[10px] text-[var(--color-text-muted)]">
-        {formatTime(msg.timestamp)}
-      </span>
-      <span className="text-xs text-[var(--color-text)]">{msg.content}</span>
+      <span className="chat-msg-time">{formatTime(msg.timestamp)}</span>
+      <span className="chat-msg-content">{msg.content}</span>
     </div>
   );
 }
 
-// ── Dice roller ───────────────────────────────────────────────────────────────
+// ── Dice tray ─────────────────────────────────────────────────────────────────
 
 const DICE_FACES = [4, 6, 8, 10, 12, 20, 100] as const;
 type DiceFace = (typeof DICE_FACES)[number];
+type DiceTray = Record<DiceFace, number>;
 
-interface DiceRollerProps {
+function emptyTray(): DiceTray {
+  return { 4: 0, 6: 0, 8: 0, 10: 0, 12: 0, 20: 0, 100: 0 };
+}
+
+function buildNotation(tray: DiceTray, modifier: number): string {
+  const parts = DICE_FACES
+    .filter((d) => tray[d] > 0)
+    .map((d) => `${tray[d]}d${d}`);
+  if (parts.length === 0) return '';
+  let notation = parts.join('+');
+  if (modifier > 0) notation += `+${modifier}`;
+  else if (modifier < 0) notation += `${modifier}`;
+  return notation;
+}
+
+function hasDice(tray: DiceTray): boolean {
+  return DICE_FACES.some((d) => tray[d] > 0);
+}
+
+interface DiceTrayProps {
   onRoll: (notation: string, rolls: number[], total: number, modifier: number) => void;
 }
 
-function DiceRoller({ onRoll }: DiceRollerProps) {
-  const [count, setCount] = useState(1);
+function DiceTrayRoller({ onRoll }: DiceTrayProps) {
+  const [tray, setTray] = useState<DiceTray>(emptyTray);
   const [modifier, setModifier] = useState(0);
-  const [selectedDie, setSelectedDie] = useState<DiceFace>(20);
+
+  const incrementDie = useCallback((die: DiceFace) => {
+    setTray((prev) => ({ ...prev, [die]: Math.min(20, prev[die] + 1) }));
+  }, []);
+
+  const decrementDie = useCallback((die: DiceFace) => {
+    setTray((prev) => ({ ...prev, [die]: Math.max(0, prev[die] - 1) }));
+  }, []);
+
+  const handleDieClick = useCallback(
+    (die: DiceFace, e: React.MouseEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey || e.button === 2) {
+        decrementDie(die);
+      } else {
+        incrementDie(die);
+      }
+    },
+    [incrementDie, decrementDie],
+  );
+
+  const handleContextMenu = useCallback(
+    (die: DiceFace, e: React.MouseEvent) => {
+      e.preventDefault();
+      decrementDie(die);
+    },
+    [decrementDie],
+  );
 
   const handleRoll = useCallback(() => {
+    if (!hasDice(tray)) return;
     const rolls: number[] = [];
-    for (let i = 0; i < count; i++) {
-      rolls.push(rollDice(selectedDie));
+    for (const die of DICE_FACES) {
+      for (let i = 0; i < tray[die]; i++) {
+        rolls.push(rollSingle(die));
+      }
     }
     const sum = rolls.reduce((a, b) => a + b, 0);
     const total = sum + modifier;
-    const notation = `${count}d${selectedDie}${modifier > 0 ? `+${modifier}` : modifier < 0 ? modifier : ''}`;
+    const notation = buildNotation(tray, modifier);
     onRoll(notation, rolls, total, modifier);
-  }, [count, modifier, selectedDie, onRoll]);
+  }, [tray, modifier, onRoll]);
+
+  const handleClear = useCallback(() => {
+    setTray(emptyTray());
+    setModifier(0);
+  }, []);
+
+  const notation = buildNotation(tray, modifier);
+  const canRoll = hasDice(tray);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1.5">
-      {/* Count */}
-      <div className="flex items-center gap-1">
-        <button
-          onClick={() => setCount((c) => Math.max(1, c - 1))}
-          className="flex h-5 w-5 items-center justify-center rounded border border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-surface)]"
-        >
-          −
-        </button>
-        <span className="w-5 text-center text-xs font-semibold">{count}</span>
-        <button
-          onClick={() => setCount((c) => Math.min(20, c + 1))}
-          className="flex h-5 w-5 items-center justify-center rounded border border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-surface)]"
-        >
-          +
-        </button>
+    <div className="chat-tray">
+      {/* Die buttons grid */}
+      <div className="chat-tray-grid">
+        {DICE_FACES.map((die) => {
+          const count = tray[die];
+          const isActive = count > 0;
+          return (
+            <button
+              key={die}
+              className={`chat-die-btn ${isActive ? 'chat-die-btn--active' : ''}`}
+              onClick={(e) => handleDieClick(die, e)}
+              onContextMenu={(e) => handleContextMenu(die, e)}
+              title={`Left-click to add d${die} · Right-click / Ctrl+Click to remove`}
+              aria-label={`d${die}: ${count} selected`}
+            >
+              <span className="chat-die-icon-wrap">{DIE_ICONS[die]}</span>
+              <span className="chat-die-label">d{die}</span>
+              {isActive && (
+                <span className="chat-die-count">{count}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Dice face buttons */}
-      <div className="flex flex-wrap gap-1">
-        {DICE_FACES.map((d) => (
+      {/* Notation preview + modifier + actions */}
+      <div className="chat-tray-controls">
+        {/* Notation preview */}
+        <div className="chat-tray-notation">
+          {canRoll ? (
+            <span className="chat-tray-notation-text">{notation || '—'}</span>
+          ) : (
+            <span className="chat-tray-notation-empty">Click dice to add</span>
+          )}
+        </div>
+
+        {/* Modifier input */}
+        <div className="chat-tray-mod">
+          <label className="chat-tray-mod-label" htmlFor="chat-modifier">
+            mod
+          </label>
+          <input
+            id="chat-modifier"
+            type="number"
+            value={modifier}
+            onChange={(e) => setModifier(parseInt(e.target.value, 10) || 0)}
+            className="chat-tray-mod-input"
+          />
+        </div>
+
+        {/* Actions */}
+        <div className="chat-tray-actions">
           <button
-            key={d}
-            onClick={() => setSelectedDie(d)}
-            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
-              selectedDie === d
-                ? 'bg-[var(--color-primary)] text-white'
-                : 'border border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-text)]'
-            }`}
+            onClick={handleClear}
+            className="chat-tray-clear"
+            disabled={!canRoll && modifier === 0}
+            title="Clear all dice"
           >
-            d{d}
+            Clear
           </button>
-        ))}
+          <button
+            onClick={handleRoll}
+            disabled={!canRoll}
+            className={`chat-tray-roll ${canRoll ? 'chat-tray-roll--ready' : ''}`}
+            title={canRoll ? `Roll ${notation}` : 'Select dice first'}
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+              <path d="M10 2a8 8 0 100 16A8 8 0 0010 2zm0 14a6 6 0 110-12 6 6 0 010 12zm-1-9h2v4h-2zm0 5h2v2h-2z"/>
+            </svg>
+            Roll
+          </button>
+        </div>
       </div>
-
-      {/* Modifier */}
-      <div className="flex items-center gap-1">
-        <span className="text-[10px] text-[var(--color-text-muted)]">mod</span>
-        <input
-          type="number"
-          value={modifier}
-          onChange={(e) => setModifier(parseInt(e.target.value, 10) || 0)}
-          className="h-5 w-12 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 text-center text-[10px] outline-none focus:border-[var(--color-primary)]"
-        />
-      </div>
-
-      {/* Roll button */}
-      <button
-        onClick={handleRoll}
-        className="ml-auto flex items-center gap-1 rounded-md bg-[var(--color-primary)] px-3 py-1 text-xs font-semibold text-white transition hover:bg-[var(--color-primary-hover)]"
-      >
-        🎲 Roll {count}d{selectedDie}
-        {modifier !== 0 && (modifier > 0 ? `+${modifier}` : modifier)}
-      </button>
     </div>
   );
 }
@@ -215,13 +317,14 @@ function ChatWidgetCollapsed({
     <button
       onClick={onClick}
       aria-label={`Open chat${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
-      className="relative flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 shadow-lg transition hover:bg-[var(--color-surface-alt)]"
+      className="chat-launcher"
     >
-      <span className="text-lg leading-none">💬</span>
-      <span className="text-sm font-medium text-[var(--color-text)]">Chat</span>
-
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-5 h-5 text-[var(--color-gold)]">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+      </svg>
+      <span className="chat-launcher-label">Chat</span>
       {unreadCount > 0 && (
-        <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow">
+        <span className="chat-launcher-badge">
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
       )}
@@ -233,15 +336,13 @@ function ChatWidgetCollapsed({
 
 const TAB_LABELS: Record<ChatTab, string> = {
   chat: 'Chat & Rolls',
-  combat: 'Combat',
-  rolls: 'Rolls Only',
+  combat: 'Combat Log',
+  rolls: 'Rolls',
 };
 
 interface ExpandedProps {
   messages: ChatMessage[];
   currentUser: string;
-  /** Called when the user sends a text message.  Receives content and the
-   *  client-generated pendingId used for optimistic-message reconciliation. */
   onSendMessage?: (content: string, pendingId: string) => void;
   onRoll?: (msg: ChatMessage) => void;
   onClose: () => void;
@@ -256,30 +357,16 @@ function ChatWidgetExpanded({
 }: ExpandedProps) {
   const [activeTab, setActiveTab] = useState<ChatTab>('chat');
   const [draft, setDraft] = useState('');
-  // `localMessages`: optimistic messages created before the server echo arrives.
-  // In server-managed mode (onSendMessage provided) the sender immediately sees their
-  // message while the echo is in-flight.  When the echo arrives it goes into the
-  // `messages` prop; the local copy is de-duped by exact `pendingId` match.
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  // Track which message IDs have already had their "not sent" timeout applied,
-  // so that re-runs of the timeout effect (triggered by localMessages.length
-  // changing when a new message is sent) never re-arm a timer for an already-
-  // failed message and never append " (not sent)" a second time.
   const timedOutIdsRef = useRef<Set<string>>(new Set());
 
-  // ── Timeout cleanup for failed optimistic messages ─────────────────────────
-  // If a server echo doesn't arrive within 15 s the optimistic copy is marked
-  // failed (visual pending indicator removed, message stays but goes dim).
   const OPTIMISTIC_TIMEOUT_MS = 15_000;
   useEffect(() => {
     if (localMessages.length === 0) return;
-
     const now = Date.now();
-    // Only arm timers for messages that have NOT already timed out.
     const pending = localMessages.filter((m) => !timedOutIdsRef.current.has(m.id));
     if (pending.length === 0) return;
-
     const timers = pending.map((m) => {
       const age = now - new Date(m.timestamp).getTime();
       const remaining = Math.max(0, OPTIMISTIC_TIMEOUT_MS - age);
@@ -292,51 +379,23 @@ function ChatWidgetExpanded({
         );
       }, remaining);
     });
-
     return () => timers.forEach((t) => window.clearTimeout(t));
-  // We intentionally only re-run when localMessages identity changes — not on
-  // every render — so the timeouts are stable until the array changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localMessages.length]);
 
-  // ── Prune confirmed optimistic messages from local state ───────────────────
-  // Once a server echo arrives with a matching `pendingId`, the optimistic
-  // local copy is no longer needed.  We purge it from `localMessages` state so
-  // the array doesn't grow unboundedly over the course of a session.
   const serverPendingIds = new Set(
     messages.flatMap((m) => (m.pendingId ? [m.pendingId] : [])),
   );
   useEffect(() => {
     if (localMessages.length === 0) return;
-
     const confirmedPendingIds = localMessages
       .flatMap((m) => (m.pendingId && serverPendingIds.has(m.pendingId) ? [m.pendingId] : []));
-
     if (confirmedPendingIds.length === 0) return;
-
-    if (import.meta.env.DEV) {
-      console.debug('[ChatWidget] pruning confirmed optimistic messages', {
-        confirmedPendingIds,
-        localPendingIds: localMessages.flatMap((m) => (m.pendingId ? [m.pendingId] : [])),
-        serverPendingIds: Array.from(serverPendingIds),
-      });
-    }
-
     setLocalMessages((prev) =>
       prev.filter((m) => !m.pendingId || !serverPendingIds.has(m.pendingId)),
     );
   }, [localMessages, serverPendingIds]);
 
-  // Merge external + local messages, de-duplicating optimistic entries.
-  //
-  // Primary dedup mechanism: `pendingId` exact match.
-  // When a server message has the same `pendingId` as a local optimistic copy
-  // the local copy is eclipsed.  This is deterministic — no time-window
-  // heuristics, no author+content key matching — so identical consecutive
-  // messages are handled correctly.
-  //
-  // Fallback: local messages whose `pendingId` is not present in any server
-  // message are kept (they are still in-flight or the timeout hasn't expired).
   const pendingLocal = localMessages.filter(
     (m) => !m.pendingId || !serverPendingIds.has(m.pendingId),
   );
@@ -344,16 +403,13 @@ function ChatWidgetExpanded({
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
 
-  // Filter by active tab.
-  // Chat tab includes roll results so players can see dice rolls inline with chat.
   const visibleMessages = allMessages.filter((m) => {
-    if (activeTab === 'chat') return m.type !== 'system'; // chat + rolls combined
+    if (activeTab === 'chat') return m.type !== 'system';
     if (activeTab === 'combat') return m.type === 'system';
     if (activeTab === 'rolls') return m.type === 'roll';
     return true;
   });
 
-  // Auto-scroll to bottom on new messages
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -363,28 +419,19 @@ function ChatWidgetExpanded({
   const handleSend = () => {
     const content = draft.trim();
     if (!content) return;
-
-    // Generate a stable correlation ID for this message.  This `pendingId` is
-    // stored on the optimistic local copy AND sent to the server so it can be
-    // echoed back.  When the echo arrives the dedup logic above finds the
-    // matching local copy by pendingId and eclipses it — no heuristics needed.
     const pendingId = crypto.randomUUID();
-    const optimisticId = `pending-${pendingId}`;
     const optimisticMsg: ChatMessage = {
-      id: optimisticId,
+      id: `pending-${pendingId}`,
       author: currentUser,
       timestamp: new Date().toISOString(),
       content,
       type: 'ooc',
       pendingId,
     };
-
     if (onSendMessage) {
-      // Server-managed: add optimistic copy; server echo replaces it via pendingId dedup.
       setLocalMessages((prev) => [...prev, optimisticMsg]);
       onSendMessage(content, pendingId);
     } else {
-      // Offline / demo mode: local only.
       setLocalMessages((prev) => [...prev, optimisticMsg]);
     }
     setDraft('');
@@ -401,61 +448,54 @@ function ChatWidgetExpanded({
         rollDetails: { notation, rolls, total, modifier },
       };
       if (onRoll) {
-        // Server-managed mode: delegate to the server.
-        // Do NOT call setPendingRoll here — the dice:roll broadcast from the
-        // server triggers the 3D animation on ALL clients (including the roller)
-        // so animation timing is identical everywhere.
         onRoll(msg);
       } else {
         setLocalMessages((prev) => [...prev, msg]);
-        setActiveTab('rolls');
+        setActiveTab('chat');
       }
     },
     [currentUser, onRoll],
   );
 
-  // Switch away from the combat-log tab when a new roll arrives so the player
-  // can see their result in the combined Chat & Rolls tab.
   const rollCount = allMessages.filter((m) => m.type === 'roll').length;
   const prevRollCountRef = useRef(0);
   useEffect(() => {
     if (rollCount > prevRollCountRef.current) {
-      if (activeTab === 'combat') {
-        setActiveTab('chat');
-      }
+      if (activeTab === 'combat') setActiveTab('chat');
     }
     prevRollCountRef.current = rollCount;
-  // activeTab is intentionally excluded: we only react to new rolls arriving,
-  // not to the user manually switching tabs.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rollCount]);
 
   return (
-    <div className="flex w-80 flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
+    <div className="chat-panel">
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-2">
-        <span className="text-sm font-semibold text-[var(--color-text)]">💬 Chat &amp; Dice</span>
+      <div className="chat-panel-header">
+        <div className="chat-panel-title">
+          <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-[var(--color-gold)]">
+            <path fillRule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd"/>
+          </svg>
+          <span>Chat &amp; Dice</span>
+        </div>
         <button
           onClick={onClose}
           aria-label="Minimize chat"
-          className="rounded p-0.5 text-lg leading-none text-[var(--color-text-muted)] hover:bg-[var(--color-border)] hover:text-[var(--color-text)]"
+          className="chat-panel-close"
           title="Minimize"
         >
-          ×
+          <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+            <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd"/>
+          </svg>
         </button>
       </div>
 
       {/* Tab bar */}
-      <div className="flex shrink-0 border-b border-[var(--color-border)]">
+      <div className="chat-tabs">
         {(Object.keys(TAB_LABELS) as ChatTab[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-1.5 text-[10px] font-medium transition ${
-              activeTab === tab
-                ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
-            }`}
+            className={`chat-tab ${activeTab === tab ? 'chat-tab--active' : ''}`}
           >
             {TAB_LABELS[tab]}
           </button>
@@ -463,18 +503,15 @@ function ChatWidgetExpanded({
       </div>
 
       {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="h-48 overflow-y-auto px-3 py-1.5"
-      >
+      <div ref={scrollRef} className="chat-messages">
         {visibleMessages.length === 0 ? (
-          <p className="py-4 text-center text-[10px] text-[var(--color-text-muted)]">
+          <p className="chat-messages-empty">
             {activeTab === 'chat' && 'No messages or rolls yet.'}
             {activeTab === 'combat' && 'No combat log entries yet.'}
             {activeTab === 'rolls' && 'No dice rolls yet.'}
           </p>
         ) : (
-          <div className="flex flex-col gap-0.5">
+          <div className="chat-messages-list">
             {visibleMessages.map((msg) => (
               <MessageBubble key={msg.id} msg={msg} currentUser={currentUser} />
             ))}
@@ -484,26 +521,25 @@ function ChatWidgetExpanded({
 
       {/* Text input (Chat tab only) */}
       {activeTab === 'chat' && (
-        <div className="flex shrink-0 items-center gap-2 border-t border-[var(--color-border)] px-3 py-1.5">
+        <div className="chat-input-row">
           <input
             type="text"
-            placeholder="Type a message…"
+            placeholder="Say something…"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs outline-none placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)]"
+            className="chat-input"
           />
-          <button
-            onClick={handleSend}
-            className="rounded-md bg-[var(--color-primary)] px-3 py-1 text-xs font-semibold text-white transition hover:bg-[var(--color-primary-hover)]"
-          >
-            Send
+          <button onClick={handleSend} className="chat-send-btn">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+              <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+            </svg>
           </button>
         </div>
       )}
 
-      {/* Dice roller (always visible) */}
-      <DiceRoller onRoll={handleRoll} />
+      {/* Dice tray (always visible) */}
+      <DiceTrayRoller onRoll={handleRoll} />
     </div>
   );
 }
@@ -511,29 +547,12 @@ function ChatWidgetExpanded({
 // ── Public ChatWidget ─────────────────────────────────────────────────────────
 
 export interface ChatWidgetProps {
-  /** All session messages (from the server / parent state). */
   messages?: ChatMessage[];
-  /** Current user's display name. */
   currentUser?: string;
-  /**
-   * Called when the user sends a text message.
-   * Receives the message content and the client-generated `pendingId` for
-   * optimistic-message reconciliation.
-   */
   onSendMessage?: (content: string, pendingId: string) => void;
-  /** Called when the user rolls dice (delegate to server). */
   onRoll?: (msg: ChatMessage) => void;
 }
 
-/**
- * Bottom-right chatbot-style widget.
- *
- * • Collapsed: shows a launcher button with an unread badge.
- * • Expanded: renders the full chat panel in a fixed-position popup.
- *
- * Mount once inside MapPage (always rendered), outside the openPanels guard so
- * it is independent from the dock toggle system.
- */
 export function ChatWidget({
   messages = [],
   currentUser = 'You',
@@ -541,30 +560,22 @@ export function ChatWidget({
   onRoll,
 }: ChatWidgetProps) {
   const { isOpen, unreadCount, toggle, markAsRead, incrementUnread } = useChatWidgetStore();
-
-  // Track the message count from the last render so we can detect new arrivals
   const prevMessageCountRef = useRef(messages.length);
 
-  // When a new message arrives while the widget is closed, increment unread
   useEffect(() => {
     if (!isOpen && messages.length > prevMessageCountRef.current) {
       const delta = messages.length - prevMessageCountRef.current;
-      for (let i = 0; i < delta; i++) {
-        incrementUnread();
-      }
+      for (let i = 0; i < delta; i++) incrementUnread();
     }
     prevMessageCountRef.current = messages.length;
   }, [messages.length, isOpen, incrementUnread]);
 
-  // When the widget is opened, clear the unread count
   useEffect(() => {
-    if (isOpen) {
-      markAsRead();
-    }
+    if (isOpen) markAsRead();
   }, [isOpen, markAsRead]);
 
   return (
-    <div className="fixed bottom-14 right-4 z-40 flex flex-col items-end gap-2">
+    <div className="chat-widget-root">
       {isOpen && (
         <ChatWidgetExpanded
           messages={messages}
@@ -574,7 +585,6 @@ export function ChatWidget({
           onClose={toggle}
         />
       )}
-
       <ChatWidgetCollapsed unreadCount={unreadCount} onClick={toggle} />
     </div>
   );
