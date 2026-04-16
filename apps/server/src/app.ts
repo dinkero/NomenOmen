@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyError } from 'fastify';
 import { ZodError } from 'zod';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync } from 'fs';
+import { mkdirSync, existsSync } from 'fs';
 
 import { env } from './config/index.js';
 import { AppError } from './utils/errors.js';
@@ -135,7 +135,6 @@ export async function buildApp(): Promise<FastifyInstance> {
   // ── Health check ───────────────────────────────────────────────────────────
 
   app.get('/health', async () => ({ status: 'ok' }));
-  app.get('/', async () => ({ status: 'ok' }));
 
   // ── API routes ─────────────────────────────────────────────────────────────
 
@@ -149,6 +148,27 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(mapsRoutes, { prefix: '/api/v1' });
   // Milestone 2: SRD read-only reference endpoints
   await app.register(srdRoutes, { prefix: '/api/v1/srd' });
+
+  // ── Serve React frontend (production build) ────────────────────────────────
+  // In production, serve the compiled client from apps/client/dist/.
+  // All non-API routes fall back to index.html for client-side routing.
+  const clientDist = resolve(__dirname, '..', '..', '..', 'apps', 'client', 'dist');
+  if (existsSync(clientDist)) {
+    await app.register(fastifyStatic, {
+      root: clientDist,
+      prefix: '/',
+      decorateReply: false,
+      index: 'index.html',
+    });
+
+    // SPA fallback — all unmatched routes return index.html
+    app.setNotFoundHandler((_request, reply) => {
+      reply.sendFile('index.html', clientDist);
+    });
+  } else {
+    // Dev fallback when client is not built
+    app.get('/', async () => ({ status: 'ok' }));
+  }
 
   return app;
 }
