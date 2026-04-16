@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyError } from 'fastify';
 import { ZodError } from 'zod';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync, existsSync } from 'fs';
+import { mkdirSync, existsSync, readFileSync } from 'fs';
 
 import { env } from './config/index.js';
 import { AppError } from './utils/errors.js';
@@ -163,17 +163,20 @@ export async function buildApp(): Promise<FastifyInstance> {
   // In production, serve the compiled client from apps/client/dist/.
   // All non-API routes fall back to index.html for client-side routing.
   const clientDist = resolve(__dirname, '..', '..', '..', 'apps', 'client', 'dist');
-  if (existsSync(clientDist)) {
+  const indexHtml = resolve(clientDist, 'index.html');
+  if (existsSync(clientDist) && existsSync(indexHtml)) {
     await app.register(fastifyStatic, {
       root: clientDist,
       prefix: '/',
       decorateReply: false,
       index: 'index.html',
+      wildcard: false,
     });
 
-    // SPA fallback — all unmatched routes return index.html
-    app.setNotFoundHandler((_request, reply) => {
-      return reply.sendFile('index.html');
+    // SPA fallback — serve index.html for all non-API, non-asset routes
+    app.setNotFoundHandler(async (_request, reply) => {
+      const html = readFileSync(indexHtml, 'utf-8');
+      return reply.code(200).type('text/html').send(html);
     });
   } else {
     // Dev fallback when client is not built
