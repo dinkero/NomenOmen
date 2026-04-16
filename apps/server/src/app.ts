@@ -135,6 +135,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // ── Health check ───────────────────────────────────────────────────────────
 
   app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/', async () => ({ status: 'ok' }));
 
   // ── API routes ─────────────────────────────────────────────────────────────
 
