@@ -146,6 +146,29 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   app.get('/health', async () => ({ status: 'ok' }));
 
+  // ── Browser/crawler automatic requests ────────────────────────────────────
+  // These paths are requested automatically by browsers, iOS, and crawlers on
+  // every page load. Without explicit routes they hit setNotFoundHandler and
+  // return 404 — which can trigger firewall block rules.
+
+  // favicon — return empty 204 (no content) so browsers stop asking for it
+  app.get('/favicon.ico', (_request, reply) => reply.code(204).send());
+
+  // Touch icons — iOS Safari requests these automatically
+  app.get('/apple-touch-icon.png', (_request, reply) => reply.code(204).send());
+  app.get('/apple-touch-icon-precomposed.png', (_request, reply) => reply.code(204).send());
+
+  // Web manifest — requested by PWA-capable browsers
+  app.get('/manifest.json', (_request, reply) => reply.code(204).send());
+
+  // robots.txt — crawlers and some infra tools
+  app.get('/robots.txt', (_request, reply) =>
+    reply.code(200).type('text/plain').send('User-agent: *\nDisallow:\n'),
+  );
+
+  // sitemap — occasional crawler request
+  app.get('/sitemap.xml', (_request, reply) => reply.code(204).send());
+
   // ── API routes ─────────────────────────────────────────────────────────────
 
   await app.register(authRoutes, { prefix: '/api/v1/auth' });
@@ -174,13 +197,15 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
 
     // SPA fallback — serve index.html for client-side routes.
-    // Requests for files with extensions (assets, favicon, etc.) get a real 404
-    // to avoid confusing reverse proxies / load balancer health checks.
+    // Requests for files with extensions that are not found (e.g. stale Vite
+    // chunks after a deploy) return 410 Gone instead of 404.
+    // Using 410 avoids triggering WAF/firewall rules that count 404 floods.
+    // Non-extension paths (SPA routes) always get 200 + index.html.
     app.setNotFoundHandler(async (request, reply) => {
       const url = request.url.split('?')[0];
       const hasExtension = /\.[a-zA-Z0-9]+$/.test(url);
       if (hasExtension) {
-        return reply.code(404).send({ statusCode: 404, error: 'Not Found' });
+        return reply.code(410).send({ statusCode: 410, error: 'Gone' });
       }
       const html = readFileSync(indexHtml, 'utf-8');
       return reply.code(200).type('text/html').send(html);
