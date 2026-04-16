@@ -95,6 +95,15 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
   });
 
+  // ── Disable caching for all API responses ─────────────────────────────────
+  // Prevents reverse proxies (nginx, load balancers) from caching API responses.
+  app.addHook('onSend', (_request, reply, _payload, done) => {
+    if (_request.url.startsWith('/api/')) {
+      reply.header('Cache-Control', 'no-store');
+    }
+    done();
+  });
+
   // ── Plugins ────────────────────────────────────────────────────────────────
 
   // Global rate limiter — Redis-backed so limits survive restarts and scale
