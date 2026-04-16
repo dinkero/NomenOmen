@@ -218,7 +218,7 @@ function AsiChooser({
                   marginBottom: '0.2rem',
                 }}
               >
-                {ABILITY_ABBREVIATIONS[ability]}
+                {ABILITY_ABBREVIATIONS[ability as keyof typeof ABILITY_ABBREVIATIONS]}
               </div>
               <div
                 style={{
