@@ -2,7 +2,7 @@
 // CharacterSheet — fantasy-redesigned full character sheet with tabbed panels
 // ---------------------------------------------------------------------------
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   ABILITY_NAMES,
   ABILITY_LABELS,
@@ -1062,8 +1062,8 @@ function SkillsPanel({
   const upsertSkillsMutation = useUpsertSkills(characterId);
   // Local optimistic state so clicks feel instant
   const [localSkills, setLocalSkills] = useState<CharacterSkill[]>(skills);
-  // Sync if server data changes
-  useMemo(() => {
+  // Sync when server data changes (e.g. after query invalidation)
+  useEffect(() => {
     setLocalSkills(skills);
   }, [skills]);
 
