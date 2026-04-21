@@ -57,6 +57,9 @@ function toCharacterDto(row: typeof characters.$inferSelect): Character {
     initiativeBonus: row.initiativeBonus,
     proficiencyBonus: row.proficiencyBonus,
     inspiration: row.inspiration,
+    deathSaveSuccesses: row.deathSaveSuccesses,
+    deathSaveFailures: row.deathSaveFailures,
+    heroicInspiration: row.heroicInspiration,
     portraitUrl: row.portraitUrl,
     notes: row.notes,
     source: row.source as CharacterSource,
@@ -328,6 +331,12 @@ export async function updateCharacter(
   if (input.proficiencyBonus !== undefined)
     characterUpdate.proficiencyBonus = input.proficiencyBonus;
   if (input.inspiration !== undefined) characterUpdate.inspiration = input.inspiration;
+  if (input.deathSaveSuccesses !== undefined)
+    characterUpdate.deathSaveSuccesses = Math.max(0, Math.min(3, input.deathSaveSuccesses));
+  if (input.deathSaveFailures !== undefined)
+    characterUpdate.deathSaveFailures = Math.max(0, Math.min(3, input.deathSaveFailures));
+  if (input.heroicInspiration !== undefined)
+    characterUpdate.heroicInspiration = input.heroicInspiration;
   if (input.notes !== undefined) characterUpdate.notes = input.notes;
   if (input.portraitUrl !== undefined) characterUpdate.portraitUrl = input.portraitUrl;
 

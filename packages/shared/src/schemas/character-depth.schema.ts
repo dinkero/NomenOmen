@@ -130,14 +130,14 @@ export const updateCurrenciesSchema = z
       CURRENCY_TYPES.map((c) => [c, z.number().int().min(0).optional()]),
     ) as Record<(typeof CURRENCY_TYPES)[number], z.ZodOptional<z.ZodNumber>>,
   )
-  .refine(
-    (obj) => Object.values(obj).some((v) => v !== undefined),
-    { message: 'At least one currency field must be provided' },
-  );
+  .refine((obj) => Object.values(obj).some((v) => v !== undefined), {
+    message: 'At least one currency field must be provided',
+  });
 
 // ── Features ───────────────────────────────────────────────────────────────
 
-const featureSourceSchema = z.enum(['class', 'race', 'feat', 'background']);
+// Source is a free-form string (e.g. "class", "race", "Fighter 5", "Tavern Brawler feat")
+const featureSourceSchema = z.string().max(100);
 
 export const characterFeatureEntitySchema = z.object({
   id: z.string().uuid(),
@@ -163,6 +163,7 @@ export const updateFeatureSchema = z.object({
   usesMax: z.number().int().min(1).optional(),
   description: z.string().optional(),
   recharge: rechargeTypeSchema.optional(),
+  source: featureSourceSchema.optional(),
 });
 
 // ── Items ──────────────────────────────────────────────────────────────────
@@ -197,12 +198,7 @@ export const updateItemSchema = z.object({
 
 // ── Attacks ────────────────────────────────────────────────────────────────
 
-const attackTypeSchema = z.enum([
-  'melee_weapon',
-  'ranged_weapon',
-  'melee_spell',
-  'ranged_spell',
-]);
+const attackTypeSchema = z.enum(['melee_weapon', 'ranged_weapon', 'melee_spell', 'ranged_spell']);
 
 const attackAbilitySchema = z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']);
 
@@ -238,19 +234,11 @@ export const createAttackSchema = z.object({
   notes: z.string().optional(),
 });
 
-export const updateAttackSchema = createAttackSchema
-  .omit({ itemId: true })
-  .partial();
+export const updateAttackSchema = createAttackSchema.omit({ itemId: true }).partial();
 
 // ── Proficiencies ──────────────────────────────────────────────────────────
 
-const proficiencyTypeSchema = z.enum([
-  'weapon',
-  'armor',
-  'tool',
-  'language',
-  'other',
-]);
+const proficiencyTypeSchema = z.enum(['weapon', 'armor', 'tool', 'language', 'other']);
 
 export const characterProficiencyEntitySchema = z.object({
   id: z.string().uuid(),
@@ -331,9 +319,7 @@ export const srdClassEntitySchema = z.object({
   armorProficiencies: z.array(z.string()),
   weaponProficiencies: z.array(z.string()),
   toolProficiencies: z.array(z.string()),
-  skillChoices: z
-    .object({ choose: z.number().int(), from: z.array(z.string()) })
-    .nullable(),
+  skillChoices: z.object({ choose: z.number().int(), from: z.array(z.string()) }).nullable(),
   spellcastingAbility: z.string().nullable(),
   isSpellcaster: z.boolean(),
   spellProgression: z.string(),

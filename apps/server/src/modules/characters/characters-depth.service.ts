@@ -82,6 +82,9 @@ function toCharacterDto(row: typeof characters.$inferSelect): Character {
     initiativeBonus: row.initiativeBonus,
     proficiencyBonus: row.proficiencyBonus,
     inspiration: row.inspiration,
+    deathSaveSuccesses: row.deathSaveSuccesses,
+    deathSaveFailures: row.deathSaveFailures,
+    heroicInspiration: row.heroicInspiration,
     portraitUrl: row.portraitUrl,
     notes: row.notes,
     source: row.source as CharacterSource,
@@ -1393,6 +1396,7 @@ export async function updateFeature(
   if (input.usesMax !== undefined) update.usesMax = input.usesMax;
   if (input.description !== undefined) update.description = input.description;
   if (input.recharge !== undefined) update.recharge = input.recharge;
+  if (input.source !== undefined) update.source = input.source;
 
   const [updated] = await db
     .update(characterFeatures)

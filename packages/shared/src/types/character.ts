@@ -36,6 +36,12 @@ export interface Character {
   initiativeBonus: number;
   proficiencyBonus: number;
   inspiration: boolean;
+  /** Death saving throw successes (0-3) */
+  deathSaveSuccesses: number;
+  /** Death saving throw failures (0-3) */
+  deathSaveFailures: number;
+  /** Heroic Inspiration (D&D 5.5e 2024 — max 1 at a time) */
+  heroicInspiration: boolean;
   portraitUrl: string | null;
   notes: string | null;
   source: CharacterSource;
@@ -106,6 +112,9 @@ export interface UpdateCharacterInput {
   initiativeBonus?: number;
   proficiencyBonus?: number;
   inspiration?: boolean;
+  deathSaveSuccesses?: number;
+  deathSaveFailures?: number;
+  heroicInspiration?: boolean;
   notes?: string;
   /** Portrait as a data URL (base64) or external URL. Null clears it. */
   portraitUrl?: string | null;

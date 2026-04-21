@@ -39,6 +39,12 @@ export interface ParsedAttack {
   notes?: string;
 }
 
+export interface ParsedSkillProficiency {
+  skillName: string;
+  proficient: boolean;
+  expertise: boolean;
+}
+
 export interface ParsedCharacterPreview {
   name: string | null;
   race: string | null;
@@ -70,6 +76,8 @@ export interface ParsedCharacterPreview {
     wisdom: boolean;
     charisma: boolean;
   };
+  /** Extracted skill proficiencies (proficient/expertise per skill) */
+  skillProficiencies: ParsedSkillProficiency[];
   /** Extracted spells from the spellbook page */
   spells: ParsedSpell[];
   /** Extracted features/traits text blocks */
@@ -112,7 +120,10 @@ function extractName(text: string): string | null {
   const match = text.match(/character\s+name[\s:]+([A-Za-z][A-Za-z' -]{1,48})/i);
   if (match?.[1]) return match[1].trim();
   // Fallback: first non-empty line that looks like a name (2 words, title case)
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
   for (const line of lines.slice(0, 10)) {
     if (/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(line)) return line;
   }
@@ -131,9 +142,15 @@ function extractBackground(text: string): string | null {
 
 function extractAlignment(text: string): string | null {
   const alignments = [
-    'Lawful Good', 'Neutral Good', 'Chaotic Good',
-    'Lawful Neutral', 'True Neutral', 'Chaotic Neutral',
-    'Lawful Evil', 'Neutral Evil', 'Chaotic Evil',
+    'Lawful Good',
+    'Neutral Good',
+    'Chaotic Good',
+    'Lawful Neutral',
+    'True Neutral',
+    'Chaotic Neutral',
+    'Lawful Evil',
+    'Neutral Evil',
+    'Chaotic Evil',
   ];
   for (const a of alignments) {
     if (text.toLowerCase().includes(a.toLowerCase())) return a;
@@ -150,9 +167,20 @@ function extractClassName(text: string): string | null {
   }
 
   const classes = [
-    'Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter',
-    'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer',
-    'Warlock', 'Wizard', 'Blood Hunter',
+    'Artificer',
+    'Barbarian',
+    'Bard',
+    'Cleric',
+    'Druid',
+    'Fighter',
+    'Monk',
+    'Paladin',
+    'Ranger',
+    'Rogue',
+    'Sorcerer',
+    'Warlock',
+    'Wizard',
+    'Blood Hunter',
   ];
   for (const cls of classes) {
     if (new RegExp(`\\b${cls}\\b`, 'i').test(text)) return cls;
@@ -169,12 +197,12 @@ function extractIntField(text: string, pattern: RegExp): number | null {
 
 function extractAbilityScores(text: string): ParsedCharacterPreview['abilityScores'] {
   return {
-    strength:     extractIntField(text, /strength[\s:]+(\d+)/i),
-    dexterity:    extractIntField(text, /dexterity[\s:]+(\d+)/i),
+    strength: extractIntField(text, /strength[\s:]+(\d+)/i),
+    dexterity: extractIntField(text, /dexterity[\s:]+(\d+)/i),
     constitution: extractIntField(text, /constitution[\s:]+(\d+)/i),
     intelligence: extractIntField(text, /intelligence[\s:]+(\d+)/i),
-    wisdom:       extractIntField(text, /wisdom[\s:]+(\d+)/i),
-    charisma:     extractIntField(text, /charisma[\s:]+(\d+)/i),
+    wisdom: extractIntField(text, /wisdom[\s:]+(\d+)/i),
+    charisma: extractIntField(text, /charisma[\s:]+(\d+)/i),
   };
 }
 
@@ -205,10 +233,7 @@ function computeConfidence(preview: ParsedCharacterPreview): number {
  * Accepts raw text extracted from a PDF buffer (or the filename as fallback).
  * Returns a ParsedCharacterPreview.
  */
-export function parseCharacterSheetText(
-  text: string,
-  fileName: string,
-): ParsedCharacterPreview {
+export function parseCharacterSheetText(text: string, fileName: string): ParsedCharacterPreview {
   const warnings: string[] = [];
 
   const name = extractName(text);
@@ -229,13 +254,13 @@ export function parseCharacterSheetText(
   // Level can come from "Level: 5" or "Warlock 5" format (class + level)
   const level =
     extractIntField(text, /(?:^|\s)level[\s:]+(\d+)/im) ??
-    extractIntField(text, /(?:class|warlock|wizard|fighter|rogue|cleric|bard|druid|paladin|ranger|barbarian|monk|sorcerer|warlock|artificer)\s+(\d+)/i);
+    extractIntField(
+      text,
+      /(?:class|warlock|wizard|fighter|rogue|cleric|bard|druid|paladin|ranger|barbarian|monk|sorcerer|warlock|artificer)\s+(\d+)/i,
+    );
   if (!level) warnings.push('Could not extract level from PDF');
 
-  const experiencePoints = extractIntField(
-    text,
-    /(?:experience\s+points?|exp|xp)[\s:]+(\d+)/i,
-  );
+  const experiencePoints = extractIntField(text, /(?:experience\s+points?|exp|xp)[\s:]+(\d+)/i);
 
   const hitPointsMax = extractIntField(
     text,
@@ -251,9 +276,7 @@ export function parseCharacterSheetText(
     .filter(([, v]) => v === null)
     .map(([k]) => k);
   if (missingAbilities.length > 0) {
-    warnings.push(
-      `Could not extract ability scores: ${missingAbilities.join(', ')}`,
-    );
+    warnings.push(`Could not extract ability scores: ${missingAbilities.join(', ')}`);
   }
 
   const preview: ParsedCharacterPreview = {
@@ -270,7 +293,15 @@ export function parseCharacterSheetText(
     proficiencyBonus: null,
     initiativeBonus: null,
     abilityScores,
-    saveProficiencies: { strength: false, dexterity: false, constitution: false, intelligence: false, wisdom: false, charisma: false },
+    saveProficiencies: {
+      strength: false,
+      dexterity: false,
+      constitution: false,
+      intelligence: false,
+      wisdom: false,
+      charisma: false,
+    },
+    skillProficiencies: [],
     spells: [],
     features: [],
     items: [],
@@ -440,7 +471,8 @@ export async function createImportJobFromFields(
         name: spellName,
         source: fields.get(`spellSource${i}`) ?? undefined,
         level: getSpellLevel(i),
-        prepared: fields.get(`spellPrepared${i}`) === 'P' || fields.get(`spellPrepared${i}`) === 'O',
+        prepared:
+          fields.get(`spellPrepared${i}`) === 'P' || fields.get(`spellPrepared${i}`) === 'O',
       });
     }
 
@@ -452,7 +484,7 @@ export async function createImportJobFromFields(
       if (!slotHeader || !slotHeader.toLowerCase().includes('pact')) continue;
       // Parse "2 Pact OO" → total=2, level comes from header level
       const countMatch = slotHeader.match(/^(\d+)/);
-      const headerLevel = headerLevels.find(h => h.idx === hi)?.level ?? 0;
+      const headerLevel = headerLevels.find((h) => h.idx === hi)?.level ?? 0;
       if (countMatch?.[1]) {
         pactSlots.push({ level: headerLevel || 3, total: parseInt(countMatch[1], 10) });
       }
@@ -484,7 +516,7 @@ export async function createImportJobFromFields(
         damage: fields.get('Wpn1 Damage') ?? '',
         notes: notes1 || undefined,
       });
-      (void rangeMatch1); // stored in notes for display
+      void rangeMatch1; // stored in notes for display
     }
     for (let i = 2; i <= 10; i++) {
       const wName = fields.get(`Wpn Name ${i}`);
@@ -511,8 +543,8 @@ export async function createImportJobFromFields(
       // Split on lines starting with "* FeatureName" (feature markers)
       const featureChunks = mergedFeatureText
         .split(/(?=\n\*\s+[A-Z])/g)
-        .map(chunk => chunk.trim())
-        .filter(chunk => {
+        .map((chunk) => chunk.trim())
+        .filter((chunk) => {
           if (!chunk) return false;
           // Filter out chunks that are just section headers (=== ... ===) with no content
           const withoutHeaders = chunk.replace(/===.*===/g, '').trim();
@@ -531,7 +563,13 @@ export async function createImportJobFromFields(
         const category = sections[i]?.trim();
         const items = sections[i + 1]?.trim();
         if (category && items) {
-          proficiencies.push(`${category}: ${items.split('\n').map(l => l.trim()).filter(Boolean).join(', ')}`);
+          proficiencies.push(
+            `${category}: ${items
+              .split('\n')
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .join(', ')}`,
+          );
         }
       }
     }
@@ -559,8 +597,16 @@ export async function createImportJobFromFields(
       speed: speedNum,
       proficiencyBonus: profBonus,
       initiativeBonus: initBonus,
-      abilityScores: { strength: str, dexterity: dex, constitution: con, intelligence: int, wisdom: wis, charisma: cha },
+      abilityScores: {
+        strength: str,
+        dexterity: dex,
+        constitution: con,
+        intelligence: int,
+        wisdom: wis,
+        charisma: cha,
+      },
       saveProficiencies,
+      skillProficiencies: [], // D&D Beyond PDF skill extraction not yet implemented
       spells,
       features,
       items,
@@ -631,8 +677,11 @@ export async function createImportJobFromHeroDiaryJson(
     const level: number | null = primaryClass?.level ?? null;
 
     // Ability scores
-    const abilities: Array<{ name: string; score: number; skills: Array<{ name: string; skillLevel: string }> }> =
-      c.abilities?.values ?? [];
+    const abilities: Array<{
+      name: string;
+      score: number;
+      skills: Array<{ name: string; skillLevel: string }>;
+    }> = c.abilities?.values ?? [];
     const getAbility = (aName: string) =>
       abilities.find((a) => a.name.toLowerCase() === aName.toLowerCase())?.score ?? null;
 
@@ -646,7 +695,9 @@ export async function createImportJobFromHeroDiaryJson(
     // Save proficiencies from ability.skills where name === "Saving Throws"
     const getSaveProficient = (aName: string) => {
       const ab = abilities.find((a) => a.name.toLowerCase() === aName.toLowerCase());
-      return ab?.skills.find((s) => s.name === 'Saving Throws')?.skillLevel === 'proficient' ?? false;
+      return (
+        ab?.skills.find((s) => s.name === 'Saving Throws')?.skillLevel === 'proficient' ?? false
+      );
     };
     const saveProficiencies = {
       strength: getSaveProficient('Strength'),
@@ -691,14 +742,73 @@ export async function createImportJobFromHeroDiaryJson(
     if (rawProf.tools?.length) proficiencies.push(`Tools: ${rawProf.tools.join(', ')}`);
     if (rawProf.languages?.length) proficiencies.push(`Languages: ${rawProf.languages.join(', ')}`);
 
-    // ── Features ─────────────────────────────────────────────────────
-    // HeroDiary doesn't export features in text form in this version, but
-    // we can pull resources as features/traits
-    const features: string[] = [];
-    const rawResources: Array<{ name: string }> = c.resources ?? [];
-    if (rawResources.length > 0) {
-      features.push('=== CLASS RESOURCES ===\n' + rawResources.map((r) => `• ${r.name}`).join('\n'));
+    // ── Skill proficiencies ───────────────────────────────────────────
+    // HeroDiary stores skills under each ability block.
+    // Map HeroDiary skill names to canonical D&D 5e skill names.
+    const HERO_DIARY_SKILL_MAP: Record<string, string> = {
+      Acrobatics: 'Acrobatics',
+      'Animal Handling': 'Animal_Handling',
+      Arcana: 'Arcana',
+      Athletics: 'Athletics',
+      Deception: 'Deception',
+      History: 'History',
+      Insight: 'Insight',
+      Intimidation: 'Intimidation',
+      Investigation: 'Investigation',
+      Medicine: 'Medicine',
+      Nature: 'Nature',
+      Perception: 'Perception',
+      Performance: 'Performance',
+      Persuasion: 'Persuasion',
+      Religion: 'Religion',
+      'Sleight of Hand': 'Sleight_of_Hand',
+      Stealth: 'Stealth',
+      Survival: 'Survival',
+    };
+    const skillProficiencies: ParsedSkillProficiency[] = [];
+    for (const ab of abilities) {
+      for (const sk of ab.skills ?? []) {
+        if (sk.name === 'Saving Throws') continue;
+        const canonical = HERO_DIARY_SKILL_MAP[sk.name];
+        if (!canonical) continue;
+        if (sk.skillLevel === 'proficient' || sk.skillLevel === 'expertise') {
+          skillProficiencies.push({
+            skillName: canonical,
+            proficient: true,
+            expertise: sk.skillLevel === 'expertise',
+          });
+        }
+      }
     }
+
+    // ── Features & actions ────────────────────────────────────────────
+    // HeroDiary actions array contains bonus actions and reactions too.
+    const features: string[] = [];
+    const rawActions: Array<{ name: string; description?: string; type?: string }> =
+      c.actions ?? [];
+    const rawResources: Array<{ name: string }> = c.resources ?? [];
+
+    // Group actions by type for readability
+    const actionsStr = rawActions
+      .map((a) => `* ${a.name}${a.description ? '\n' + a.description : ''}`)
+      .join('\n\n');
+    if (actionsStr) features.push(actionsStr);
+
+    if (rawResources.length > 0) {
+      features.push(
+        '=== CLASS RESOURCES ===\n' + rawResources.map((r) => `• ${r.name}`).join('\n'),
+      );
+    }
+
+    // ── Spells from HeroDiary ─────────────────────────────────────────
+    // HeroDiary may export spells under c.spellbook or c.spells
+    const rawSpells: Array<{ name: string; level?: number; prepared?: boolean }> =
+      c.spellbook?.spells ?? c.spells ?? [];
+    const hdSpells: ParsedSpell[] = rawSpells.map((s) => ({
+      name: s.name,
+      level: s.level ?? 0,
+      prepared: s.prepared ?? false,
+    }));
 
     const preview: ParsedCharacterPreview = {
       name,
@@ -713,9 +823,17 @@ export async function createImportJobFromHeroDiaryJson(
       speed: speedWalk,
       proficiencyBonus: null,
       initiativeBonus: c.initiative ?? null,
-      abilityScores: { strength: str, dexterity: dex, constitution: con, intelligence: int, wisdom: wis, charisma: cha },
+      abilityScores: {
+        strength: str,
+        dexterity: dex,
+        constitution: con,
+        intelligence: int,
+        wisdom: wis,
+        charisma: cha,
+      },
       saveProficiencies,
-      spells: [], // spellcasting not in this JSON export
+      skillProficiencies,
+      spells: hdSpells,
       features,
       items,
       attacks: [],
@@ -746,10 +864,7 @@ export async function createImportJobFromHeroDiaryJson(
  * Get an existing job by ID.
  * Returns null if the job does not exist.
  */
-export function getImportJob(
-  userId: string,
-  jobId: string,
-): PdfImportJob | null {
+export function getImportJob(userId: string, jobId: string): PdfImportJob | null {
   const job = jobStore.get(jobId);
   if (!job) return null;
   if (job.userId !== userId) return null; // do not leak other users' jobs
@@ -809,12 +924,12 @@ export async function confirmImportJob(
   const armorClass = overrides.armorClass ?? p.armorClass ?? undefined;
 
   const mergedAbilityScores = {
-    strength: (overrides.abilityScores?.strength ?? p.abilityScores.strength ?? 10),
-    dexterity: (overrides.abilityScores?.dexterity ?? p.abilityScores.dexterity ?? 10),
-    constitution: (overrides.abilityScores?.constitution ?? p.abilityScores.constitution ?? 10),
-    intelligence: (overrides.abilityScores?.intelligence ?? p.abilityScores.intelligence ?? 10),
-    wisdom: (overrides.abilityScores?.wisdom ?? p.abilityScores.wisdom ?? 10),
-    charisma: (overrides.abilityScores?.charisma ?? p.abilityScores.charisma ?? 10),
+    strength: overrides.abilityScores?.strength ?? p.abilityScores.strength ?? 10,
+    dexterity: overrides.abilityScores?.dexterity ?? p.abilityScores.dexterity ?? 10,
+    constitution: overrides.abilityScores?.constitution ?? p.abilityScores.constitution ?? 10,
+    intelligence: overrides.abilityScores?.intelligence ?? p.abilityScores.intelligence ?? 10,
+    wisdom: overrides.abilityScores?.wisdom ?? p.abilityScores.wisdom ?? 10,
+    charisma: overrides.abilityScores?.charisma ?? p.abilityScores.charisma ?? 10,
   };
 
   // Create the character via the existing service
@@ -846,6 +961,36 @@ export async function confirmImportJob(
   }
 
   const characterId = result.character.id;
+
+  // ── Fix class level in character_classes (createCharacter defaults to 1) ──
+  if (level !== undefined && level > 1 && className) {
+    try {
+      const db = (await import('../../db/index.js')).getDb();
+      const dbModule = await import('../../db/index.js');
+      const { eq } = await import('drizzle-orm');
+      await db
+        .update(dbModule.characterClasses)
+        .set({ level })
+        .where(eq(dbModule.characterClasses.characterId, characterId));
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  // ── Skill proficiencies ─────────────────────────────────────────────────
+  if (p.skillProficiencies.length > 0) {
+    try {
+      await depthService.upsertSkills(userId, characterId, {
+        skills: p.skillProficiencies.map((sp) => ({
+          skillName: sp.skillName,
+          proficient: sp.proficient,
+          expertise: sp.expertise,
+        })),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
 
   // ── Spells — look up by name in the SRD, then add to character ──────────
   if (p.spells.length > 0) {
@@ -882,7 +1027,11 @@ export async function confirmImportJob(
     // Extract a clean name from the beginning of the block
     // Patterns: "* Feature Name • Source\nDescription"  or plain text
     const nameMatch = trimmed.match(/^\*?\s*([^\n•]+?)(?:\s+•[^\n]*)?(?:\n|$)/);
-    const featureName = nameMatch?.[1]?.trim().replace(/^[|=\s*]+/, '').replace(/[|=\s*]+$/, '') ?? trimmed.slice(0, 80);
+    const featureName =
+      nameMatch?.[1]
+        ?.trim()
+        .replace(/^[|=\s*]+/, '')
+        .replace(/[|=\s*]+$/, '') ?? trimmed.slice(0, 80);
     if (!featureName || featureName.length < 2) continue;
     // The rest is the description
     const featureDesc = trimmed.slice(trimmed.indexOf('\n') + 1).trim() || undefined;
@@ -972,17 +1121,20 @@ export async function confirmImportJob(
       try {
         const db = (await import('../../db/index.js')).getDb();
         const { characterCurrencies } = await import('../../db/index.js');
-        await db.insert(characterCurrencies).values({
-          characterId,
-          copper: cp,
-          silver: sp,
-          electrum: ep,
-          gold: gp,
-          platinum: pp,
-        }).onConflictDoUpdate({
-          target: [characterCurrencies.characterId],
-          set: { copper: cp, silver: sp, electrum: ep, gold: gp, platinum: pp },
-        });
+        await db
+          .insert(characterCurrencies)
+          .values({
+            characterId,
+            copper: cp,
+            silver: sp,
+            electrum: ep,
+            gold: gp,
+            platinum: pp,
+          })
+          .onConflictDoUpdate({
+            target: [characterCurrencies.characterId],
+            set: { copper: cp, silver: sp, electrum: ep, gold: gp, platinum: pp },
+          });
       } catch {
         // Skip entirely
       }

@@ -12,7 +12,7 @@ import type { CurrencyType } from '../constants/currencies.js';
 /** One skill entry per character per skill. */
 export interface CharacterSkill {
   characterId: string;
-  skillName: string;   // matches SkillName constant
+  skillName: string; // matches SkillName constant
   proficient: boolean;
   expertise: boolean;
 }
@@ -93,7 +93,7 @@ export interface CharacterFeature {
   characterId: string;
   name: string;
   description: string | null;
-  /** "class" | "race" | "feat" | "background" */
+  /** Free-form source label (e.g. "class", "race", "Fighter 5") */
   source: string | null;
   /** null = unlimited uses */
   usesMax: number | null;
@@ -301,6 +301,7 @@ export interface UpdateFeatureInput {
   usesMax?: number;
   description?: string;
   recharge?: RechargeType;
+  source?: string;
 }
 
 export interface AddItemInput {

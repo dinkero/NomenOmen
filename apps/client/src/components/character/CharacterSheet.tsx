@@ -2,7 +2,7 @@
 // CharacterSheet — fantasy-redesigned full character sheet with tabbed panels
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   ABILITY_NAMES,
   ABILITY_LABELS,
@@ -34,6 +34,8 @@ import type {
   CreateResourceInput,
   CreateFeatureInput,
   AddItemInput,
+  UpsertSkillsInput,
+  AddSpellInput,
 } from '../../types';
 import {
   useUpdateCharacter,
@@ -54,6 +56,8 @@ import {
   useUpdateItem,
   useDeleteItem,
   useDeleteProficiency,
+  useUpsertSkills,
+  useAddSpell,
 } from '../../hooks/useCharacters';
 import { formatModifier } from '../../utils/format';
 import { ApiRequestError } from '../../services/api';
@@ -170,6 +174,11 @@ export function CharacterSheet({
   const [hpTemp, setHpTemp] = useState(character.hitPointsTemp);
   const [ac, setAc] = useState(character.armorClass);
   const [notes, setNotes] = useState(character.notes ?? '');
+  // Initiative: auto-calculated from DEX mod + any stored bonus override.
+  // If initiativeBonus === 0 and DEX mod differs, treat stored value as unset.
+  const dexMod = abilityModifier(abilityScores.dexterity);
+  const displayInitiative = character.initiativeBonus !== 0 ? character.initiativeBonus : dexMod;
+  const [initiativeBonus, setInitiativeBonus] = useState(character.initiativeBonus);
 
   const updateMutation = useUpdateCharacter();
   const shortRestMutation = useShortRest(character.id);
@@ -185,6 +194,7 @@ export function CharacterSheet({
     if (hpMax !== character.hitPointsMax) input.hitPointsMax = hpMax;
     if (hpTemp !== character.hitPointsTemp) input.hitPointsTemp = hpTemp;
     if (ac !== character.armorClass) input.armorClass = ac;
+    if (initiativeBonus !== character.initiativeBonus) input.initiativeBonus = initiativeBonus;
     if (notes !== (character.notes ?? '')) input.notes = notes || undefined;
     if (Object.keys(input).length > 0) {
       try {
@@ -491,8 +501,16 @@ export function CharacterSheet({
               },
               {
                 label: 'Init',
-                value: formatModifier(character.initiativeBonus),
-                editEl: null,
+                value: formatModifier(displayInitiative),
+                editEl: editing ? (
+                  <input
+                    type="number"
+                    value={initiativeBonus}
+                    onChange={(e) => setInitiativeBonus(Number(e.target.value))}
+                    style={{ ...S.input, width: 60, textAlign: 'center', padding: '0.25rem' }}
+                    title="Override initiative bonus (default: DEX modifier)"
+                  />
+                ) : null,
                 color: 'var(--color-primary-hover)',
               },
               {
@@ -658,6 +676,7 @@ export function CharacterSheet({
         )}
         {activeTab === 'skills' && (
           <SkillsPanel
+            characterId={character.id}
             abilityScores={abilityScores}
             skills={skills}
             proficiencyBonus={character.proficiencyBonus}
@@ -724,6 +743,23 @@ function StatsPanel({
   abilityScores: CharacterAbilityScores;
   character: Character;
 }) {
+  const updateMutation = useUpdateCharacter();
+
+  const handleDeathSave = (type: 'success' | 'failure', value: number) => {
+    updateMutation.mutate({
+      id: character.id,
+      input: type === 'success' ? { deathSaveSuccesses: value } : { deathSaveFailures: value },
+    });
+  };
+
+  const handleHeroicInspiration = (value: boolean) => {
+    updateMutation.mutate({ id: character.id, input: { heroicInspiration: value } });
+  };
+
+  const isDying = character.hitPointsCurrent <= 0;
+  const isStable = character.deathSaveSuccesses >= 3;
+  const isDead = character.deathSaveFailures >= 3;
+
   return (
     <div>
       <PanelSection title="Ability Scores" icon="◆">
@@ -832,6 +868,151 @@ function StatsPanel({
           </div>
         </PanelSection>
       )}
+
+      {/* ── Death Saving Throws (always visible but most relevant when HP=0) ── */}
+      <PanelSection
+        title="Death Saving Throws"
+        icon={isDead ? '☠' : isStable ? '♥' : isDying ? '⚠' : '♡'}
+      >
+        {isDead && (
+          <p
+            style={{
+              color: 'var(--color-danger)',
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.8rem',
+              marginBottom: '0.75rem',
+            }}
+          >
+            3 failures — character is dead.
+          </p>
+        )}
+        {isStable && !isDead && (
+          <p
+            style={{
+              color: 'var(--color-success)',
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.8rem',
+              marginBottom: '0.75rem',
+            }}
+          >
+            Stable — 3 successes.
+          </p>
+        )}
+        <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap' }}>
+          {/* Successes */}
+          <div>
+            <div style={{ ...S.sectionLabel, marginBottom: '0.5rem' }}>Successes</div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  onClick={() =>
+                    handleDeathSave('success', character.deathSaveSuccesses >= n ? n - 1 : n)
+                  }
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    border: `2px solid ${character.deathSaveSuccesses >= n ? 'var(--color-success)' : 'var(--color-border)'}`,
+                    background:
+                      character.deathSaveSuccesses >= n ? 'var(--color-success)' : 'transparent',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s',
+                  }}
+                  title={`${character.deathSaveSuccesses >= n ? 'Remove' : 'Add'} success ${n}`}
+                />
+              ))}
+            </div>
+          </div>
+          {/* Failures */}
+          <div>
+            <div style={{ ...S.sectionLabel, marginBottom: '0.5rem' }}>Failures</div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  onClick={() =>
+                    handleDeathSave('failure', character.deathSaveFailures >= n ? n - 1 : n)
+                  }
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    border: `2px solid ${character.deathSaveFailures >= n ? 'var(--color-danger)' : 'var(--color-border)'}`,
+                    background:
+                      character.deathSaveFailures >= n ? 'var(--color-danger)' : 'transparent',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s',
+                  }}
+                  title={`${character.deathSaveFailures >= n ? 'Remove' : 'Add'} failure ${n}`}
+                />
+              ))}
+            </div>
+          </div>
+          {/* Reset button */}
+          <div style={{ alignSelf: 'flex-end' }}>
+            <button
+              onClick={() => {
+                updateMutation.mutate({
+                  id: character.id,
+                  input: { deathSaveSuccesses: 0, deathSaveFailures: 0 },
+                });
+              }}
+              className="btn-fantasy-ghost"
+              style={{ fontSize: '0.72rem', padding: '0.3rem 0.7rem' }}
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      </PanelSection>
+
+      {/* ── Heroic Inspiration ── */}
+      <PanelSection title="Heroic Inspiration" icon="✦">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+          <button
+            onClick={() => handleHeroicInspiration(!character.heroicInspiration)}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              border: `2px solid ${character.heroicInspiration ? 'var(--color-gold)' : 'var(--color-border)'}`,
+              background: character.heroicInspiration
+                ? 'radial-gradient(circle, var(--color-gold) 0%, rgba(201,168,76,0.3) 100%)'
+                : 'var(--color-surface)',
+              cursor: 'pointer',
+              fontSize: '1.25rem',
+              transition: 'all 0.2s ease',
+              boxShadow: character.heroicInspiration ? '0 0 12px rgba(201,168,76,0.5)' : 'none',
+            }}
+            title={
+              character.heroicInspiration ? 'Use Heroic Inspiration' : 'Grant Heroic Inspiration'
+            }
+          >
+            ✦
+          </button>
+          <div>
+            <div
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: '0.85rem',
+                color: character.heroicInspiration ? 'var(--color-gold)' : 'var(--color-text-dim)',
+              }}
+            >
+              {character.heroicInspiration ? 'Inspired!' : 'No Inspiration'}
+            </div>
+            <div
+              style={{
+                fontSize: '0.7rem',
+                color: 'var(--color-text-dim)',
+                fontFamily: 'var(--font-body)',
+              }}
+            >
+              Click to toggle. Use before any d20 roll.
+            </div>
+          </div>
+        </div>
+      </PanelSection>
     </div>
   );
 }
@@ -868,15 +1049,25 @@ function StatChip({ label, value }: { label: string; value: string }) {
 // ── Skills Panel ──────────────────────────────────────────────────────────────
 
 function SkillsPanel({
+  characterId,
   abilityScores,
   skills,
   proficiencyBonus,
 }: {
+  characterId: string;
   abilityScores: CharacterAbilityScores;
   skills: CharacterSkill[];
   proficiencyBonus: number;
 }) {
-  const skillMap = Object.fromEntries(skills.map((s) => [s.skillName, s])) as Record<
+  const upsertSkillsMutation = useUpsertSkills(characterId);
+  // Local optimistic state so clicks feel instant
+  const [localSkills, setLocalSkills] = useState<CharacterSkill[]>(skills);
+  // Sync if server data changes
+  useMemo(() => {
+    setLocalSkills(skills);
+  }, [skills]);
+
+  const skillMap = Object.fromEntries(localSkills.map((s) => [s.skillName, s])) as Record<
     string,
     CharacterSkill
   >;
@@ -889,8 +1080,67 @@ function SkillsPanel({
     charisma: abilityScores.charisma,
   };
 
+  // Cycle: none → proficient → expertise → none
+  const handleToggleSkill = (skillName: string) => {
+    const entry = skillMap[skillName];
+    const proficient = entry?.proficient ?? false;
+    const expertise = entry?.expertise ?? false;
+
+    let newProficient = false;
+    let newExpertise = false;
+    if (!proficient && !expertise) {
+      newProficient = true;
+    } else if (proficient && !expertise) {
+      newProficient = true;
+      newExpertise = true;
+    } else {
+      // both → back to none
+    }
+
+    // Optimistic update
+    setLocalSkills((prev) => {
+      const existing = prev.find((s) => s.skillName === skillName);
+      if (existing) {
+        return prev.map((s) =>
+          s.skillName === skillName
+            ? { ...s, proficient: newProficient, expertise: newExpertise }
+            : s,
+        );
+      }
+      return [
+        ...prev,
+        { characterId, skillName, proficient: newProficient, expertise: newExpertise },
+      ];
+    });
+
+    // Build full skills array for upsert
+    const updatedSkills = SKILL_NAMES.map((sn) => {
+      if (sn === skillName) {
+        return { skillName: sn, proficient: newProficient, expertise: newExpertise };
+      }
+      const e = skillMap[sn];
+      return {
+        skillName: sn,
+        proficient: e?.proficient ?? false,
+        expertise: e?.expertise ?? false,
+      };
+    });
+    upsertSkillsMutation.mutate({ skills: updatedSkills } as UpsertSkillsInput);
+  };
+
   return (
     <PanelSection title="Skills" icon="◈">
+      <p
+        style={{
+          marginBottom: '0.5rem',
+          fontSize: '0.68rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.08em',
+          color: 'var(--color-text-dim)',
+        }}
+      >
+        Click dot to toggle: none → proficient → expertise → none
+      </p>
       <div
         style={{
           display: 'grid',
@@ -919,14 +1169,23 @@ function SkillsPanel({
                 padding: '0.5rem 0.75rem',
                 borderRadius: 6,
                 transition: 'background 0.15s ease',
+                cursor: 'pointer',
               }}
               className="skill-row"
+              onClick={() => handleToggleSkill(skillName)}
+              title={
+                expertise
+                  ? 'Expertise — click to remove'
+                  : proficient
+                    ? 'Proficient — click for expertise'
+                    : 'Not proficient — click to add'
+              }
             >
               <span
                 style={{
                   width: 10,
                   height: 10,
-                  borderRadius: '50%',
+                  borderRadius: expertise ? '0%' : '50%',
                   border: `1px solid ${expertise ? 'var(--color-gold)' : proficient ? 'var(--color-primary)' : 'var(--color-border)'}`,
                   background: expertise
                     ? 'var(--color-gold)'
@@ -935,6 +1194,7 @@ function SkillsPanel({
                       : 'transparent',
                   flexShrink: 0,
                   display: 'inline-block',
+                  transition: 'all 0.15s ease',
                 }}
               />
               <span
@@ -966,7 +1226,11 @@ function SkillsPanel({
                   fontFamily: 'var(--font-display)',
                   width: 32,
                   textAlign: 'right',
-                  color: proficient ? 'var(--color-primary-hover)' : 'var(--color-text)',
+                  color: expertise
+                    ? 'var(--color-gold)'
+                    : proficient
+                      ? 'var(--color-primary-hover)'
+                      : 'var(--color-text)',
                 }}
               >
                 {formatModifier(bonus)}
@@ -984,7 +1248,7 @@ function SkillsPanel({
           color: 'var(--color-text-dim)',
         }}
       >
-        ● Proficient &nbsp;◆ Expertise (gold)
+        ● Proficient &nbsp;◆ Expertise (gold square)
       </p>
     </PanelSection>
   );
@@ -1487,6 +1751,33 @@ function SpellsPanel({
 }) {
   const removeSpellMutation = useRemoveSpell(characterId);
   const updateSlotMutation = useUpdateSpellSlot(characterId);
+  const addSpellMutation = useAddSpell(characterId);
+
+  const [showSpellSearch, setShowSpellSearch] = useState(false);
+  const [spellSearchQuery, setSpellSearchQuery] = useState('');
+
+  const alreadyAddedIds = useMemo(() => new Set(spells.map((s) => s.spellId)), [spells]);
+
+  // Filter SRD spells by search query (within the already-loaded map from parent)
+  const filteredSrdSpells = useMemo(() => {
+    if (!spellSearchQuery.trim()) return [];
+    const q = spellSearchQuery.toLowerCase();
+    return Object.values(srdSpellMap)
+      .filter((s) => s.name.toLowerCase().includes(q) && !alreadyAddedIds.has(s.id))
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
+      .slice(0, 15);
+  }, [spellSearchQuery, srdSpellMap, alreadyAddedIds]);
+
+  const handleAddSpell = async (spellId: string) => {
+    const input: AddSpellInput = {
+      spellId,
+      prepared: false,
+      inSpellbook: true,
+      known: true,
+    };
+    await addSpellMutation.mutateAsync(input);
+    setSpellSearchQuery('');
+  };
 
   const slotMap = Object.fromEntries(spellSlots.map((s) => [s.slotLevel, s])) as Record<
     number,
@@ -1601,6 +1892,107 @@ function SpellsPanel({
       )}
 
       <PanelSection title="Spellbook" icon="◈">
+        {/* ── Add spell inline search ── */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <input
+              placeholder="Search for a spell to add…"
+              value={spellSearchQuery}
+              onChange={(e) => {
+                setSpellSearchQuery(e.target.value);
+                setShowSpellSearch(true);
+              }}
+              onFocus={() => setShowSpellSearch(true)}
+              style={{ ...S.input, flex: 1 }}
+            />
+            {spellSearchQuery && (
+              <button
+                onClick={() => {
+                  setSpellSearchQuery('');
+                  setShowSpellSearch(false);
+                }}
+                className="btn-fantasy-ghost"
+                style={{ fontSize: '0.75rem', padding: '0.4rem 0.7rem', flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          {showSpellSearch && filteredSrdSpells.length > 0 && (
+            <div
+              style={{
+                ...S.card,
+                padding: '0.5rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.25rem',
+                maxHeight: 280,
+                overflowY: 'auto',
+              }}
+            >
+              {filteredSrdSpells.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => handleAddSpell(s.id)}
+                  disabled={addSpellMutation.isPending}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    padding: '0.375rem 0.625rem',
+                    borderRadius: 5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.625rem',
+                    color: 'var(--color-text)',
+                    fontSize: '0.85rem',
+                    fontFamily: 'var(--font-ui)',
+                    transition: 'background 0.1s',
+                  }}
+                  className="skill-row"
+                >
+                  <span
+                    style={{
+                      fontSize: '0.65rem',
+                      fontFamily: 'var(--font-display)',
+                      color: 'var(--color-text-dim)',
+                      minWidth: 48,
+                    }}
+                  >
+                    {s.level === 0 ? 'Cantrip' : `Lv ${s.level}`}
+                  </span>
+                  <span style={{ flex: 1 }}>{s.name}</span>
+                  {s.school && (
+                    <span
+                      style={{
+                        fontSize: '0.6rem',
+                        color: 'var(--color-text-dim)',
+                        fontFamily: 'var(--font-display)',
+                        letterSpacing: '0.08em',
+                      }}
+                    >
+                      {s.school}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          {showSpellSearch && spellSearchQuery && filteredSrdSpells.length === 0 && (
+            <p
+              style={{
+                fontSize: '0.8rem',
+                color: 'var(--color-text-dim)',
+                fontFamily: 'var(--font-body)',
+                padding: '0.25rem 0',
+              }}
+            >
+              No spells found.
+            </p>
+          )}
+        </div>
+
         {levels.length === 0 ? (
           <p
             style={{
@@ -1610,7 +2002,7 @@ function SpellsPanel({
               fontStyle: 'italic',
             }}
           >
-            No spells in spellbook. Use the SRD Spell Browser to add spells.
+            No spells in spellbook yet. Search above to add spells.
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>

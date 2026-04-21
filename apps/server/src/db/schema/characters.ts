@@ -38,16 +38,18 @@ export const characters = pgTable(
     initiativeBonus: integer('initiative_bonus').notNull().default(0),
     proficiencyBonus: integer('proficiency_bonus').notNull().default(2),
     inspiration: boolean('inspiration').notNull().default(false),
+    /** Death saving throw successes (0-3) */
+    deathSaveSuccesses: integer('death_save_successes').notNull().default(0),
+    /** Death saving throw failures (0-3) */
+    deathSaveFailures: integer('death_save_failures').notNull().default(0),
+    /** Heroic Inspiration (D&D 5.5e 2024 — max 1) */
+    heroicInspiration: boolean('heroic_inspiration').notNull().default(false),
     portraitUrl: text('portrait_url'),
     notes: text('notes'),
     /** TEXT column: 'manual' | 'pdf_import' */
     source: text('source').notNull().default('manual'),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('characters_user_id_idx').on(t.userId)],
 );
