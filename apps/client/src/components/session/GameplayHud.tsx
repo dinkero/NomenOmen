@@ -1028,6 +1028,7 @@ function SpellsTab({
   srdSpellMap,
   spellSlots,
   onCastSpell,
+  onSpellSlotChange,
   onRollDice,
   abilityScores,
   spellcastingAbility,
@@ -1037,6 +1038,7 @@ function SpellsTab({
   srdSpellMap: Record<string, SrdSpell>;
   spellSlots: CharacterSpellSlot[];
   onCastSpell?: (spellId: string, slotLevel: number) => void;
+  onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
   onRollDice?: (notation: string, label: string) => void;
   abilityScores?: CharacterAbilityScores;
   spellcastingAbility?: string;
@@ -1077,7 +1079,9 @@ function SpellsTab({
     setPickerSpellId((prev) => (prev === spell.spellId ? null : spell.spellId));
   };
 
-  if (active.length === 0)
+  const activeSlots = spellSlots.filter((s) => s.total > 0);
+
+  if (active.length === 0 && activeSlots.length === 0)
     return (
       <div className="hud-tab-content">
         <p className="hud-empty">No prepared spells</p>
@@ -1086,6 +1090,57 @@ function SpellsTab({
 
   return (
     <div className="hud-tab-content">
+      {/* Spell slots */}
+      {activeSlots.length > 0 && (
+        <>
+          <SectionLabel>Spell Slots</SectionLabel>
+          <div className="hud-slots">
+            {activeSlots.map((slot) => {
+              const remaining = slot.total - slot.used;
+              return (
+                <div key={slot.slotLevel} className="hud-slot-row">
+                  <span className="hud-slot-level">{slot.slotLevel}</span>
+                  <div className="hud-pips">
+                    {Array.from({ length: slot.total }).map((_, i) => {
+                      const filled = i < remaining;
+                      if (onSpellSlotChange) {
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            disabled={isMutating}
+                            title={
+                              filled
+                                ? `Level ${slot.slotLevel} — click to expend`
+                                : `Level ${slot.slotLevel} — right-click to restore`
+                            }
+                            className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`}
+                            onClick={() =>
+                              filled && onSpellSlotChange(slot.slotLevel, slot.used + 1)
+                            }
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              if (!filled)
+                                onSpellSlotChange(slot.slotLevel, Math.max(0, slot.used - 1));
+                            }}
+                          />
+                        );
+                      }
+                      return (
+                        <span key={i} className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`} />
+                      );
+                    })}
+                    <span className="hud-slot-count">
+                      {remaining}/{slot.total}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {active.length > 0 && <Divider />}
+        </>
+      )}
       {levels.map((lvl, li) => (
         <div key={lvl}>
           {li > 0 && <Divider />}
@@ -1613,7 +1668,9 @@ export function GameplayHud({
   // Tab visibility
   const hasCombat =
     attacks.length > 0 || spellSlots.some((s) => s.total > 0) || resources.length > 0;
-  const hasSpells = spells.some((s) => s.prepared || s.known || s.alwaysPrepared);
+  const hasSpells =
+    spells.some((s) => s.prepared || s.known || s.alwaysPrepared) ||
+    spellSlots.some((s) => s.total > 0);
   const hasInventory = items.length > 0 || currencies !== undefined || !!onAddItem;
 
   const tabs: TabConfig[] = [
@@ -1710,6 +1767,7 @@ export function GameplayHud({
                 srdSpellMap={srdSpellMap}
                 spellSlots={spellSlots}
                 onCastSpell={onCastSpell}
+                onSpellSlotChange={onSpellSlotChange}
                 onRollDice={onRollDice}
                 abilityScores={abilityScores}
                 spellcastingAbility={spellcastingAbility}
