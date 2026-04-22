@@ -44,6 +44,12 @@ export const characters = pgTable(
     deathSaveFailures: integer('death_save_failures').notNull().default(0),
     /** Heroic Inspiration (D&D 5.5e 2024 — max 1) */
     heroicInspiration: boolean('heroic_inspiration').notNull().default(false),
+    /** JSONB: string[] — damage types the character is resistant to */
+    resistances: jsonb('resistances').notNull().default([]),
+    /** JSONB: string[] — damage types the character is vulnerable to */
+    vulnerabilities: jsonb('vulnerabilities').notNull().default([]),
+    /** JSONB: string[] — damage types + conditions the character is immune to */
+    immunities: jsonb('immunities').notNull().default([]),
     portraitUrl: text('portrait_url'),
     notes: text('notes'),
     /** TEXT column: 'manual' | 'pdf_import' */

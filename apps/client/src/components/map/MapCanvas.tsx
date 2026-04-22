@@ -121,6 +121,7 @@ export function MapCanvas({
   drawingCallbacks,
   incomingPings = [],
   onTokenHover,
+  tokenHpMap,
 }: MapCanvasProps) {
   // Flips to `true` once the async PixiJS `app.init()` promise resolves and all
   // layers (token, fog, wall, etc.) have been created and added to the stage.
@@ -1092,6 +1093,16 @@ export function MapCanvas({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerTokenId, isDm, pixiReady]);
+
+  // ── Fast-path HP bar updates ─────────────────────────────────────────────
+  // When tokenHpMap changes (DM edits HP or socket broadcasts hp_update),
+  // only redraw the HP bar graphics — skip the full token sync to avoid
+  // triggering an expensive visibility polygon recompute.
+  useEffect(() => {
+    if (!tokenLayerRef.current || !tokenHpMap) return;
+    tokenLayerRef.current.updateHpBars(tokenHpMap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokenHpMap]);
 
   // Keep FogLayer role mode in sync with live auth/session state.
   // The layer is created once per map.id; if isDm flips after reconnect/auth

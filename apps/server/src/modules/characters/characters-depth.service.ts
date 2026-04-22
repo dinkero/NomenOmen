@@ -85,6 +85,9 @@ function toCharacterDto(row: typeof characters.$inferSelect): Character {
     deathSaveSuccesses: row.deathSaveSuccesses,
     deathSaveFailures: row.deathSaveFailures,
     heroicInspiration: row.heroicInspiration,
+    resistances: (row.resistances as string[]) ?? [],
+    vulnerabilities: (row.vulnerabilities as string[]) ?? [],
+    immunities: (row.immunities as string[]) ?? [],
     portraitUrl: row.portraitUrl,
     notes: row.notes,
     source: row.source as CharacterSource,
@@ -180,6 +183,7 @@ function toFeatureDto(row: typeof characterFeatures.$inferSelect): CharacterFeat
     usesMax: row.usesMax ?? null,
     usesRemaining: row.usesRemaining ?? null,
     recharge: row.recharge as CharacterFeature['recharge'],
+    actionType: (row.actionType ?? null) as CharacterFeature['actionType'],
   };
 }
 
@@ -1368,6 +1372,7 @@ export async function createFeature(
       usesMax: input.usesMax ?? null,
       usesRemaining: input.usesMax ?? null,
       recharge: input.recharge ?? 'none',
+      actionType: input.actionType ?? null,
     })
     .returning();
 
@@ -1397,6 +1402,7 @@ export async function updateFeature(
   if (input.description !== undefined) update.description = input.description;
   if (input.recharge !== undefined) update.recharge = input.recharge;
   if (input.source !== undefined) update.source = input.source;
+  if ('actionType' in input) update.actionType = (input.actionType as string | null) ?? null;
 
   const [updated] = await db
     .update(characterFeatures)

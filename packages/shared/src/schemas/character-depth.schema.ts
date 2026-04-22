@@ -13,6 +13,7 @@ import { SPELL_SOURCES } from '../constants/spells.js';
 // ── Reusable primitives ────────────────────────────────────────────────────
 
 const rechargeTypeSchema = z.enum(RECHARGE_TYPES);
+const actionTypeSchema = z.enum(['action', 'bonus_action', 'reaction', 'passive'] as const);
 const spellSourceSchema = z.enum(SPELL_SOURCES);
 
 // ── Skills ─────────────────────────────────────────────────────────────────
@@ -156,6 +157,7 @@ export const createFeatureSchema = z.object({
   source: featureSourceSchema.optional(),
   usesMax: z.number().int().min(1).optional(),
   recharge: rechargeTypeSchema.default('none'),
+  actionType: actionTypeSchema.optional(),
 });
 
 export const updateFeatureSchema = z.object({
@@ -164,6 +166,7 @@ export const updateFeatureSchema = z.object({
   description: z.string().optional(),
   recharge: rechargeTypeSchema.optional(),
   source: featureSourceSchema.optional(),
+  actionType: actionTypeSchema.nullable().optional(),
 });
 
 // ── Items ──────────────────────────────────────────────────────────────────

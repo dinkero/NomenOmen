@@ -221,6 +221,16 @@ export class TokenSprite extends Container {
     this.zIndex = token.zIndex;
   }
 
+  /**
+   * Fast-path HP bar update — only redraws the HP bar graphic.
+   * Avoids the full _render() cycle for minimal latency.
+   */
+  setHp(hp: TokenHpBar | undefined) {
+    this._token = { ...this._token, hp };
+    const wPx = (this._token.width ?? 1) * this._cellPx;
+    this._renderHpBar(hp, wPx);
+  }
+
   /** Move the sprite to a raw world-pixel position (pivot-aware). */
   moveTo(worldX: number, worldY: number) {
     const wPx = (this._token.width ?? 1) * this._cellPx;
@@ -290,7 +300,9 @@ export class TokenSprite extends Container {
       // We re-draw the arcs every frame only when there are active conditions
       // (cheap — just a few arc calls). This avoids rotating the Graphics
       // object (which would orbit it around the wrong origin).
-      const activeConditions = getActiveConditionObjects((this._token.conditions as string[]) ?? []);
+      const activeConditions = getActiveConditionObjects(
+        (this._token.conditions as string[]) ?? [],
+      );
       if (activeConditions.length > 0) {
         const rotPhase = (elapsed % CONDITION_ROTATE_PERIOD_MS) / CONDITION_ROTATE_PERIOD_MS;
         this._conditionPhase = rotPhase * Math.PI * 2;
@@ -415,8 +427,8 @@ export class TokenSprite extends Container {
     const conditions = getActiveConditionObjects((this._token.conditions as string[]) ?? []);
     if (conditions.length === 0) return;
 
-    const arcRadius = r + 8;   // distance from center to arc midpoint
-    const arcWidth = 5;        // stroke width of each arc
+    const arcRadius = r + 8; // distance from center to arc midpoint
+    const arcWidth = 5; // stroke width of each arc
     const gapAngle = conditions.length > 1 ? 0.15 : 0; // radians gap between arcs
     const totalAngle = Math.PI * 2;
     const arcAngle = (totalAngle - gapAngle * conditions.length) / conditions.length;

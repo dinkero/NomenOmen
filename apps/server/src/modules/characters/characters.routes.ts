@@ -46,6 +46,12 @@ interface UpdateCharacterBody {
   initiativeBonus?: number;
   proficiencyBonus?: number;
   inspiration?: boolean;
+  deathSaveSuccesses?: number;
+  deathSaveFailures?: number;
+  heroicInspiration?: boolean;
+  resistances?: string[];
+  vulnerabilities?: string[];
+  immunities?: string[];
   notes?: string;
   abilityScores?: {
     strength?: number;

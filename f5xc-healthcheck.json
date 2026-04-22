@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "nomenomen-healthcheck",
+    "namespace": "a-dorosz",
+    "labels": {
+      "app": "nomenomen",
+      "env": "production"
+    },
+    "annotations": {
+      "description": "Health check for NomenOmen Fastify server /health endpoint"
+    },
+    "disable": false
+  },
+  "spec": {
+    "http_health_check": {
+      "use_origin_server_name": {},
+      "path": "/health",
+      "use_http2": false,
+      "headers": {},
+      "expected_status_codes": ["200"]
+    },
+    "timeout": 5,
+    "interval": 15,
+    "unhealthy_threshold": 3,
+    "healthy_threshold": 2,
+    "jitter_percent": 20
+  }
+}

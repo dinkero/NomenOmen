@@ -161,6 +161,7 @@ export { WS_EVENTS } from './realtime.js';
 // ── Character depth (Milestone 2) ──────────────────────────────────────────
 
 export type {
+  ActionType,
   CharacterSkill,
   CharacterSpell,
   CharacterSpellSlot,

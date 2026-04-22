@@ -189,6 +189,20 @@ export class TokenLayer extends Container {
     }
   }
 
+  /**
+   * Fast-path HP bar update — updates only the HP bar graphic for each token
+   * in the provided map, without triggering a full sync()/render cycle.
+   * Call this when tokenHpMap changes to avoid expensive full redraws.
+   */
+  updateHpBars(hpMap: Record<string, { current: number; max: number; temp?: number }>) {
+    for (const [tokenId, hp] of Object.entries(hpMap)) {
+      const sprite = this._sprites.get(tokenId);
+      if (sprite) {
+        sprite.setHp({ current: hp.current, max: hp.max, temp: hp.temp ?? 0 });
+      }
+    }
+  }
+
   /** Returns the id of the currently selected token, or null. */
   getSelectedId(): string | null {
     return this._selectedId;

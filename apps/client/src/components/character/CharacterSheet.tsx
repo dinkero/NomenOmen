@@ -36,6 +36,7 @@ import type {
   AddItemInput,
   UpsertSkillsInput,
   AddSpellInput,
+  ActionType,
 } from '../../types';
 import {
   useUpdateCharacter,
@@ -143,6 +144,191 @@ function PanelSection({
         />
       </div>
       {children}
+    </div>
+  );
+}
+
+// ── AC Calculator component ────────────────────────────────────────────────────
+
+type AcArmorType = 'unarmored' | 'light' | 'medium' | 'heavy' | 'special' | 'manual';
+
+function computeAc(type: AcArmorType, armorBase: number, dexMod: number, bonusMod: number): number {
+  switch (type) {
+    case 'unarmored':
+      return 10 + dexMod;
+    case 'light':
+      return armorBase + dexMod;
+    case 'medium':
+      return armorBase + Math.min(dexMod, 2);
+    case 'heavy':
+      return armorBase;
+    case 'special':
+      return armorBase + bonusMod;
+    case 'manual':
+      return armorBase;
+  }
+}
+
+function AcCalculator({
+  abilityScores,
+  character,
+  onApply,
+}: {
+  abilityScores: CharacterAbilityScores;
+  character: Character;
+  onApply: (ac: number) => void;
+}) {
+  const [type, setType] = useState<AcArmorType>('manual');
+  const [armorBase, setArmorBase] = useState(character.armorClass);
+  const [bonusMod, setBonusMod] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  const dexMod = abilityModifier(abilityScores.dexterity);
+  const computed = computeAc(type, armorBase, dexMod, bonusMod);
+
+  const needsArmorBase = type !== 'unarmored';
+  const needsBonusMod = type === 'special';
+
+  const AC_TYPE_LABELS: Record<AcArmorType, string> = {
+    unarmored: `Unarmored (10 + DEX)`,
+    light: `Light Armor (armor + DEX)`,
+    medium: `Medium Armor (armor + DEX max+2)`,
+    heavy: `Heavy Armor (armor only)`,
+    special: `Special (armor + custom mod)`,
+    manual: `Manual override`,
+  };
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        style={{
+          background: open ? 'rgba(124,92,191,0.15)' : 'rgba(124,92,191,0.06)',
+          border: '1px solid rgba(124,92,191,0.3)',
+          borderRadius: 6,
+          color: 'var(--color-primary)',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.1em',
+          padding: '0.2rem 0.6rem',
+          cursor: 'pointer',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {open ? '▲ AC Calc' : '▼ AC Calc'}
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '100%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 100,
+            marginTop: 6,
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 10,
+            padding: '1rem',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+            width: 260,
+          }}
+        >
+          <p style={{ ...S.sectionLabel, marginBottom: '0.6rem' }}>AC Calculator</p>
+
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value as AcArmorType)}
+            style={{ ...S.input, marginBottom: '0.5rem' }}
+          >
+            {(Object.keys(AC_TYPE_LABELS) as AcArmorType[]).map((k) => (
+              <option key={k} value={k}>
+                {AC_TYPE_LABELS[k]}
+              </option>
+            ))}
+          </select>
+
+          {needsArmorBase && (
+            <div style={{ marginBottom: '0.5rem' }}>
+              <label
+                style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--color-text-dim)',
+                  display: 'block',
+                  marginBottom: 3,
+                }}
+              >
+                {type === 'manual' ? 'AC Value' : 'Armor Base AC'}
+              </label>
+              <input
+                type="number"
+                value={armorBase}
+                onChange={(e) => setArmorBase(Number(e.target.value))}
+                style={{ ...S.input }}
+                min={0}
+                max={30}
+              />
+            </div>
+          )}
+
+          {needsBonusMod && (
+            <div style={{ marginBottom: '0.5rem' }}>
+              <label
+                style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--color-text-dim)',
+                  display: 'block',
+                  marginBottom: 3,
+                }}
+              >
+                Additional modifier (e.g. CON for Barbarian)
+              </label>
+              <input
+                type="number"
+                value={bonusMod}
+                onChange={(e) => setBonusMod(Number(e.target.value))}
+                style={{ ...S.input }}
+              />
+            </div>
+          )}
+
+          {type !== 'manual' && (
+            <div
+              style={{
+                marginBottom: '0.75rem',
+                padding: '0.4rem 0.6rem',
+                background: 'var(--color-bg)',
+                borderRadius: 6,
+                fontSize: '0.82rem',
+                color: 'var(--color-text-muted)',
+                fontFamily: 'var(--font-display)',
+              }}
+            >
+              {type === 'unarmored' && `10 + DEX(${dexMod > 0 ? '+' : ''}${dexMod}) = `}
+              {type === 'light' && `${armorBase} + DEX(${dexMod > 0 ? '+' : ''}${dexMod}) = `}
+              {type === 'medium' &&
+                `${armorBase} + DEX(${Math.min(dexMod, 2) > 0 ? '+' : ''}${Math.min(dexMod, 2)}) = `}
+              {type === 'heavy' && `${armorBase} = `}
+              {type === 'special' && `${armorBase} + ${bonusMod} = `}
+              <strong style={{ color: 'var(--color-success)' }}>{computed}</strong>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onApply(computed);
+              setOpen(false);
+            }}
+            className="btn-fantasy"
+            style={{ width: '100%', fontSize: '0.78rem', padding: '0.4rem' }}
+          >
+            Apply AC = {computed}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -485,20 +671,53 @@ export function CharacterSheet({
                 )}
               </div>
             )}
-            {[
-              {
-                label: 'AC',
-                value: editing ? null : String(character.armorClass),
-                editEl: editing ? (
+            {/* AC card — has its own calculator button in edit mode */}
+            <div
+              style={{
+                ...S.card,
+                minWidth: 60,
+                textAlign: 'center',
+                padding: '0.75rem',
+                position: 'relative',
+              }}
+            >
+              <div style={S.sectionLabel}>AC</div>
+              {editing ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
                   <input
                     type="number"
                     value={ac}
                     onChange={(e) => setAc(Number(e.target.value))}
                     style={{ ...S.input, width: 60, textAlign: 'center', padding: '0.25rem' }}
                   />
-                ) : null,
-                color: 'var(--color-success)',
-              },
+                  <AcCalculator
+                    abilityScores={abilityScores}
+                    character={character}
+                    onApply={(val) => setAc(val)}
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    fontSize: '1.25rem',
+                    fontWeight: 700,
+                    color: 'var(--color-success)',
+                    fontFamily: 'var(--font-display)',
+                  }}
+                >
+                  {character.armorClass}
+                </div>
+              )}
+            </div>
+
+            {[
               {
                 label: 'Init',
                 value: formatModifier(displayInitiative),
@@ -687,6 +906,7 @@ export function CharacterSheet({
             characterId={character.id}
             attacks={attacks}
             resources={resources}
+            features={features}
             abilityScores={abilityScores}
             proficiencyBonus={character.proficiencyBonus}
           />
@@ -1013,7 +1233,217 @@ function StatsPanel({
           </div>
         </div>
       </PanelSection>
+
+      {/* ── Resistances, Vulnerabilities, Immunities ── */}
+      <ResistancesSection
+        character={character}
+        onUpdate={(patch) => updateMutation.mutate({ id: character.id, input: patch })}
+      />
     </div>
+  );
+}
+
+const DAMAGE_TYPES = [
+  'acid',
+  'bludgeoning',
+  'cold',
+  'fire',
+  'force',
+  'lightning',
+  'necrotic',
+  'piercing',
+  'poison',
+  'psychic',
+  'radiant',
+  'slashing',
+  'thunder',
+];
+const CONDITION_NAMES = [
+  'blinded',
+  'charmed',
+  'deafened',
+  'exhaustion',
+  'frightened',
+  'grappled',
+  'incapacitated',
+  'invisible',
+  'paralyzed',
+  'petrified',
+  'poisoned',
+  'prone',
+  'restrained',
+  'stunned',
+  'unconscious',
+];
+
+function ResistancesSection({
+  character,
+  onUpdate,
+}: {
+  character: Character;
+  onUpdate: (patch: {
+    resistances?: string[];
+    vulnerabilities?: string[];
+    immunities?: string[];
+  }) => void;
+}) {
+  const [newRes, setNewRes] = useState('');
+  const [newVuln, setNewVuln] = useState('');
+  const [newImm, setNewImm] = useState('');
+
+  const addTo = (field: 'resistances' | 'vulnerabilities' | 'immunities', value: string) => {
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed) return;
+    const current = character[field] ?? [];
+    if (current.includes(trimmed)) return;
+    onUpdate({ [field]: [...current, trimmed] });
+  };
+
+  const removeFrom = (field: 'resistances' | 'vulnerabilities' | 'immunities', value: string) => {
+    const current = character[field] ?? [];
+    onUpdate({ [field]: current.filter((v) => v !== value) });
+  };
+
+  const SECTION_CONFIG = [
+    {
+      field: 'resistances' as const,
+      label: 'Resistances',
+      color: 'var(--color-success)',
+      newVal: newRes,
+      setNewVal: setNewRes,
+    },
+    {
+      field: 'vulnerabilities' as const,
+      label: 'Vulnerabilities',
+      color: 'var(--color-danger)',
+      newVal: newVuln,
+      setNewVal: setNewVuln,
+    },
+    {
+      field: 'immunities' as const,
+      label: 'Immunities',
+      color: 'var(--color-gold)',
+      newVal: newImm,
+      setNewVal: setNewImm,
+    },
+  ];
+
+  const hasAny =
+    (character.resistances?.length ?? 0) +
+      (character.vulnerabilities?.length ?? 0) +
+      (character.immunities?.length ?? 0) >
+    0;
+
+  return (
+    <PanelSection title="Resistances & Immunities" icon="◈">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {SECTION_CONFIG.map(({ field, label, color, newVal, setNewVal }) => (
+          <div key={field}>
+            <div
+              style={{
+                fontSize: '0.6rem',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.2em',
+                color,
+                textTransform: 'uppercase' as const,
+                marginBottom: '0.5rem',
+              }}
+            >
+              {label}
+            </div>
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.5rem' }}
+            >
+              {(character[field] ?? []).length === 0 ? (
+                <span
+                  style={{
+                    fontSize: '0.78rem',
+                    color: 'var(--color-text-dim)',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  None
+                </span>
+              ) : (
+                (character[field] ?? []).map((v) => (
+                  <span
+                    key={v}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      padding: '0.15rem 0.6rem',
+                      borderRadius: 999,
+                      background: `${color}15`,
+                      border: `1px solid ${color}40`,
+                      fontSize: '0.75rem',
+                      fontFamily: 'var(--font-display)',
+                      color,
+                      letterSpacing: '0.04em',
+                      textTransform: 'capitalize' as const,
+                    }}
+                  >
+                    {v}
+                    <button
+                      onClick={() => removeFrom(field, v)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color,
+                        opacity: 0.6,
+                        padding: 0,
+                        fontSize: '0.65rem',
+                        lineHeight: 1,
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <select
+                value={newVal}
+                onChange={(e) => setNewVal(e.target.value)}
+                style={{ ...S.input, flex: 1 }}
+              >
+                <option value="">+ Add {label.slice(0, -1)}</option>
+                {[...DAMAGE_TYPES, ...(field === 'immunities' ? CONDITION_NAMES : [])].map((t) => (
+                  <option key={t} value={t} style={{ textTransform: 'capitalize' }}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  addTo(field, newVal);
+                  setNewVal('');
+                }}
+                disabled={!newVal}
+                className="btn-fantasy-ghost"
+                style={{ fontSize: '0.75rem', padding: '0.3rem 0.6rem', flexShrink: 0 }}
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        ))}
+        {!hasAny && (
+          <p
+            style={{
+              fontSize: '0.78rem',
+              color: 'var(--color-text-dim)',
+              fontStyle: 'italic',
+              fontFamily: 'var(--font-body)',
+            }}
+          >
+            No resistances, vulnerabilities, or immunities configured.
+          </p>
+        )}
+      </div>
+    </PanelSection>
   );
 }
 
@@ -1256,16 +1686,32 @@ function SkillsPanel({
 
 // ── Combat Panel ──────────────────────────────────────────────────────────────
 
+const ACTION_TYPE_LABELS: Record<ActionType, string> = {
+  action: 'Action',
+  bonus_action: 'Bonus Action',
+  reaction: 'Reaction',
+  passive: 'Passive / Other',
+};
+
+const ACTION_TYPE_COLORS: Record<ActionType, string> = {
+  action: 'var(--color-primary)',
+  bonus_action: 'var(--color-gold)',
+  reaction: '#5ecfb0',
+  passive: 'var(--color-text-dim)',
+};
+
 function CombatPanel({
   characterId,
   attacks,
   resources,
+  features,
   abilityScores,
   proficiencyBonus,
 }: {
   characterId: string;
   attacks: CharacterAttack[];
   resources: CharacterResource[];
+  features: CharacterFeature[];
   abilityScores: CharacterAbilityScores;
   proficiencyBonus: number;
 }) {
@@ -1625,6 +2071,176 @@ function CombatPanel({
           </div>
         )}
       </PanelSection>
+
+      {/* Action-categorized features */}
+      {((['action', 'bonus_action', 'reaction', 'passive'] as ActionType[]).some(
+        (t) => features.filter((f) => f.actionType === t).length > 0,
+      ) ||
+        features.some((f) => !f.actionType)) && (
+        <PanelSection title="Combat Abilities" icon="◈">
+          {(['action', 'bonus_action', 'reaction', 'passive'] as ActionType[]).map((type) => {
+            const group = features.filter((f) => f.actionType === type);
+            if (group.length === 0) return null;
+            return (
+              <div key={type} style={{ marginBottom: '1rem' }}>
+                <div
+                  style={{
+                    fontSize: '0.6rem',
+                    fontFamily: 'var(--font-display)',
+                    letterSpacing: '0.22em',
+                    textTransform: 'uppercase' as const,
+                    color: ACTION_TYPE_COLORS[type],
+                    marginBottom: '0.5rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: ACTION_TYPE_COLORS[type],
+                      flexShrink: 0,
+                    }}
+                  />
+                  {ACTION_TYPE_LABELS[type]}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  {group.map((feat) => (
+                    <CombatFeatureRow key={feat.id} feature={feat} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {/* Uncategorized features */}
+          {features.filter((f) => !f.actionType).length > 0 && (
+            <div>
+              <div
+                style={{
+                  fontSize: '0.6rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.22em',
+                  textTransform: 'uppercase' as const,
+                  color: 'var(--color-text-dim)',
+                  marginBottom: '0.5rem',
+                  opacity: 0.6,
+                }}
+              >
+                Uncategorized
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {features
+                  .filter((f) => !f.actionType)
+                  .map((feat) => (
+                    <CombatFeatureRow key={feat.id} feature={feat} />
+                  ))}
+              </div>
+            </div>
+          )}
+          <p
+            style={{
+              marginTop: '0.75rem',
+              fontSize: '0.68rem',
+              fontFamily: 'var(--font-body)',
+              color: 'var(--color-text-dim)',
+              fontStyle: 'italic',
+            }}
+          >
+            Set action type on features in the Features tab.
+          </p>
+        </PanelSection>
+      )}
+    </div>
+  );
+}
+
+function CombatFeatureRow({ feature }: { feature: CharacterFeature }) {
+  return (
+    <div
+      style={{
+        ...S.card,
+        padding: '0.6rem 0.875rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.75rem',
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+            }}
+          >
+            {feature.name}
+          </span>
+          {feature.source && (
+            <span
+              style={{
+                fontSize: '0.62rem',
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-text-dim)',
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 999,
+                padding: '0.05rem 0.4rem',
+              }}
+            >
+              {feature.source}
+            </span>
+          )}
+        </div>
+        {feature.description && (
+          <p
+            style={{
+              marginTop: '0.3rem',
+              fontSize: '0.78rem',
+              color: 'var(--color-text-muted)',
+              fontFamily: 'var(--font-body)',
+              lineHeight: 1.5,
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {feature.description}
+          </p>
+        )}
+      </div>
+      {feature.usesMax !== null && (
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.2rem',
+            flexShrink: 0,
+          }}
+        >
+          {Array.from({ length: feature.usesMax }).map((_, i) => (
+            <div
+              key={i}
+              style={{
+                width: 12,
+                height: 12,
+                borderRadius: 3,
+                border: `1px solid ${i < (feature.usesRemaining ?? 0) ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                background:
+                  i < (feature.usesRemaining ?? 0) ? 'var(--color-primary)' : 'transparent',
+              }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -2491,6 +3107,293 @@ function InventoryPanel({
 
 // ── Features Panel ────────────────────────────────────────────────────────────
 
+function EditableFeatureCard({
+  feature,
+  onUpdate,
+  onDelete,
+}: {
+  feature: CharacterFeature;
+  onUpdate: (featureId: string, input: import('../../types').UpdateFeatureInput) => void;
+  onDelete: (featureId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [ename, setEname] = useState(feature.name);
+  const [edesc, setEdesc] = useState(feature.description ?? '');
+  const [esource, setEsource] = useState(feature.source ?? '');
+  const [eusesMax, setEusesMax] = useState<number | ''>(feature.usesMax ?? '');
+  const [erecharge, setErecharge] = useState<'short_rest' | 'long_rest' | 'dawn'>(
+    (feature.recharge as 'short_rest' | 'long_rest' | 'dawn') ?? 'long_rest',
+  );
+  const [eactionType, setEactionType] = useState<ActionType | ''>(feature.actionType ?? '');
+
+  const handleSaveEdit = () => {
+    onUpdate(feature.id, {
+      description: edesc || undefined,
+      source: esource || undefined,
+      usesMax: eusesMax !== '' ? Number(eusesMax) : undefined,
+      recharge: erecharge,
+      actionType: (eactionType as ActionType) || null,
+    });
+    setEditing(false);
+  };
+
+  return (
+    <div style={S.card}>
+      {editing ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <input
+            value={ename}
+            onChange={(e) => setEname(e.target.value)}
+            placeholder="Feature name"
+            style={{ ...S.input, fontWeight: 600 }}
+            disabled
+          />
+          <textarea
+            value={edesc}
+            onChange={(e) => setEdesc(e.target.value)}
+            placeholder="Description"
+            rows={3}
+            style={{ ...S.input, resize: 'vertical', fontFamily: 'var(--font-body)' }}
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
+            <input
+              value={esource}
+              onChange={(e) => setEsource(e.target.value)}
+              placeholder="Source"
+              style={S.input}
+            />
+            <select
+              value={eactionType}
+              onChange={(e) => setEactionType(e.target.value as ActionType | '')}
+              style={S.input}
+            >
+              <option value="">No action type</option>
+              <option value="action">Action</option>
+              <option value="bonus_action">Bonus Action</option>
+              <option value="reaction">Reaction</option>
+              <option value="passive">Passive</option>
+            </select>
+            <input
+              type="number"
+              value={eusesMax}
+              onChange={(e) => setEusesMax(e.target.value === '' ? '' : Number(e.target.value))}
+              placeholder="Max uses"
+              style={S.input}
+              min={1}
+            />
+            <select
+              value={erecharge}
+              onChange={(e) => setErecharge(e.target.value as 'short_rest' | 'long_rest' | 'dawn')}
+              style={S.input}
+            >
+              <option value="short_rest">Short Rest</option>
+              <option value="long_rest">Long Rest</option>
+              <option value="dawn">Dawn</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button
+              onClick={handleSaveEdit}
+              className="btn-fantasy"
+              style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}
+            >
+              Save
+            </button>
+            <button
+              onClick={() => setEditing(false)}
+              className="btn-fantasy-ghost"
+              style={{ fontSize: '0.75rem', padding: '0.4rem 0.875rem' }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+              >
+                <span
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '0.88rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {feature.name}
+                </span>
+                {feature.source && (
+                  <span
+                    style={{
+                      fontSize: '0.65rem',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.08em',
+                      color: 'var(--color-text-dim)',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 999,
+                      padding: '0.05rem 0.45rem',
+                    }}
+                  >
+                    {feature.source}
+                  </span>
+                )}
+                {feature.actionType && (
+                  <span
+                    style={{
+                      fontSize: '0.6rem',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.08em',
+                      color: ACTION_TYPE_COLORS[feature.actionType],
+                      background: `${ACTION_TYPE_COLORS[feature.actionType]}15`,
+                      border: `1px solid ${ACTION_TYPE_COLORS[feature.actionType]}40`,
+                      borderRadius: 999,
+                      padding: '0.05rem 0.45rem',
+                    }}
+                  >
+                    {ACTION_TYPE_LABELS[feature.actionType]}
+                  </span>
+                )}
+                {feature.recharge !== 'none' && (
+                  <span
+                    style={{
+                      fontSize: '0.6rem',
+                      fontFamily: 'var(--font-display)',
+                      color: 'var(--color-text-dim)',
+                      opacity: 0.7,
+                    }}
+                  >
+                    {feature.recharge === 'short_rest'
+                      ? 'SR'
+                      : feature.recharge === 'long_rest'
+                        ? 'LR'
+                        : 'Dawn'}
+                  </span>
+                )}
+              </div>
+              {feature.description && (
+                <p
+                  style={{
+                    marginTop: '0.35rem',
+                    fontSize: '0.82rem',
+                    color: 'var(--color-text-muted)',
+                    fontFamily: 'var(--font-body)',
+                    lineHeight: 1.6,
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {feature.description}
+                </p>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
+              <button
+                onClick={() => setEditing(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--color-primary)',
+                  fontSize: '0.7rem',
+                  opacity: 0.6,
+                }}
+                title="Edit feature"
+              >
+                ✎
+              </button>
+              <button
+                onClick={() => onDelete(feature.id)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--color-danger)',
+                  fontSize: '0.75rem',
+                  opacity: 0.5,
+                }}
+                title="Delete feature"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          {feature.usesMax !== null && (
+            <div
+              style={{
+                marginTop: '0.625rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', gap: '0.2rem' }}>
+                {Array.from({ length: feature.usesMax }).map((_, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: 3,
+                      border: `1px solid ${i < (feature.usesRemaining ?? 0) ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                      background:
+                        i < (feature.usesRemaining ?? 0) ? 'var(--color-primary)' : 'transparent',
+                    }}
+                  />
+                ))}
+              </div>
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  fontFamily: 'var(--font-display)',
+                  color: 'var(--color-text-muted)',
+                }}
+              >
+                {feature.usesRemaining ?? 0}/{feature.usesMax}
+              </span>
+              <div style={{ display: 'flex', gap: '0.3rem', marginLeft: 'auto' }}>
+                <button
+                  onClick={() =>
+                    onUpdate(feature.id, {
+                      usesRemaining: Math.max(0, (feature.usesRemaining ?? 0) - 1),
+                    })
+                  }
+                  disabled={(feature.usesRemaining ?? 0) === 0}
+                  className="btn-fantasy-ghost"
+                  style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}
+                >
+                  −
+                </button>
+                <button
+                  onClick={() =>
+                    onUpdate(feature.id, {
+                      usesRemaining: Math.min(feature.usesMax!, (feature.usesRemaining ?? 0) + 1),
+                    })
+                  }
+                  disabled={(feature.usesRemaining ?? 0) >= feature.usesMax!}
+                  className="btn-fantasy-ghost"
+                  style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function FeaturesPanel({
   characterId,
   features,
@@ -2507,6 +3410,7 @@ function FeaturesPanel({
   const [fsource, setFsource] = useState('');
   const [fusesMax, setFusesMax] = useState<number | ''>('');
   const [frecharge, setFrecharge] = useState<'short_rest' | 'long_rest' | 'dawn'>('long_rest');
+  const [factionType, setFactionType] = useState<ActionType | ''>('');
 
   const handleAdd = async () => {
     if (!fname) return;
@@ -2516,12 +3420,14 @@ function FeaturesPanel({
       source: fsource || undefined,
       usesMax: fusesMax !== '' ? Number(fusesMax) : undefined,
       recharge: frecharge,
+      actionType: factionType || undefined,
     };
     await createFeatureMutation.mutateAsync(input);
     setFname('');
     setFdesc('');
     setFsource('');
     setFusesMax('');
+    setFactionType('');
     setShowAdd(false);
   };
 
@@ -2560,13 +3466,24 @@ function FeaturesPanel({
             rows={2}
             style={{ ...S.input, resize: 'vertical', fontFamily: 'var(--font-body)' }}
           />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
             <input
               placeholder="Source (class/race/feat)"
               value={fsource}
               onChange={(e) => setFsource(e.target.value)}
               style={S.input}
             />
+            <select
+              value={factionType}
+              onChange={(e) => setFactionType(e.target.value as ActionType | '')}
+              style={S.input}
+            >
+              <option value="">No action type</option>
+              <option value="action">Action</option>
+              <option value="bonus_action">Bonus Action</option>
+              <option value="reaction">Reaction</option>
+              <option value="passive">Passive</option>
+            </select>
             <input
               type="number"
               placeholder="Max uses"
@@ -2619,147 +3536,12 @@ function FeaturesPanel({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           {features.map((feat) => (
-            <div key={feat.id} style={S.card}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: '0.75rem',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: 'var(--font-display)',
-                        fontSize: '0.88rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {feat.name}
-                    </span>
-                    {feat.source && (
-                      <span
-                        style={{
-                          fontSize: '0.65rem',
-                          fontFamily: 'var(--font-display)',
-                          letterSpacing: '0.08em',
-                          color: 'var(--color-text-dim)',
-                          background: 'rgba(255,255,255,0.04)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: 999,
-                          padding: '0.05rem 0.45rem',
-                        }}
-                      >
-                        {feat.source}
-                      </span>
-                    )}
-                  </div>
-                  {feat.description && (
-                    <p
-                      style={{
-                        marginTop: '0.35rem',
-                        fontSize: '0.82rem',
-                        color: 'var(--color-text-muted)',
-                        fontFamily: 'var(--font-body)',
-                        lineHeight: 1.6,
-                        whiteSpace: 'pre-wrap',
-                      }}
-                    >
-                      {feat.description}
-                    </p>
-                  )}
-                </div>
-                <button
-                  onClick={() => deleteFeatureMutation.mutate(feat.id)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'var(--color-danger)',
-                    fontSize: '0.75rem',
-                    opacity: 0.5,
-                    flexShrink: 0,
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-              {feat.usesMax !== null && (
-                <div
-                  style={{
-                    marginTop: '0.625rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: '0.2rem' }}>
-                    {Array.from({ length: feat.usesMax }).map((_, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 3,
-                          border: `1px solid ${i < (feat.usesRemaining ?? 0) ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                          background:
-                            i < (feat.usesRemaining ?? 0) ? 'var(--color-primary)' : 'transparent',
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      fontFamily: 'var(--font-display)',
-                      color: 'var(--color-text-muted)',
-                    }}
-                  >
-                    {feat.usesRemaining ?? 0}/{feat.usesMax}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.3rem', marginLeft: 'auto' }}>
-                    <button
-                      onClick={() =>
-                        updateFeatureMutation.mutate({
-                          featureId: feat.id,
-                          input: { usesRemaining: Math.max(0, (feat.usesRemaining ?? 0) - 1) },
-                        })
-                      }
-                      disabled={(feat.usesRemaining ?? 0) === 0}
-                      className="btn-fantasy-ghost"
-                      style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}
-                    >
-                      −
-                    </button>
-                    <button
-                      onClick={() =>
-                        updateFeatureMutation.mutate({
-                          featureId: feat.id,
-                          input: {
-                            usesRemaining: Math.min(feat.usesMax!, (feat.usesRemaining ?? 0) + 1),
-                          },
-                        })
-                      }
-                      disabled={(feat.usesRemaining ?? 0) >= feat.usesMax!}
-                      className="btn-fantasy-ghost"
-                      style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem' }}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <EditableFeatureCard
+              key={feat.id}
+              feature={feat}
+              onUpdate={(featureId, input) => updateFeatureMutation.mutate({ featureId, input })}
+              onDelete={(featureId) => deleteFeatureMutation.mutate(featureId)}
+            />
           ))}
         </div>
       )}

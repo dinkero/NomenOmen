@@ -137,12 +137,11 @@ import type { TokenHoverPayload } from '../components/map/types';
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 /** MapToken → CanvasToken.
- *  HP bar data comes from the session-level tokenHpMap (DM-set overrides).
- *  Pass the map so the factory can look up per-token HP at call time.
- *  When no HP override exists for a token, hp is undefined (no bar shown). */
-function toCanvasToken(t: MapToken, hpMap?: Record<string, TokenHpEntry>): CanvasToken {
-  const hp = hpMap?.[t.id];
-  return hp ? { ...t, hp } : { ...t };
+ *  HP bar data is no longer embedded here — it is applied by MapCanvas via the
+ *  dedicated tokenHpMap prop and the fast-path updateHpBars() method, which
+ *  avoids triggering a full token sync when only HP changes. */
+function toCanvasToken(t: MapToken): CanvasToken {
+  return { ...t };
 }
 
 // ── Loading / Error states ─────────────────────────────────────────────────
@@ -612,8 +611,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   // expensive visibility polygon recomputation each time it changes.
 
   const tokens: CanvasToken[] = useMemo(
-    () => (rtTokens ?? data?.tokens ?? []).map((t) => toCanvasToken(t, tokenHpMap)),
-    [rtTokens, data?.tokens, tokenHpMap],
+    () => (rtTokens ?? data?.tokens ?? []).map((t) => toCanvasToken(t)),
+    [rtTokens, data?.tokens],
   );
 
   // ── Session state (campaign info, party list, initiative) ─────────────────
@@ -2091,6 +2090,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         <MapCanvas
           map={effectiveMap}
           tokens={canvasTokens}
+          tokenHpMap={tokenHpMap}
           playerTokenId={playerTokenId}
           isDm={session.isDm}
           onTokenMove={handleCanvasTokenMove}

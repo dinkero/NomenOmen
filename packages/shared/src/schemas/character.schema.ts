@@ -15,11 +15,7 @@ export const characterSourceSchema = z.enum(['manual', 'pdf_import']);
 
 // ── Reusable sub-schemas ───────────────────────────────────────────────────
 
-const abilityScoreValue = z
-  .number()
-  .int()
-  .min(MIN_ABILITY_SCORE)
-  .max(MAX_ABILITY_SCORE);
+const abilityScoreValue = z.number().int().min(MIN_ABILITY_SCORE).max(MAX_ABILITY_SCORE);
 
 /** Full ability score set (all six required). */
 export const abilityScoresSchema = z.object({
@@ -88,6 +84,12 @@ export const updateCharacterSchema = z.object({
   initiativeBonus: z.number().int().optional(),
   proficiencyBonus: z.number().int().min(0).optional(),
   inspiration: z.boolean().optional(),
+  deathSaveSuccesses: z.number().int().min(0).max(3).optional(),
+  deathSaveFailures: z.number().int().min(0).max(3).optional(),
+  heroicInspiration: z.boolean().optional(),
+  resistances: z.array(z.string()).optional(),
+  vulnerabilities: z.array(z.string()).optional(),
+  immunities: z.array(z.string()).optional(),
   notes: z.string().optional(),
   /** Portrait as a data URL (base64) or external URL. Null clears it. */
   portraitUrl: z.string().nullable().optional(),

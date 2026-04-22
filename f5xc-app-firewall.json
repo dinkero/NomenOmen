@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "name": "nomenomen-waap-policy",
+    "namespace": "a-dorosz",
+    "labels": {
+      "app": "nomenomen",
+      "env": "production"
+    },
+    "annotations": {
+      "description": "WAAP App Firewall policy for NomenOmen D&D VTT platform"
+    },
+    "disable": false
+  },
+  "spec": {
+    "detection_settings": {
+      "signature_selection_setting": {
+        "default_attack_type_settings": {},
+        "high_medium_low_accuracy_signatures": {}
+      },
+      "enable_suppression": {},
+      "enable_threat_campaigns": {},
+      "violation_settings": {
+        "disabled_violation_types": []
+      }
+    },
+    "bot_protection_setting": {
+      "malicious_bot_action": "BLOCK",
+      "suspicious_bot_action": "REPORT",
+      "good_bot_action": "REPORT"
+    },
+    "allow_all_response_codes": {},
+    "default_anonymization": {},
+    "blocking": {},
+    "use_default_blocking_page": {}
+  }
+}

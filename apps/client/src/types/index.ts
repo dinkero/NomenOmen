@@ -50,6 +50,7 @@ export type {
   CharacterResource,
   CharacterCurrencies,
   UpdateCurrenciesInput,
+  ActionType,
   CharacterFeature,
   CharacterItem,
   CharacterAttack,

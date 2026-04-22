@@ -42,6 +42,12 @@ export interface Character {
   deathSaveFailures: number;
   /** Heroic Inspiration (D&D 5.5e 2024 — max 1 at a time) */
   heroicInspiration: boolean;
+  /** Damage types this character is resistant to (half damage). */
+  resistances: string[];
+  /** Damage types this character is vulnerable to (double damage). */
+  vulnerabilities: string[];
+  /** Damage types and conditions this character is immune to. */
+  immunities: string[];
   portraitUrl: string | null;
   notes: string | null;
   source: CharacterSource;
@@ -115,6 +121,9 @@ export interface UpdateCharacterInput {
   deathSaveSuccesses?: number;
   deathSaveFailures?: number;
   heroicInspiration?: boolean;
+  resistances?: string[];
+  vulnerabilities?: string[];
+  immunities?: string[];
   notes?: string;
   /** Portrait as a data URL (base64) or external URL. Null clears it. */
   portraitUrl?: string | null;

@@ -14,6 +14,7 @@ import type {
   WallType,
   DoorState,
   Point,
+  TokenHpEntry,
 } from '@nomenomen/shared';
 
 import type { DmTool } from '../session/types';
@@ -173,6 +174,13 @@ export interface MapCanvasProps {
    * Hydrated from `map:state` on join; kept live by `terrain:create/update/delete` events.
    */
   terrainZones?: TerrainZone[];
+
+  /**
+   * Live HP overrides for tokens (keyed by token ID).
+   * Passed separately from `tokens` so HP changes can be applied via a fast-path
+   * that only redraws the HP bar graphic instead of triggering a full token sync.
+   */
+  tokenHpMap?: Record<string, TokenHpEntry>;
 
   // ── DM drawing tool integration ─────────────────────────────────────────
 

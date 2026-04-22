@@ -7,6 +7,9 @@
 import type { RechargeType } from '../constants/rest.js';
 import type { CurrencyType } from '../constants/currencies.js';
 
+/** Action type for combat categorization of features. */
+export type ActionType = 'action' | 'bonus_action' | 'reaction' | 'passive';
+
 // ── Skills ─────────────────────────────────────────────────────────────────
 
 /** One skill entry per character per skill. */
@@ -99,6 +102,8 @@ export interface CharacterFeature {
   usesMax: number | null;
   usesRemaining: number | null;
   recharge: RechargeType;
+  /** Combat action category — null means uncategorized */
+  actionType: ActionType | null;
 }
 
 // ── Items / Inventory ──────────────────────────────────────────────────────
@@ -294,6 +299,7 @@ export interface CreateFeatureInput {
   source?: string;
   usesMax?: number;
   recharge?: RechargeType;
+  actionType?: ActionType;
 }
 
 export interface UpdateFeatureInput {
@@ -302,6 +308,7 @@ export interface UpdateFeatureInput {
   description?: string;
   recharge?: RechargeType;
   source?: string;
+  actionType?: ActionType | null;
 }
 
 export interface AddItemInput {
