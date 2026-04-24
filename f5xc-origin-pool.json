@@ -7,7 +7,7 @@
       "env": "production"
     },
     "annotations": {
-      "description": "Origin pool pointing to NomenOmen backend server at 145.239.27.5:3000"
+      "description": "Origin pool pointing to NomenOmen nginx LB at 145.239.27.5:443 (TLS, self-signed cert)"
     },
     "disable": false
   },
@@ -20,8 +20,15 @@
         "labels": {}
       }
     ],
-    "no_tls": {},
-    "port": 3000,
+    "use_tls": {
+      "use_host_header_as_sni": {},
+      "tls_config": {
+        "default_security": {}
+      },
+      "skip_server_verification": {},
+      "no_mtls": {}
+    },
+    "port": 443,
     "same_as_endpoint_port": {},
     "healthcheck": [
       {

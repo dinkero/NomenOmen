@@ -2,13 +2,8 @@
   "metadata": {
     "name": "nomenomen-https-lb",
     "namespace": "a-dorosz",
-    "labels": {
-      "app": "nomenomen",
-      "env": "production"
-    },
-    "annotations": {
-      "description": "WAAP HTTP Load Balancer for NomenOmen D&D 5e VTT — nomenomen.rapidrage.net"
-    },
+    "labels": {},
+    "annotations": {},
     "disable": false
   },
   "spec": {
@@ -35,90 +30,32 @@
         "default_coalescing": {}
       }
     },
-    "downstream_tls_certificate_expiration_timestamps": [],
     "advertise_on_public_default_vip": {},
-    "default_route_pools": [
+    "origin_pools_with_weight": [
       {
         "pool": {
-          "tenant": "f5-emea-ent-bceuutam",
+          "tenant": "a-dorosz",
           "namespace": "a-dorosz",
           "name": "nomenomen-origin-pool"
         },
         "weight": 1,
-        "priority": 1,
-        "endpoint_subsets": {}
+        "priority": 1
       }
     ],
-    "routes": [
-      {
-        "simple_route": {
-          "path": {
-            "prefix": "/socket.io/"
-          },
-          "origin_pools": [
-            {
-              "pool": {
-                "tenant": "f5-emea-ent-bceuutam",
-                "namespace": "a-dorosz",
-                "name": "nomenomen-origin-pool"
-              },
-              "weight": 1,
-              "priority": 1
-            }
-          ],
-          "advanced_options": {
-            "web_socket_config": {
-              "use_websocket": {}
-            },
-            "idle_timeout": 3600000
-          }
-        }
-      }
-    ],
-    "app_firewall": {
-      "tenant": "f5-emea-ent-bceuutam",
-      "namespace": "a-dorosz",
-      "name": "nomenomen-waap-policy"
-    },
+    "default_route_pools": [],
+    "routes": [],
+    "disable_waf": {},
     "add_location": true,
     "no_challenge": {},
     "user_id_client_ip": {},
     "disable_rate_limit": {},
-    "waf_exclusion_rules": [
-      {
-        "metadata": {
-          "name": "exclude-socketio-polling",
-          "description": "Exclude Socket.IO long-polling transport from WAF inspection"
-        },
-        "match": {
-          "path": {
-            "prefix": "/socket.io/"
-          }
-        },
-        "any_domain": {},
-        "exact_value": "WAF_EXCLUDE"
-      },
-      {
-        "metadata": {
-          "name": "exclude-api-json-body",
-          "description": "Exclude large JSON payloads on character/map API endpoints"
-        },
-        "match": {
-          "path": {
-            "prefix": "/api/v1/characters/"
-          }
-        },
-        "any_domain": {},
-        "exact_value": "WAF_EXCLUDE"
-      }
-    ],
+    "waf_exclusion_rules": [],
     "data_guard_rules": [],
     "blocked_clients": [],
     "trusted_clients": [],
     "ddos_mitigation_rules": [],
     "l7_ddos_protection": {
       "mitigation_block": {},
-      "default_rps_threshold": {},
       "clientside_action_none": {},
       "ddos_policy_none": {}
     },
@@ -131,20 +68,26 @@
     "default_sensitive_data_policy": {},
     "disable_api_testing": {},
     "disable_api_definition": {},
-    "enable_ip_reputation": {},
+    "disable_ip_reputation": {},
     "disable_client_side_defense": {},
     "graphql_rules": [],
     "protected_cookies": [],
-    "dns_info": [],
     "system_default_timeouts": {},
-    "enable_threat_mesh": {},
+    "disable_threat_mesh": {},
     "disable_malware_protection": {},
-    "single_lb_app": {
-      "enable_discovery": {
-        "enable_learn_from_redirect_traffic": {}
-      },
-      "enable_ddos_detection": {},
-      "enable_malicious_user_detection": {}
+    "more_option": {
+      "request_headers_to_add": [
+        {
+          "name": "X-Forwarded-For",
+          "value": "%{CLIENT_IP}%",
+          "append": false
+        },
+        {
+          "name": "X-Real-IP",
+          "value": "%{CLIENT_IP}%",
+          "append": false
+        }
+      ]
     }
   }
 }

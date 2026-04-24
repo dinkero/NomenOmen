@@ -17,7 +17,8 @@
       "path": "/health",
       "use_http2": false,
       "headers": {},
-      "expected_status_codes": ["200"]
+      "expected_status_codes": ["200"],
+      "use_https": {}
     },
     "timeout": 5,
     "interval": 15,

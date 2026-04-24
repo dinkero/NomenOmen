@@ -2,26 +2,266 @@
   "metadata": {
     "name": "nomenomen-waap-policy",
     "namespace": "a-dorosz",
-    "labels": {
-      "app": "nomenomen",
-      "env": "production"
-    },
-    "annotations": {
-      "description": "WAAP App Firewall policy for NomenOmen D&D VTT platform"
-    },
+    "labels": {},
+    "annotations": {},
     "disable": false
   },
   "spec": {
+    "blocking": {},
     "detection_settings": {
       "signature_selection_setting": {
-        "default_attack_type_settings": {},
-        "high_medium_low_accuracy_signatures": {}
+        "high_medium_low_accuracy_signatures": {},
+        "default_attack_type_settings": {}
       },
       "enable_suppression": {},
       "enable_threat_campaigns": {},
-      "violation_settings": {
-        "disabled_violation_types": []
-      }
+      "default_violation_settings": {},
+      "bot_protection_setting": {
+        "malicious_bot_action": "BLOCK",
+        "suspicious_bot_action": "REPORT",
+        "good_bot_action": "REPORT"
+      },
+      "violations_view": [
+        {
+          "title": "Apache whitespace",
+          "name": "VIOL_EVASION_APACHE_WHITESPACE",
+          "description": "Excessive or irregular whitespace is used in requests, potentially to evade security mechanisms.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Bad HTTP version",
+          "name": "VIOL_HTTP_PROTOCOL_BAD_HTTP_VERSION",
+          "description": "An HTTP request specifies an unsupported or unrecognized HTTP version.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Bad Host header value",
+          "name": "VIOL_HTTP_PROTOCOL_BAD_HOST_HEADER_VALUE",
+          "description": "The Host header value in an HTTP request is invalid or suspicious.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Bad Multipart/Form-Data request parsing",
+          "name": "VIOL_HTTP_PROTOCOL_BAD_MULTIPART_FORMDATA_REQUEST_PARSING",
+          "description": "Multipart/Form-Data requests cannot be parsed correctly.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "Bad unescape",
+          "name": "VIOL_EVASION_BAD_UNESCAPE",
+          "description": "Improper unescaping of data is used as an evasion technique.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "Bad multipart parameters parsing",
+          "name": "VIOL_HTTP_PROTOCOL_BAD_MULTIPART_PARAMETERS_PARSING",
+          "description": "Multipart parameters in an HTTP request are not parsed correctly.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Bare byte decoding",
+          "name": "VIOL_EVASION_BARE_BYTE_DECODING",
+          "description": "Bare byte decoding is used, potentially to evade detection.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Body in GET or HEAD request",
+          "name": "VIOL_HTTP_PROTOCOL_BODY_IN_GET_OR_HEAD_REQUEST",
+          "description": "A body is present in GET or HEAD requests.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "CRLF characters before request start",
+          "name": "VIOL_HTTP_PROTOCOL_CRLF_CHARACTERS_BEFORE_REQUEST_START",
+          "description": "CRLF (Carriage-Return Line-Feed) characters appear before the start of an HTTP request.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Content-Length should be a positive number",
+          "name": "VIOL_HTTP_PROTOCOL_CONTENT_LENGTH_SHOULD_BE_A_POSITIVE_NUMBER",
+          "description": "The Content-Length specified in an HTTP request is not a positive number.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Cookie modified",
+          "name": "VIOL_COOKIE_MODIFIED",
+          "description": "A cookie is modified in a way that violates the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Cookie not RFC-compliant",
+          "name": "VIOL_COOKIE_MALFORMED",
+          "description": "A cookie does not conform to the expected format.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "Directory traversal",
+          "name": "VIOL_EVASION_DIRECTORY_TRAVERSALS",
+          "description": "A user attempts directory traversal to access unauthorized directories.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Disallowed file upload content detected",
+          "name": "VIOL_FILE_UPLOAD",
+          "description": "A binary executable file upload is detected in a parameter.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Disallowed file upload content detected in body",
+          "name": "VIOL_FILE_UPLOAD_IN_BODY",
+          "description": "A binary executable file upload is detected in the request body.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Failed to convert character",
+          "name": "VIOL_ENCODING",
+          "description": "The encoding specified in a request is not valid.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "High ASCII characters in headers",
+          "name": "VIOL_HTTP_PROTOCOL_HIGH_ASCII_CHARACTERS_IN_HEADERS",
+          "description": "High ASCII characters are found in HTTP headers, potentially indicating obfuscation or injection.",
+          "enabled_by_default": "No",
+          "enabled": false
+        },
+        {
+          "title": "IIS backslashes",
+          "name": "VIOL_EVASION_IIS_BACKSLASHES",
+          "description": "Backslashes are used in a request to evade IIS security filters.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "IIS unicode codepoints",
+          "name": "VIOL_EVASION_IIS_UNICODE_CODEPOINTS",
+          "description": "Unicode code points are used to evade IIS (Internet Information Services) security filters.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Illegal filetype",
+          "name": "VIOL_FILETYPE",
+          "description": "A user attempts to upload a file type not permitted by the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Illegal method",
+          "name": "VIOL_METHOD",
+          "description": "A user employs an HTTP method not allowed by the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Malformed JSON data",
+          "name": "VIOL_JSON_MALFORMED",
+          "description": "JSON data in a request is improperly formatted.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Malformed XML data",
+          "name": "VIOL_XML_MALFORMED",
+          "description": "XML data in a request is improperly formatted or structured.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Malformed request",
+          "name": "VIOL_MALFORMED_REQUEST",
+          "description": "The request does not conform to the HTTP protocol format.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Mandatory HTTP header is missing",
+          "name": "VIOL_MANDATORY_HEADER",
+          "description": "A request lacks a header configured as mandatory in the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Modified WAF cookie",
+          "name": "VIOL_ASM_COOKIE_MODIFIED",
+          "description": "The WAF (Web Application Firewall) cookie has been tampered with.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Multiple Host headers",
+          "name": "VIOL_HTTP_PROTOCOL_MULTIPLE_HOST_HEADERS",
+          "description": "Multiple Host headers are found in a single HTTP request.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Multiple decoding",
+          "name": "VIOL_EVASION_MULTIPLE_DECODING",
+          "description": "Multiple encodings are used to bypass the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "No Host header in HTTP/1.1 request",
+          "name": "VIOL_HTTP_PROTOCOL_NO_HOST_HEADER_IN_HTTP_1_1_REQUEST",
+          "description": "An HTTP/1.1 request lacks a mandatory Host header.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Null in request",
+          "name": "VIOL_HTTP_PROTOCOL_NULL_IN_REQUEST",
+          "description": "A request contains null characters, which may indicate an attempt to exploit a vulnerability.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Percent U decoding",
+          "name": "VIOL_EVASION_PERCENT_U_DECODING",
+          "description": "Percent-u decoding is used in an attempt to bypass security measures.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Request length exceeds defined buffer size",
+          "name": "VIOL_REQUEST_MAX_LENGTH",
+          "description": "A request exceeds the maximum length defined by the security policy.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Several Content-Length headers",
+          "name": "VIOL_HTTP_PROTOCOL_SEVERAL_CONTENT_LENGTH_HEADERS",
+          "description": "Multiple Content-Length headers are present in an HTTP request.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        },
+        {
+          "title": "Unparsable request content",
+          "name": "VIOL_HTTP_PROTOCOL_UNPARSABLE_REQUEST_CONTENT",
+          "description": "The content of an HTTP request cannot be parsed by the system parser.",
+          "enabled_by_default": "Yes",
+          "enabled": true
+        }
+      ],
+      "configured_violations": []
     },
     "bot_protection_setting": {
       "malicious_bot_action": "BLOCK",
@@ -30,7 +270,6 @@
     },
     "allow_all_response_codes": {},
     "default_anonymization": {},
-    "blocking": {},
     "use_default_blocking_page": {}
   }
 }
