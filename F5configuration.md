@@ -38,30 +38,29 @@ You may need to add this CNAME manually at your DNS provider if auto-delegation 
 
 ```
 Client → F5 XC (TLS termination, WAF, Let's Encrypt cert)
-       → HTTPS:443 → nginx LB (self-signed cert, 145.239.27.5)
-       → HTTP → Node.js (Fastify)
+       → HTTP:3001 → Node.js (Fastify) on 145.239.27.5
 ```
 
-F5 XC connects to the origin over **HTTPS on port 443** with `skip_server_verification` (accepts self-signed certs from nginx).
+F5 XC connects to the origin over **plain HTTP on port 3001** (`no_tls`) directly to Fastify — no intermediate nginx.
 
-F5 XC injects `X-Forwarded-For` and `X-Real-IP` headers with the real client IP via `more_option.request_headers_to_add`.
+F5 XC natively injects standard proxy headers (`X-Forwarded-For`, `X-Forwarded-Proto`, etc.) — no manual `more_option` config needed.
 
 ---
 
 ## Locking Down the Origin
 
-After F5 XC is live, your server's port 443 should **only accept connections from F5 XC**, not from the open internet. Otherwise, attackers can bypass the WAF by connecting directly to `145.239.27.5:443`.
+After F5 XC is live, your server's port 3001 should **only accept connections from F5 XC**, not from the open internet. Otherwise, attackers can bypass the WAF by connecting directly to `145.239.27.5:3001`.
 
 On your VM, add a firewall rule:
 
 ```bash
-# Only allow F5 XC egress IPs to reach port 443
+# Only allow F5 XC egress IPs to reach port 3001
 # Find the exact IP ranges in F5 XC Console:
 #   Multi-Cloud App Connect → Overview → DNS Information
 #
 # Example using nftables:
-nft add rule inet filter input tcp dport 443 ip saddr { F5_XC_EGRESS_RANGES } accept
-nft add rule inet filter input tcp dport 443 drop
+nft add rule inet filter input tcp dport 3001 ip saddr { F5_XC_EGRESS_RANGES } accept
+nft add rule inet filter input tcp dport 3001 drop
 ```
 
 **Do NOT block other ports** — SSH, PostgreSQL (5432), Redis (6379) are not exposed through F5 XC and should remain managed by your existing firewall rules.
@@ -120,7 +119,7 @@ If players report that certain actions are blocked (e.g., saving a character, ca
 | SSH (port 22)                          | Not HTTP traffic             | OS firewall / fail2ban         |
 | PostgreSQL (port 5432)                 | Not HTTP traffic             | OS firewall, bind to localhost |
 | Redis (port 6379)                      | Not HTTP traffic             | OS firewall, bind to localhost |
-| Direct IP access (`145.239.27.5:3000`) | Bypasses F5 XC               | Firewall rule (see above)      |
+| Direct IP access (`145.239.27.5:3001`) | Bypasses F5 XC               | Firewall rule (see above)      |
 | Other domains on the same IP           | Each domain needs its own LB | Create additional LB configs   |
 
 F5 XC WAAP is an **application-layer (L7) protection for HTTP/HTTPS traffic** on a specific domain. It is not a network firewall or host-based security tool.

@@ -27,8 +27,8 @@
       },
       "bot_protection_setting": {
         "malicious_bot_action": "BLOCK",
-        "suspicious_bot_action": "BLOCK",
-        "good_bot_action": "BLOCK"
+        "suspicious_bot_action": "REPORT",
+        "good_bot_action": "REPORT"
       },
       "violations_view": [
         {
@@ -274,8 +274,8 @@
     },
     "bot_protection_setting": {
       "malicious_bot_action": "BLOCK",
-      "suspicious_bot_action": "BLOCK",
-      "good_bot_action": "BLOCK"
+      "suspicious_bot_action": "REPORT",
+      "good_bot_action": "REPORT"
     },
     "allow_all_response_codes": {},
     "default_anonymization": {},

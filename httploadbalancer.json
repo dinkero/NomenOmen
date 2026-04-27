@@ -7,9 +7,7 @@
     "disable": false
   },
   "spec": {
-    "domains": [
-      "nomenomen.rapidrage.net"
-    ],
+    "domains": ["nomenomen.rapidrage.net"],
     "https_auto_cert": {
       "http_redirect": true,
       "add_hsts": true,
