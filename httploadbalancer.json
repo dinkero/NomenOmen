@@ -7,7 +7,9 @@
     "disable": false
   },
   "spec": {
-    "domains": ["nomenomen.rapidrage.net"],
+    "domains": [
+      "nomenomen.rapidrage.net"
+    ],
     "https_auto_cert": {
       "http_redirect": true,
       "add_hsts": true,
@@ -31,31 +33,43 @@
       }
     },
     "advertise_on_public_default_vip": {},
-    "origin_pools_with_weight": [
+    "default_route_pools": [
       {
         "pool": {
-          "tenant": "a-dorosz",
+          "tenant": "f5-emea-ent-bceuutam",
           "namespace": "a-dorosz",
-          "name": "nomenomen-origin-pool"
+          "name": "nomenomen-origin-pool",
+          "kind": "origin_pool"
         },
         "weight": 1,
-        "priority": 1
+        "priority": 1,
+        "endpoint_subsets": {}
       }
     ],
-    "default_route_pools": [],
     "routes": [],
-    "disable_waf": {},
+    "app_firewall": {
+      "tenant": "f5-emea-ent-bceuutam",
+      "namespace": "a-dorosz",
+      "name": "nomenomen-waap-policy",
+      "kind": "app_firewall"
+    },
     "add_location": true,
     "no_challenge": {},
     "user_id_client_ip": {},
     "disable_rate_limit": {},
     "waf_exclusion_rules": [],
+    "waf_exclusion": {
+      "waf_exclusion_inline_rules": {
+        "rules": []
+      }
+    },
     "data_guard_rules": [],
     "blocked_clients": [],
     "trusted_clients": [],
     "ddos_mitigation_rules": [],
     "l7_ddos_protection": {
       "mitigation_block": {},
+      "default_rps_threshold": {},
       "clientside_action_none": {},
       "ddos_policy_none": {}
     },
@@ -74,20 +88,7 @@
     "protected_cookies": [],
     "system_default_timeouts": {},
     "disable_threat_mesh": {},
-    "disable_malware_protection": {},
-    "more_option": {
-      "request_headers_to_add": [
-        {
-          "name": "X-Forwarded-For",
-          "value": "%{CLIENT_IP}%",
-          "append": false
-        },
-        {
-          "name": "X-Real-IP",
-          "value": "%{CLIENT_IP}%",
-          "append": false
-        }
-      ]
-    }
-  }
+    "disable_malware_protection": {}
+  },
+  "resource_version": "3129727415"
 }

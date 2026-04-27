@@ -10,16 +10,25 @@
     "blocking": {},
     "detection_settings": {
       "signature_selection_setting": {
-        "high_medium_low_accuracy_signatures": {},
-        "default_attack_type_settings": {}
+        "default_attack_type_settings": {},
+        "high_medium_low_accuracy_signatures": {}
       },
       "enable_suppression": {},
       "enable_threat_campaigns": {},
-      "default_violation_settings": {},
+      "violation_settings": {
+        "disabled_violation_types": [
+          "VIOL_HTTP_PROTOCOL_BAD_MULTIPART_FORMDATA_REQUEST_PARSING",
+          "VIOL_EVASION_BAD_UNESCAPE",
+          "VIOL_HTTP_PROTOCOL_BODY_IN_GET_OR_HEAD_REQUEST",
+          "VIOL_COOKIE_MALFORMED",
+          "VIOL_ENCODING",
+          "VIOL_HTTP_PROTOCOL_HIGH_ASCII_CHARACTERS_IN_HEADERS"
+        ]
+      },
       "bot_protection_setting": {
         "malicious_bot_action": "BLOCK",
-        "suspicious_bot_action": "REPORT",
-        "good_bot_action": "REPORT"
+        "suspicious_bot_action": "BLOCK",
+        "good_bot_action": "BLOCK"
       },
       "violations_view": [
         {
@@ -265,11 +274,12 @@
     },
     "bot_protection_setting": {
       "malicious_bot_action": "BLOCK",
-      "suspicious_bot_action": "REPORT",
-      "good_bot_action": "REPORT"
+      "suspicious_bot_action": "BLOCK",
+      "good_bot_action": "BLOCK"
     },
     "allow_all_response_codes": {},
     "default_anonymization": {},
-    "use_default_blocking_page": {}
+    "use_default_blocking_page": {},
+    "disable_ai_enhancements": {}
   }
 }
