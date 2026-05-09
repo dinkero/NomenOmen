@@ -91,6 +91,7 @@ export {
   createTerrainZoneSchema,
   updateTerrainZoneSchema,
   // Entity schemas
+  tokenAuraSchema,
   gameMapEntitySchema,
   mapTokenEntitySchema,
   fogRegionEntitySchema,
@@ -253,6 +254,8 @@ export {
   tokenHpUpdatePayloadSchema,
   sessionStartPayloadSchema,
   sessionEndPayloadSchema,
+  longRestPayloadSchema,
+  shortRestPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,

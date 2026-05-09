@@ -40,3 +40,9 @@ export { mapFogRegions } from './map-fog-regions.js';
 export { mapWalls } from './map-walls.js';
 export { lightSources } from './light-sources.js';
 export { terrainZones } from './terrain-zones.js';
+
+// ── DM Tools — Monster Bestiary ────────────────────────────────────────────
+export { srdMonsters } from './srd-monsters.js';
+
+// ── Milestone 5 (Custom Content / Shop) ──────────────────────────────────
+export { campaignShops } from './campaign-shops.js';

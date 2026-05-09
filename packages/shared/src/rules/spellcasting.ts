@@ -193,6 +193,105 @@ export function cantripDiceCount(characterLevel: number): number {
   return 1;                                                   // 1-4
 }
 
+// ── Named convenience wrappers (spec-compatible API) ──────────────────────
+
+/**
+ * Return spell slot totals (levels 1-9) for a given class and level.
+ *
+ * Returns a Record<slotLevel, count> containing only non-zero entries.
+ * Classes without spellcasting ('Barbarian', 'Fighter', etc.) return {}.
+ *
+ * @param className - Full class name (case-insensitive).
+ * @param classLevel - Class level (1-20).
+ */
+export function getSpellSlotsForLevel(
+  className: string,
+  classLevel: number,
+): Record<number, number> {
+  const lc = className.toLowerCase();
+
+  let slots: number[];
+  if (lc === 'warlock') {
+    const pact = pactMagicSlots(classLevel);
+    return pact.total > 0 ? { [pact.slotLevel]: pact.total } : {};
+  } else if (
+    lc === 'paladin' ||
+    lc === 'ranger'
+  ) {
+    slots = halfCasterSlots(classLevel);
+  } else if (
+    lc === 'eldritch knight' ||
+    lc === 'arcane trickster'
+  ) {
+    // Third casters — use effectiveCasterLevel then look up full table
+    const eff = Math.floor(classLevel / 3);
+    slots = eff >= 1 ? fullCasterSlots(eff) : new Array(9).fill(0);
+  } else if (
+    lc === 'wizard' ||
+    lc === 'cleric' ||
+    lc === 'druid' ||
+    lc === 'bard' ||
+    lc === 'sorcerer' ||
+    lc === 'artificer'
+  ) {
+    slots = fullCasterSlots(classLevel);
+  } else {
+    return {};
+  }
+
+  const result: Record<number, number> = {};
+  slots.forEach((count, idx) => {
+    if (count > 0) result[idx + 1] = count;
+  });
+  return result;
+}
+
+/**
+ * Compute multiclass spell slot totals for a combination of classes.
+ * Warlock slots are handled separately via getWarlockSlots.
+ *
+ * @param classes - Array of { name, level } for each class.
+ * @returns Record<slotLevel, count> of combined slots (non-zero only).
+ */
+export function getMulticlassSpellSlots(
+  classes: Array<{ name: string; level: number }>,
+): Record<number, number> {
+  const entries = classes.map((cls) => {
+    const lc = cls.name.toLowerCase();
+    let progression: SpellProgression = 'none';
+    if (lc === 'wizard' || lc === 'cleric' || lc === 'druid' || lc === 'bard' || lc === 'sorcerer' || lc === 'artificer') {
+      progression = 'full';
+    } else if (lc === 'paladin' || lc === 'ranger') {
+      progression = 'half';
+    } else if (lc === 'eldritch knight' || lc === 'arcane trickster') {
+      progression = 'third';
+    } else if (lc === 'warlock') {
+      progression = 'pact';
+    }
+    return { level: cls.level, progression };
+  });
+
+  // Filter out pact and none — pact handled separately
+  const nonPact = entries.filter((e) => e.progression !== 'pact' && e.progression !== 'none');
+  const slots = multiclassSpellSlots(nonPact);
+  const result: Record<number, number> = {};
+  slots.forEach((count, idx) => {
+    if (count > 0) result[idx + 1] = count;
+  });
+  return result;
+}
+
+/**
+ * Return Warlock pact magic slot details for a given Warlock level.
+ *
+ * @param warlockLevel - Warlock class level (1-20).
+ * @returns { slots: number, level: number }
+ */
+export function getWarlockSlots(warlockLevel: number): { slots: number; level: number } {
+  const pact = pactMagicSlots(warlockLevel);
+  return { slots: pact.total, level: pact.slotLevel };
+}
+
 // ── Slot availability helpers ──────────────────────────────────────────────
 
 /**

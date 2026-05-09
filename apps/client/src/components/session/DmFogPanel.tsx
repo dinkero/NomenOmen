@@ -21,6 +21,10 @@ export interface DmFogPanelProps {
   onClearAll?: () => void;
   /** Total fog region count — shown for context. */
   regionCount?: number;
+  /** Whether the fog erase drag mode is active. */
+  eraseMode?: boolean;
+  /** Called when the DM toggles the fog erase mode. */
+  onToggleEraseMode?: () => void;
 }
 
 const SHAPES: { value: FogShape; label: string; icon: string; hint: string }[] = [
@@ -40,6 +44,8 @@ export function DmFogPanel({
   onFogAll,
   onClearAll,
   regionCount = 0,
+  eraseMode = false,
+  onToggleEraseMode,
 }: DmFogPanelProps) {
   const setShape = useCallback(
     (shape: FogShape) => onChange({ ...options, shape }),
@@ -70,7 +76,30 @@ export function DmFogPanel({
         )}
       </div>
 
-      {/* Mode toggle */}
+      {/* Erase Mode toggle */}
+      {onToggleEraseMode && (
+        <div className="mb-3">
+          <button
+            onClick={onToggleEraseMode}
+            className={`flex w-full items-center justify-center gap-2 rounded-md border py-1.5 text-xs font-semibold transition ${
+              eraseMode
+                ? 'border-orange-500 bg-orange-900/30 text-orange-300'
+                : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]'
+            }`}
+            title={eraseMode ? 'Click to exit erase mode' : 'Click and drag on the map to erase fog regions'}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+              <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+              <path d="M22 21H7" />
+              <path d="m5 11 9 9" />
+            </svg>
+            {eraseMode ? 'Erase Mode Active (drag to erase)' : 'Erase Mode'}
+          </button>
+        </div>
+      )}
+
+      {/* Mode toggle (only shown when not in erase mode) */}
+      {!eraseMode && (
       <div className="mb-3">
         <p className="mb-1.5 text-[11px] text-[var(--color-text-muted)]">Draw mode</p>
         <div className="flex rounded-md border border-[var(--color-border)] overflow-hidden">
@@ -98,8 +127,10 @@ export function DmFogPanel({
           </button>
         </div>
       </div>
+      )}
 
-      {/* Shape selector */}
+      {/* Shape selector (hidden in erase mode) */}
+      {!eraseMode && (
       <div className="mb-3">
         <p className="mb-1.5 text-[11px] text-[var(--color-text-muted)]">Shape</p>
         <div className="flex gap-1">
@@ -120,12 +151,20 @@ export function DmFogPanel({
           ))}
         </div>
       </div>
+      )}
 
-      {/* Shape hint */}
-      {activeShape && (
+      {/* Shape hint (hidden in erase mode) */}
+      {!eraseMode && activeShape && (
         <p className="mb-3 rounded bg-[var(--color-bg)] px-2 py-1.5 text-[10px] text-[var(--color-text-muted)]">
           {activeShape.hint}
           {options.shape === 'polygon' ? '; Escape to cancel' : ''}
+        </p>
+      )}
+
+      {/* Erase mode hint */}
+      {eraseMode && (
+        <p className="mb-3 rounded bg-orange-950/30 border border-orange-800/40 px-2 py-1.5 text-[10px] text-orange-300">
+          Click and drag on the map to erase fog regions within the selection area.
         </p>
       )}
 

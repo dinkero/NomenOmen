@@ -4,6 +4,23 @@
 
 export { abilityModifier, proficiencyBonus } from './abilities.js';
 
+// ── Character Creator / Multiclassing rules ─────────────────────────────────
+
+export {
+  RACE_DEFAULTS,
+  getRaceDefaults,
+} from './races.js';
+export type { RaceDefaults } from './races.js';
+
+export {
+  CLASS_PROFICIENCIES,
+  MULTICLASS_PREREQUISITES,
+  meetsMulticlassPrerequisite,
+  multiclassPrerequisiteLabel,
+  getClassProficiencies,
+} from './classes.js';
+export type { ClassProficiencies, MulticlassPrerequisite } from './classes.js';
+
 // ── Milestone 2 ────────────────────────────────────────────────────────────
 
 export {
@@ -28,6 +45,9 @@ export {
   remainingSlots,
   hasSlotAvailable,
   canUpcast,
+  getSpellSlotsForLevel,
+  getMulticlassSpellSlots,
+  getWarlockSlots,
 } from './spellcasting.js';
 export type {
   SlotState,

@@ -21,6 +21,7 @@ import { NotFoundError, ForbiddenError } from '../../utils/errors.js';
 import type {
   GameMap,
   MapToken,
+  TokenAura,
   FogRegion,
   Wall,
   LightSource,
@@ -72,6 +73,7 @@ function toMapDto(row: typeof maps.$inferSelect): GameMap {
     gridWidth: row.gridWidth,
     gridHeight: row.gridHeight,
     gridCellPx: row.gridCellPx,
+    gridCellFeet: row.gridCellFeet ?? 5,
     gridType: row.gridType as GridType,
     fogEnabled: row.fogEnabled,
     sortOrder: row.sortOrder,
@@ -101,6 +103,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     zIndex: row.zIndex,
     conditions: (row.conditions ?? []) as string[],
     visionRange: row.visionRange ?? 30,
+    auras: (row.auras ?? []) as TokenAura[],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -373,6 +376,7 @@ export async function updateMap(
       ...(input.gridWidth !== undefined && { gridWidth: input.gridWidth }),
       ...(input.gridHeight !== undefined && { gridHeight: input.gridHeight }),
       ...(input.gridCellPx !== undefined && { gridCellPx: input.gridCellPx }),
+      ...(input.gridCellFeet !== undefined && { gridCellFeet: input.gridCellFeet }),
       ...(input.gridType !== undefined && { gridType: input.gridType }),
       ...(input.fogEnabled !== undefined && { fogEnabled: input.fogEnabled }),
       ...(input.sortOrder !== undefined && { sortOrder: input.sortOrder }),
@@ -545,6 +549,7 @@ export async function updateToken(
       ...(input.zIndex !== undefined && { zIndex: input.zIndex }),
       ...(input.conditions !== undefined && { conditions: input.conditions }),
       ...(input.visionRange !== undefined && { visionRange: input.visionRange }),
+      ...(input.auras !== undefined && { auras: input.auras }),
       updatedAt: new Date(),
     })
     .where(eq(mapTokens.id, tokenId))

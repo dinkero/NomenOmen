@@ -31,6 +31,8 @@ export const maps = pgTable(
     gridHeight: integer('grid_height').notNull().default(30),
     /** Pixel size of one grid cell (default 70). */
     gridCellPx: integer('grid_cell_px').notNull().default(70),
+    /** D&D 5e feet per grid cell (5 = standard, 10, 15, 25, 50). */
+    gridCellFeet: integer('grid_cell_feet').notNull().default(5),
     /** TEXT column: 'square' | 'hex_horizontal' | 'hex_vertical' | 'none' */
     gridType: text('grid_type').notNull().default('square'),
     /** Whether fog-of-war is enabled for this map. */

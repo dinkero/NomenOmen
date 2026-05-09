@@ -142,7 +142,8 @@ export type OverlayPanelId =
   | 'chat' // Chat + dice roller (all users)
   | 'maps' // Map switcher (DM only)
   | 'tokens' // Token spawner/manager (DM only)
-  | 'grid'; // Grid settings (DM only)
+  | 'grid' // Grid settings (DM only)
+  | 'shop'; // Item shop (all users — DM manages, players buy)
 
 // ── Session context shared across sub-components ─────────────────────────────
 

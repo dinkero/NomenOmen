@@ -163,6 +163,38 @@ export const WS_EVENTS = {
   /** Server → all campaign-room clients: session has ended, history cleared. */
   SESSION_ENDED: 'session:ended',
 
+  // ── Custom content ───────────────────────────────────────────────────────
+  /** Server → all campaign-room clients: custom content was imported by DM. */
+  CUSTOM_CONTENT_SYNCED: 'custom_content:synced',
+
+  // ── Shop events ──────────────────────────────────────────────────────────
+  /** Server → all campaign-room clients: shop was opened by DM. */
+  SHOP_OPENED: 'shop:opened',
+  /** Server → all campaign-room clients: shop was closed by DM. */
+  SHOP_CLOSED: 'shop:closed',
+  /** Server → all campaign-room clients: shop stock/config was updated. */
+  SHOP_UPDATED: 'shop:updated',
+  /** Server → buyer's socket: purchase was successful. */
+  SHOP_PURCHASE_SUCCESS: 'shop:purchase_success',
+
+  // ── Rest events ───────────────────────────────────────────────────────────
+  /** DM → server: trigger a long rest for all characters in the campaign. */
+  LONG_REST: 'rest:long',
+  /** Server → all campaign-room clients: long rest completed for all characters. */
+  LONG_REST_COMPLETED: 'rest:long_completed',
+  /** DM → server: trigger a short rest for all characters in the campaign. */
+  SHORT_REST: 'rest:short',
+  /** Server → all campaign-room clients: short rest completed for all characters. */
+  SHORT_REST_COMPLETED: 'rest:short_completed',
+
+  // ── Action economy ────────────────────────────────────────────────────────
+  /** Client → server (or local-only): player uses/restores an action economy resource. */
+  ACTION_USED: 'action:used',
+
+  // ── Condition duration ────────────────────────────────────────────────────
+  /** Server → all map-room clients: a timed condition has expired from a token. */
+  CONDITION_EXPIRE: 'condition:expire',
+
   // ── Error ────────────────────────────────────────────────────────────
   ERROR: 'error',
 } as const;
@@ -574,6 +606,131 @@ export interface SessionEndedPayload {
   campaignId: string;
 }
 
+// -- Custom content payloads -----------------------------------------------
+
+/** Payload for CUSTOM_CONTENT_SYNCED — broadcast after DM imports content. */
+export interface CustomContentSyncedPayload {
+  campaignId: string;
+  /** Content type that was imported. */
+  type: 'spell' | 'monster' | 'item' | 'class' | 'subclass';
+  /** Number of records upserted. */
+  count: number;
+}
+
+// -- Shop payloads ----------------------------------------------------------
+
+/** A single item in a shop's stock list. */
+export interface ShopStockItem {
+  /** UUID of the item in srd_items, or a custom name if no FK */
+  itemId?: string;
+  customName?: string;
+  price: number; // gold pieces
+  quantity: number | null; // null = unlimited
+  description?: string;
+}
+
+/** The full shop state broadcast to clients. */
+export interface ShopState {
+  id: string;
+  campaignId: string;
+  name: string;
+  isOpen: boolean;
+  stock: ShopStockItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopOpenedPayload {
+  campaignId: string;
+  shop: ShopState;
+}
+
+export interface ShopClosedPayload {
+  campaignId: string;
+  shopId: string;
+}
+
+export interface ShopUpdatedPayload {
+  campaignId: string;
+  shop: ShopState;
+}
+
+export interface ShopPurchaseSuccessPayload {
+  campaignId: string;
+  shopId: string;
+  itemName: string;
+  goldSpent: number;
+}
+
+// -- Rest payloads ----------------------------------------------------------
+
+/** DM → server: trigger a long rest for all characters in the campaign. */
+export interface LongRestPayload {
+  campaignId: string;
+}
+
+/** Server → all campaign-room clients: long rest completed. */
+export interface LongRestCompletedPayload {
+  campaignId: string;
+  /** Number of characters that were restored. */
+  characterCount: number;
+  restoredAt: string; // ISO-8601
+}
+
+/** DM → server: trigger a short rest for all characters in the campaign. */
+export interface ShortRestPayload {
+  campaignId: string;
+}
+
+/** Server → all campaign-room clients: short rest completed. */
+export interface ShortRestCompletedPayload {
+  campaignId: string;
+  /** Number of characters that were restored. */
+  characterCount: number;
+  restoredAt: string; // ISO-8601
+}
+
+// -- Condition expire payload -----------------------------------------------
+
+/**
+ * A token condition entry with optional duration tracking.
+ * Used in the session-layer (DM applies conditions to tokens with a round count).
+ */
+export interface TokenConditionEntry {
+  /** D&D 5e condition name (e.g. "Blinded", "Poisoned"). */
+  condition: string;
+  /** Remaining rounds before expiry. null = indefinite. */
+  remainingRounds: number | null;
+}
+
+/**
+ * Server → all map-room clients: a timed condition expired from a token.
+ * Emitted by the server when the DM advances turns and a condition's timer hits 0.
+ */
+export interface ConditionExpirePayload {
+  mapId: string;
+  tokenId: string;
+  /** Condition name that expired. */
+  condition: string;
+}
+
+// -- Action economy payloads ------------------------------------------------
+
+/**
+ * Client-local event: player uses/restores an action economy slot.
+ * Tracks whether the main Action, Bonus Action, or Reaction is expended.
+ * This is primarily client-local state (auto-resets on turn start) but
+ * is typed here for future server-sync and DM visibility.
+ */
+export interface ActionUsedPayload {
+  campaignId: string;
+  characterId: string;
+  /** Which action economy slot was toggled. */
+  actionType: 'action' | 'bonus_action' | 'reaction';
+  /** Whether the slot is now used (true) or restored (false). */
+  used: boolean;
+}
+
 // -- Error payload ----------------------------------------------------------
 
 export interface WsErrorPayload {
@@ -617,6 +774,14 @@ export interface ServerToClientEvents {
   [WS_EVENTS.MAP_PING_BROADCAST]: (payload: MapPingBroadcast) => void;
   [WS_EVENTS.SESSION_STARTED]: (payload: SessionStartedPayload) => void;
   [WS_EVENTS.SESSION_ENDED]: (payload: SessionEndedPayload) => void;
+  [WS_EVENTS.LONG_REST_COMPLETED]: (payload: LongRestCompletedPayload) => void;
+  [WS_EVENTS.SHORT_REST_COMPLETED]: (payload: ShortRestCompletedPayload) => void;
+  [WS_EVENTS.CONDITION_EXPIRE]: (payload: ConditionExpirePayload) => void;
+  [WS_EVENTS.CUSTOM_CONTENT_SYNCED]: (payload: CustomContentSyncedPayload) => void;
+  [WS_EVENTS.SHOP_OPENED]: (payload: ShopOpenedPayload) => void;
+  [WS_EVENTS.SHOP_CLOSED]: (payload: ShopClosedPayload) => void;
+  [WS_EVENTS.SHOP_UPDATED]: (payload: ShopUpdatedPayload) => void;
+  [WS_EVENTS.SHOP_PURCHASE_SUCCESS]: (payload: ShopPurchaseSuccessPayload) => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
 
@@ -662,4 +827,10 @@ export interface ClientToServerEvents {
   [WS_EVENTS.SESSION_START]: (payload: SessionStartPayload) => void;
   /** DM → server: end the game session. */
   [WS_EVENTS.SESSION_END]: (payload: SessionEndPayload) => void;
+  /** DM → server: trigger a long rest for all characters. */
+  [WS_EVENTS.LONG_REST]: (payload: LongRestPayload) => void;
+  /** DM → server: trigger a short rest for all characters. */
+  [WS_EVENTS.SHORT_REST]: (payload: ShortRestPayload) => void;
+  /** Client → server: player uses/restores an action economy slot. */
+  [WS_EVENTS.ACTION_USED]: (payload: ActionUsedPayload) => void;
 }

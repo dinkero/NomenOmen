@@ -225,6 +225,11 @@ export function MapCanvas({
   const wallDraw = useRef<WallDrawState>({ active: false, points: [], cursorPt: null });
   const lightDraw = useRef<LightDrawState>({ cursorPt: null });
 
+  /** Fog drag-erase state: start world-pixel position of the drag rectangle. */
+  const fogEraseDrag = useRef<{ active: boolean; startX: number; startY: number; curX: number; curY: number }>({
+    active: false, startX: 0, startY: 0, curX: 0, curY: 0,
+  });
+
   // ── PixiJS app initialisation ────────────────────────────────────────────
 
   useEffect(() => {
@@ -519,9 +524,21 @@ export function MapCanvas({
       const worldPt = { x: snappedPt.px, y: snappedPt.py };
 
       if (tool === 'fog' && fogLayerRef.current) {
-        fogDraw.current.cursorPt = worldPt;
         const opts = fogOptsRef.current;
-        fogLayerRef.current.setDrawingPreview(opts.shape, fogDraw.current.points, worldPt);
+        if (opts.eraseMode && fogEraseDrag.current.active) {
+          // Update erase drag rectangle and show preview
+          fogEraseDrag.current.curX = rawPt.x;
+          fogEraseDrag.current.curY = rawPt.y;
+          const { startX, startY, curX, curY } = fogEraseDrag.current;
+          // Show the erase rect as a preview using the rectangle draw preview
+          fogLayerRef.current.setDrawingPreview('rectangle', [
+            { x: Math.min(startX, curX), y: Math.min(startY, curY) },
+            { x: Math.max(startX, curX), y: Math.max(startY, curY) },
+          ], null);
+        } else if (!opts.eraseMode) {
+          fogDraw.current.cursorPt = worldPt;
+          fogLayerRef.current.setDrawingPreview(opts.shape, fogDraw.current.points, worldPt);
+        }
       } else if (tool === 'wall' && wallLayerRef.current) {
         wallDraw.current.cursorPt = worldPt;
         wallLayerRef.current.setDrawingPreview(wallDraw.current.points, worldPt);
@@ -539,6 +556,11 @@ export function MapCanvas({
 
     function _onStagePointerUp() {
       panState.current.panning = false;
+
+      // Commit fog drag-erase on pointer-up
+      if (activeToolRef.current === 'fog' && fogEraseDrag.current.active) {
+        _commitFogErase();
+      }
     }
 
     // ── Fog tool ────────────────────────────────────────────────────────────
@@ -546,6 +568,13 @@ export function MapCanvas({
     function _handleFogClick(e: FederatedPointerEvent) {
       if (!fogLayerRef.current || !worldRef.current) return;
       const rawPt = stageToWorld(e.globalX, e.globalY);
+
+      // Erase mode: start a drag-erase operation instead of drawing
+      if (fogOptsRef.current.eraseMode) {
+        fogEraseDrag.current = { active: true, startX: rawPt.x, startY: rawPt.y, curX: rawPt.x, curY: rawPt.y };
+        return;
+      }
+
       const snappedPt = snapToGrid(
         rawPt.x,
         rawPt.y,
@@ -595,6 +624,83 @@ export function MapCanvas({
     function _cancelFog() {
       fogDraw.current = { active: false, points: [], cursorPt: null };
       fogLayerRef.current?.clearPreview();
+    }
+
+    /** Commit fog drag-erase: delete all fog regions that overlap the drag rect. */
+    function _commitFogErase() {
+      const { startX, startY, curX, curY } = fogEraseDrag.current;
+      const eraseMinX = Math.min(startX, curX);
+      const eraseMaxX = Math.max(startX, curX);
+      const eraseMinY = Math.min(startY, curY);
+      const eraseMaxY = Math.max(startY, curY);
+
+      // Need minimum size to avoid accidental single-click erases
+      if (eraseMaxX - eraseMinX < 5 && eraseMaxY - eraseMinY < 5) {
+        fogEraseDrag.current.active = false;
+        fogLayerRef.current?.clearPreview();
+        return;
+      }
+
+      const cbs = drawingCbRef.current;
+      for (const region of fogRegionsRef.current) {
+        if (_fogRegionOverlapsRect(region, eraseMinX, eraseMinY, eraseMaxX, eraseMaxY)) {
+          cbs?.onFogDelete?.(region.id);
+        }
+      }
+      fogEraseDrag.current.active = false;
+      fogLayerRef.current?.clearPreview();
+    }
+
+    /** Returns true if a fog region's bounding box overlaps the given rectangle. */
+    function _fogRegionOverlapsRect(
+      region: FogRegion,
+      rMinX: number, rMinY: number, rMaxX: number, rMaxY: number,
+    ): boolean {
+      const pts = region.points;
+      if (pts.length === 0) return false;
+
+      if (region.shape === 'rectangle') {
+        if (pts.length < 2) return false;
+        const fMinX = Math.min(pts[0]!.x, pts[1]!.x);
+        const fMaxX = Math.max(pts[0]!.x, pts[1]!.x);
+        const fMinY = Math.min(pts[0]!.y, pts[1]!.y);
+        const fMaxY = Math.max(pts[0]!.y, pts[1]!.y);
+        return fMinX <= rMaxX && fMaxX >= rMinX && fMinY <= rMaxY && fMaxY >= rMinY;
+      }
+
+      if (region.shape === 'circle') {
+        if (pts.length < 2) return false;
+        const cx = pts[0]!.x;
+        const cy = pts[0]!.y;
+        const r = Math.sqrt((pts[1]!.x - cx) ** 2 + (pts[1]!.y - cy) ** 2);
+        // Circle overlaps rect if the closest point on rect to circle center is within r
+        const closestX = Math.max(rMinX, Math.min(cx, rMaxX));
+        const closestY = Math.max(rMinY, Math.min(cy, rMaxY));
+        const dx = cx - closestX;
+        const dy = cy - closestY;
+        return dx * dx + dy * dy <= r * r;
+      }
+
+      // Polygon: check if any vertex is inside the rect, or rect center in polygon
+      for (const pt of pts) {
+        if (pt.x >= rMinX && pt.x <= rMaxX && pt.y >= rMinY && pt.y <= rMaxY) return true;
+      }
+      // Also check if rect center is inside polygon (catches fully-contained rects)
+      const rcx = (rMinX + rMaxX) / 2;
+      const rcy = (rMinY + rMaxY) / 2;
+      return _pointInPolygon({ x: rcx, y: rcy }, pts);
+    }
+
+    function _pointInPolygon(pt: Point, pts: Point[]): boolean {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i]!.x; const yi = pts[i]!.y;
+        const xj = pts[j]!.x; const yj = pts[j]!.y;
+        const intersect = yi > pt.y !== yj > pt.y &&
+          pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
     }
 
     // ── Wall tool ───────────────────────────────────────────────────────────

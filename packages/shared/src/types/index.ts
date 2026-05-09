@@ -59,6 +59,7 @@ export type {
   TerrainShape,
   TokenType,
   Point,
+  TokenAura,
   GameMap,
   MapToken,
   FogRegion,
@@ -154,9 +155,35 @@ export type {
   SessionEndPayload,
   SessionStartedPayload,
   SessionEndedPayload,
+  CustomContentSyncedPayload,
+  ShopStockItem,
+  ShopState,
+  ShopOpenedPayload,
+  ShopClosedPayload,
+  ShopUpdatedPayload,
+  ShopPurchaseSuccessPayload,
 } from './realtime.js';
 
 export { WS_EVENTS } from './realtime.js';
+
+export type {
+  LongRestPayload,
+  LongRestCompletedPayload,
+  ShortRestPayload,
+  ShortRestCompletedPayload,
+  ActionUsedPayload,
+  TokenConditionEntry,
+  ConditionExpirePayload,
+} from './realtime.js';
+
+// ── Custom content / Shop (Milestone 5) ────────────────────────────────────
+
+/** Payload for the POST /api/v1/custom-content/import endpoint. */
+export interface CustomContentImportPayload {
+  type: 'spell' | 'monster' | 'item' | 'class' | 'subclass';
+  campaignId: string;
+  data: unknown;
+}
 
 // ── Character depth (Milestone 2) ──────────────────────────────────────────
 
@@ -196,4 +223,8 @@ export type {
   SrdItemResponse,
   SrdClassListResponse,
   SrdClassResponse,
+  MonsterAction,
+  SrdMonster,
+  SrdMonsterListResponse,
+  SrdMonsterResponse,
 } from './character-depth.js';

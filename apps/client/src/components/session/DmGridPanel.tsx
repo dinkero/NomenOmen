@@ -22,7 +22,13 @@ export interface GridPreviewState {
   gridOffsetY: number;
   /** Grid line opacity, 0–1 (client-side only, not persisted). */
   gridOpacity?: number;
+  /** D&D 5e feet per cell (5, 10, 15, 25, 50). Persisted to DB and synced to players. */
+  gridCellFeet?: number;
 }
+
+/** Feet-per-cell options for the D&D 5e scale selector. */
+const FEET_OPTIONS = [5, 10, 15, 25, 50] as const;
+type FeetOption = (typeof FEET_OPTIONS)[number];
 
 export interface DmGridPanelProps {
   map: GameMap;
@@ -57,12 +63,13 @@ export function DmGridPanel({
   isSaving = false,
   initialOpacity,
 }: DmGridPanelProps) {
-  const [cellPx,  setCellPx]  = useState(map.gridCellPx);
-  const [offsetX, setOffsetX] = useState(map.gridOffsetX ?? 0);
-  const [offsetY, setOffsetY] = useState(map.gridOffsetY ?? 0);
-  const [opacity, setOpacity] = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
-  const [savedOpacity]        = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
-  const [visible,  setVisible] = useState(false);
+  const [cellPx,    setCellPx]    = useState(map.gridCellPx);
+  const [offsetX,   setOffsetX]   = useState(map.gridOffsetX ?? 0);
+  const [offsetY,   setOffsetY]   = useState(map.gridOffsetY ?? 0);
+  const [opacity,   setOpacity]   = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
+  const [cellFeet,  setCellFeet]  = useState<FeetOption>((map.gridCellFeet as FeetOption) ?? 5);
+  const [savedOpacity]            = useState(initialOpacity ?? DEFAULT_GRID_OPACITY);
+  const [visible,   setVisible]   = useState(false);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setVisible(true));
@@ -73,21 +80,23 @@ export function DmGridPanel({
     setCellPx(map.gridCellPx);
     setOffsetX(map.gridOffsetX ?? 0);
     setOffsetY(map.gridOffsetY ?? 0);
-  }, [map.gridCellPx, map.gridOffsetX, map.gridOffsetY]);
+    setCellFeet((map.gridCellFeet as FeetOption) ?? 5);
+  }, [map.gridCellPx, map.gridOffsetX, map.gridOffsetY, map.gridCellFeet]);
 
   useEffect(() => {
-    onPreview({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY, gridOpacity: opacity });
-  }, [cellPx, offsetX, offsetY, opacity, onPreview]);
+    onPreview({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY, gridOpacity: opacity, gridCellFeet: cellFeet });
+  }, [cellPx, offsetX, offsetY, opacity, cellFeet, onPreview]);
 
   const handleApply = useCallback(() => {
-    onApply({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY, gridOpacity: opacity });
-  }, [cellPx, offsetX, offsetY, opacity, onApply]);
+    onApply({ gridCellPx: cellPx, gridOffsetX: offsetX, gridOffsetY: offsetY, gridOpacity: opacity, gridCellFeet: cellFeet });
+  }, [cellPx, offsetX, offsetY, opacity, cellFeet, onApply]);
 
   const handleCancel = useCallback(() => {
     setCellPx(map.gridCellPx);
     setOffsetX(map.gridOffsetX ?? 0);
     setOffsetY(map.gridOffsetY ?? 0);
     setOpacity(savedOpacity);
+    setCellFeet((map.gridCellFeet as FeetOption) ?? 5);
     onCancel();
   }, [map, savedOpacity, onCancel]);
 
@@ -97,10 +106,11 @@ export function DmGridPanel({
   ) => setter((v) => Math.max(min, Math.min(max, v + delta)));
 
   const isDirty =
-    cellPx  !== map.gridCellPx       ||
-    offsetX !== (map.gridOffsetX ?? 0) ||
-    offsetY !== (map.gridOffsetY ?? 0) ||
-    opacity !== savedOpacity;
+    cellPx    !== map.gridCellPx           ||
+    offsetX   !== (map.gridOffsetX ?? 0)   ||
+    offsetY   !== (map.gridOffsetY ?? 0)   ||
+    opacity   !== savedOpacity             ||
+    cellFeet  !== ((map.gridCellFeet as FeetOption) ?? 5);
 
   return (
     <div
@@ -130,17 +140,17 @@ export function DmGridPanel({
         <div className="grid-panel-col">
           <label className="grid-panel-label">Cell Size</label>
           <div className="grid-panel-control">
-            <NudgeBtn onClick={() => nudge(setCellPx, -1, 10, 300)} label="−" />
+            <NudgeBtn onClick={() => nudge(setCellPx, -1, 40, 120)} label="−" />
             <input
-              type="number" min={10} max={300} value={cellPx}
-              onChange={(e) => setCellPx(clampInt(e.target.value, 10, 300, cellPx))}
+              type="number" min={40} max={120} value={cellPx}
+              onChange={(e) => setCellPx(clampInt(e.target.value, 40, 120, cellPx))}
               className="grid-panel-input"
             />
             <span className="grid-panel-unit">px</span>
-            <NudgeBtn onClick={() => nudge(setCellPx, 1, 10, 300)} label="+" />
+            <NudgeBtn onClick={() => nudge(setCellPx, 1, 40, 120)} label="+" />
           </div>
           <input
-            type="range" min={10} max={300} value={cellPx}
+            type="range" min={40} max={120} value={cellPx}
             onChange={(e) => setCellPx(parseInt(e.target.value, 10))}
             className="grid-panel-slider"
           />
@@ -190,6 +200,31 @@ export function DmGridPanel({
           />
         </div>
 
+      </div>
+
+      {/* ── Feet per cell row ────────────────────────────────────── */}
+      <div className="grid-panel-opacity-row">
+        <div className="grid-panel-opacity-header">
+          <label className="grid-panel-label">Scale</label>
+          <span className="grid-panel-value">{cellFeet} ft / cell</span>
+        </div>
+        <div className="flex gap-1.5 mt-1">
+          {FEET_OPTIONS.map((ft) => (
+            <button
+              key={ft}
+              type="button"
+              onClick={() => setCellFeet(ft)}
+              className={`flex-1 rounded border py-1 text-[10px] font-semibold transition ${
+                cellFeet === ft
+                  ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/20 text-[var(--color-primary)]'
+                  : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]'
+              }`}
+              title={`${ft} feet per grid cell`}
+            >
+              {ft}ft
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* ── Opacity row: full width ──────────────────────────────── */}

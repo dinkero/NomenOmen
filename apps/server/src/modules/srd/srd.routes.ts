@@ -90,6 +90,15 @@ export default async function srdRoutes(app: FastifyInstance) {
     },
   );
 
+  /**
+   * GET /srd/classes/:id/subclasses
+   * Returns all subclasses for the given class ID.
+   */
+  app.get<{ Params: IdParam }>('/classes/:id/subclasses', async (request, reply) => {
+    const result = await srdService.listSubclasses(request.params.id);
+    return reply.send(result);
+  });
+
   // ── Races ──────────────────────────────────────────────────────────────────
 
   /**
@@ -163,6 +172,34 @@ export default async function srdRoutes(app: FastifyInstance) {
    */
   app.get<{ Params: IdParam }>('/conditions/:id', async (request, reply) => {
     const result = await srdService.getCondition(request.params.id);
+    return reply.send(result);
+  });
+
+  // ── Monsters ───────────────────────────────────────────────────────────────
+
+  /**
+   * GET /srd/monsters
+   * Query: search, cr, type, page, limit
+   */
+  app.get<{
+    Querystring: { search?: string; cr?: string; type?: string; page?: string; limit?: string };
+  }>('/monsters', async (request, reply) => {
+    const { search, cr, type, page, limit } = request.query;
+    const result = await srdService.listMonsters({
+      search,
+      cr,
+      type,
+      page: page ? Number(page) : 1,
+      limit: limit ? Math.min(Number(limit), 100) : 20,
+    });
+    return reply.send(result);
+  });
+
+  /**
+   * GET /srd/monsters/:id
+   */
+  app.get<{ Params: IdParam }>('/monsters/:id', async (request, reply) => {
+    const result = await srdService.getMonster(request.params.id);
     return reply.send(result);
   });
 }

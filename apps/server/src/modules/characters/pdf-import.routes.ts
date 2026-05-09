@@ -30,8 +30,10 @@ interface JobIdParams {
  */
 async function extractPdfFormFields(buffer: Buffer): Promise<Map<string, string>> {
   const parser = new PDFParse({ data: buffer });
-  await parser.load();
-  const doc = parser.doc as { numPages: number; getPage: (n: number) => Promise<{ getAnnotations: () => Promise<Array<{ subtype: string; fieldName?: string; fieldValue?: string }>> }> };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (parser as any).load();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const doc = (parser as any).doc as { numPages: number; getPage: (n: number) => Promise<{ getAnnotations: () => Promise<Array<{ subtype: string; fieldName?: string; fieldValue?: string }>> }> };
   const fields = new Map<string, string>();
 
   for (let i = 1; i <= doc.numPages; i++) {
@@ -60,12 +62,15 @@ async function extractPdfFormFields(buffer: Buffer): Promise<Map<string, string>
  */
 async function extractPdfText(buffer: Buffer): Promise<string> {
   const parser = new PDFParse({ data: buffer });
-  await parser.load();
-  const numPages: number = (parser.doc as { numPages: number }).numPages;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (parser as any).load();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const numPages: number = ((parser as any).doc as { numPages: number }).numPages;
   let text = '';
   for (let i = 1; i <= numPages; i++) {
     try {
-      const result = await parser.getText({ pageNumber: i });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = await (parser as any).getText({ pageNumber: i });
       if (result?.text) text += result.text + '\n';
     } catch {
       // Skip pages that fail to parse

@@ -35,6 +35,7 @@ import type {
   SpeedMap,
   CharacterSource,
 } from '@nomenomen/shared';
+import { getRaceDefaults, getClassProficiencies, abilityModifier } from '@nomenomen/shared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -131,6 +132,34 @@ export async function createCharacter(
 
   // Use transaction for atomicity
   return await db.transaction(async (tx) => {
+    // Resolve racial defaults for speed & size auto-population
+    const effectiveRace = input.subrace ?? input.race ?? '';
+    const raceDefaults = effectiveRace ? getRaceDefaults(effectiveRace) : null;
+    const raceSpeed: SpeedMap = raceDefaults ? { walk: raceDefaults.speed } : { walk: 30 };
+
+    // 2. Create ability scores (defaults or provided) — needed for HP calc
+    const abilityScores = input.abilityScores ?? {
+      strength: 10,
+      dexterity: 10,
+      constitution: 10,
+      intelligence: 10,
+      wisdom: 10,
+      charisma: 10,
+    };
+
+    // Auto-calculate Level 1 HP: hit die max + CON modifier
+    let initialHp = 8; // default if no class
+    if (input.className) {
+      const classData = getClassProficiencies(input.className);
+      const conMod = abilityModifier(abilityScores.constitution ?? 10);
+      initialHp = Math.max(1, classData.hitDie + conMod);
+    }
+
+    // Auto-apply saving throw proficiencies based on class
+    const classSaves = input.className
+      ? getClassProficiencies(input.className).savingThrows
+      : [];
+
     // 1. Create the character
     const [character] = await tx
       .insert(characters)
@@ -141,20 +170,13 @@ export async function createCharacter(
         subrace: input.subrace ?? null,
         background: input.background ?? null,
         alignment: input.alignment ?? null,
+        speed: raceSpeed,
+        hitPointsMax: initialHp,
+        hitPointsCurrent: initialHp,
       })
       .returning();
 
     if (!character) throw new Error('Failed to create character');
-
-    // 2. Create ability scores (defaults or provided)
-    const abilityScores = input.abilityScores ?? {
-      strength: 10,
-      dexterity: 10,
-      constitution: 10,
-      intelligence: 10,
-      wisdom: 10,
-      charisma: 10,
-    };
 
     const [scores] = await tx
       .insert(characterAbilityScores)
@@ -166,6 +188,13 @@ export async function createCharacter(
         intelligence: abilityScores.intelligence,
         wisdom: abilityScores.wisdom,
         charisma: abilityScores.charisma,
+        // Auto-apply class saving throw proficiencies
+        strengthSaveProficient: classSaves.includes('strength'),
+        dexteritySaveProficient: classSaves.includes('dexterity'),
+        constitutionSaveProficient: classSaves.includes('constitution'),
+        intelligenceSaveProficient: classSaves.includes('intelligence'),
+        wisdomSaveProficient: classSaves.includes('wisdom'),
+        charismaSaveProficient: classSaves.includes('charisma'),
       })
       .returning();
 

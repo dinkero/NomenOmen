@@ -12,10 +12,12 @@ import {
   srdItems,
   srdClasses,
   srdClassFeatures,
+  srdSubclasses,
   srdRaces,
   srdBackgrounds,
   srdFeats,
   srdConditions,
+  srdMonsters,
 } from '../../db/index.js';
 import { NotFoundError } from '../../utils/errors.js';
 
@@ -31,6 +33,10 @@ import type {
   SrdClassResponse,
   SrdSpellQuerySchema,
   SrdItemQuerySchema,
+  SrdMonster,
+  SrdMonsterListResponse,
+  SrdMonsterResponse,
+  MonsterAction,
 } from '@nomenomen/shared';
 
 // ── DTO mappers ────────────────────────────────────────────────────────────
@@ -331,6 +337,39 @@ export async function getClass(classId: string): Promise<SrdClassResponse> {
   return { srdClass: toSrdClassDto(row) };
 }
 
+// ── Subclasses ─────────────────────────────────────────────────────────────
+
+export interface SrdSubclass {
+  id: string;
+  classId: string;
+  name: string;
+  description: string | null;
+  subclassLevel: number;
+}
+
+function toSrdSubclassDto(row: typeof srdSubclasses.$inferSelect): SrdSubclass {
+  return {
+    id: row.id,
+    classId: row.classId,
+    name: row.name,
+    description: row.description ?? null,
+    subclassLevel: row.subclassLevel,
+  };
+}
+
+/**
+ * List all subclasses for a given SRD class ID.
+ */
+export async function listSubclasses(classId: string): Promise<{ subclasses: SrdSubclass[] }> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(srdSubclasses)
+    .where(eq(srdSubclasses.classId, classId))
+    .orderBy(srdSubclasses.name);
+  return { subclasses: rows.map(toSrdSubclassDto) };
+}
+
 // ── Races ──────────────────────────────────────────────────────────────────
 
 export async function listRaces(query?: { search?: string }): Promise<{ races: SrdRace[] }> {
@@ -481,4 +520,92 @@ export async function listClassFeatures(
     .orderBy(srdClassFeatures.level, srdClassFeatures.name);
 
   return { features: rows.map(toSrdClassFeatureDto) };
+}
+
+// ── Monsters ────────────────────────────────────────────────────────────────
+
+function toSrdMonsterDto(row: typeof srdMonsters.$inferSelect): SrdMonster {
+  return {
+    id: row.id,
+    name: row.name,
+    source: row.source,
+    cr: row.cr,
+    type: row.type,
+    size: row.size,
+    alignment: row.alignment ?? null,
+    ac: row.ac,
+    acNotes: row.acNotes ?? null,
+    hpAverage: row.hpAverage,
+    hpFormula: row.hpFormula ?? null,
+    speed: (row.speed as Record<string, number>) ?? { walk: 30 },
+    str: row.str,
+    dex: row.dex,
+    con: row.con,
+    int: row.int,
+    wis: row.wis,
+    cha: row.cha,
+    savingThrows: (row.savingThrows as Record<string, number>) ?? {},
+    skills: (row.skills as Record<string, number>) ?? {},
+    damageResistances: (row.damageResistances as string[]) ?? [],
+    damageImmunities: (row.damageImmunities as string[]) ?? [],
+    conditionImmunities: (row.conditionImmunities as string[]) ?? [],
+    senses: row.senses ?? null,
+    languages: row.languages ?? null,
+    traits: (row.traits as MonsterAction[]) ?? [],
+    actions: (row.actions as MonsterAction[]) ?? [],
+    bonusActions: (row.bonusActions as MonsterAction[]) ?? [],
+    reactions: (row.reactions as MonsterAction[]) ?? [],
+    legendaryActions: (row.legendaryActions as MonsterAction[]) ?? [],
+    isSrd: row.isSrd,
+    portraitUrl: row.portraitUrl ?? null,
+  };
+}
+
+export interface SrdMonsterQuerySchema {
+  search?: string;
+  cr?: string;
+  type?: string;
+  page?: number;
+  limit?: number;
+}
+
+export async function listMonsters(
+  query: SrdMonsterQuerySchema,
+): Promise<SrdMonsterListResponse> {
+  const db = getDb();
+  const { search, cr, type, page = 1, limit = 20 } = query;
+
+  // Build conditions
+  const conditions = [];
+  if (search) conditions.push(ilike(srdMonsters.name, `%${search}%`));
+  if (cr) conditions.push(eq(srdMonsters.cr, cr));
+  if (type) conditions.push(ilike(srdMonsters.type, `%${type}%`));
+
+  const rows = await db
+    .select()
+    .from(srdMonsters)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(srdMonsters.name)
+    .limit(limit)
+    .offset((page - 1) * limit);
+
+  // Count total
+  const allRows = await db
+    .select({ id: srdMonsters.id })
+    .from(srdMonsters)
+    .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+  return {
+    monsters: rows.map(toSrdMonsterDto),
+    total: allRows.length,
+  };
+}
+
+export async function getMonster(id: string): Promise<SrdMonsterResponse> {
+  const db = getDb();
+  const row = await db.query.srdMonsters.findFirst({
+    where: eq(srdMonsters.id, id),
+  });
+  if (!row) throw new NotFoundError('Monster not found');
+  return { monster: toSrdMonsterDto(row) };
 }

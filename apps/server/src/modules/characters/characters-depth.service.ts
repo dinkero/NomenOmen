@@ -26,7 +26,13 @@ import {
   campaignPlayers,
 } from '../../db/index.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../../utils/errors.js';
-import { applyLongRest, applyShortRest, recoverHitDiceAfterLongRest } from '@nomenomen/shared';
+import {
+  applyLongRest,
+  applyShortRest,
+  recoverHitDiceAfterLongRest,
+  meetsMulticlassPrerequisite,
+  getClassProficiencies,
+} from '@nomenomen/shared';
 
 import type {
   CharacterSpell,
@@ -915,6 +921,131 @@ export async function levelUp(
   };
 }
 
+// ── Multiclass: add a new class ─────────────────────────────────────────────
+
+export interface AddMulticlassInput {
+  /** The new class name to multiclass into. */
+  className: string;
+  /** Optional hit die roll for the first level of this class; default = average. */
+  hpRoll?: number;
+  /** CON score for HP calculation; resolved from DB if not provided. */
+  conScore?: number;
+}
+
+export interface AddMulticlassResult {
+  character: Character;
+  newClass: CharacterClass;
+  hitPointsGained: number;
+}
+
+/**
+ * Add a new class to a character (multiclassing).
+ *
+ * Validates the D&D 5e 2024 multiclass prerequisites against the character's
+ * current ability scores, then:
+ *  - Inserts a new character_classes row at level 1.
+ *  - Increments the character's total level.
+ *  - Adds first-level HP for the new class (hit die + CON mod).
+ *  - Updates proficiency bonus.
+ */
+export async function addMulticlass(
+  userId: string,
+  characterId: string,
+  input: AddMulticlassInput,
+): Promise<AddMulticlassResult> {
+  const character = await assertOwnership(characterId, userId);
+  const db = getDb();
+
+  if (character.level >= 20) {
+    throw new BadRequestError('Character is already at maximum level (20)');
+  }
+
+  // Check that the character doesn't already have this class
+  const existingClasses = await db
+    .select()
+    .from(characterClasses)
+    .where(eq(characterClasses.characterId, characterId));
+
+  const alreadyHasClass = existingClasses.some(
+    (c) => c.className.toLowerCase() === input.className.toLowerCase(),
+  );
+  if (alreadyHasClass) {
+    throw new BadRequestError(
+      `Character already has the ${input.className} class. Use level-up to add a level to an existing class.`,
+    );
+  }
+
+  // Validate multiclass prerequisite
+  const scores = await db.query.characterAbilityScores.findFirst({
+    where: eq(characterAbilityScores.characterId, characterId),
+  });
+  const abilityScoreMap: Record<string, number> = {
+    strength: scores?.strength ?? 10,
+    dexterity: scores?.dexterity ?? 10,
+    constitution: scores?.constitution ?? 10,
+    intelligence: scores?.intelligence ?? 10,
+    wisdom: scores?.wisdom ?? 10,
+    charisma: scores?.charisma ?? 10,
+  };
+
+  if (!meetsMulticlassPrerequisite(input.className, abilityScoreMap)) {
+    throw new BadRequestError(
+      `Your ability scores do not meet the multiclassing prerequisites for ${input.className}.`,
+    );
+  }
+
+  // Calculate HP gained from first level of new class
+  const conScore = input.conScore ?? scores?.constitution ?? 10;
+  const conMod = Math.floor((conScore - 10) / 2);
+  const classData = getClassProficiencies(input.className);
+  const hitDie = classData.hitDie;
+  const averageRoll = Math.ceil(hitDie / 2) + 1;
+  const hpRoll = input.hpRoll ?? averageRoll;
+  const hpGained = Math.max(1, hpRoll + conMod);
+
+  const newLevel = character.level + 1;
+  const newHpMax = character.hitPointsMax + hpGained;
+  const newHpCurrent = character.hitPointsCurrent + hpGained;
+  const newProfBonus = 2 + Math.floor((newLevel - 1) / 4);
+
+  return await db.transaction(async (tx) => {
+    // Update character stats
+    const [updatedChar] = await tx
+      .update(characters)
+      .set({
+        level: newLevel,
+        hitPointsMax: newHpMax,
+        hitPointsCurrent: newHpCurrent,
+        proficiencyBonus: newProfBonus,
+        updatedAt: new Date(),
+      })
+      .where(eq(characters.id, characterId))
+      .returning();
+
+    if (!updatedChar) throw new Error('Failed to update character');
+
+    // Insert new class row
+    const [newClassRow] = await tx
+      .insert(characterClasses)
+      .values({
+        characterId,
+        className: input.className,
+        subclassName: null,
+        level: 1,
+        isPrimary: false,
+      })
+      .returning();
+
+    if (!newClassRow) throw new Error('Failed to insert multiclass entry');
+
+    return {
+      character: toCharacterDto(updatedChar),
+      newClass: toCharacterClassDto(newClassRow),
+      hitPointsGained: hpGained,
+    };
+  });
+}
+
 // ── Short rest ─────────────────────────────────────────────────────────────
 
 export interface ShortRestInput {
@@ -1585,4 +1716,199 @@ export async function deleteProficiency(
   }
 
   await db.delete(characterProficiencies).where(eq(characterProficiencies.id, proficiencyId));
+}
+
+// ── Campaign-wide rest operations (DM tools) ───────────────────────────────
+
+/**
+ * Apply a long rest to ALL player characters in a campaign.
+ * Restores HP, clears spell slots, recharges all resources and features.
+ * Also resets death saving throws.
+ *
+ * Called by the DM via WS event `rest:long`.
+ * No ownership check — caller (realtime handler) must verify DM role.
+ */
+export async function longRestAllCharacters(campaignId: string): Promise<number> {
+  const db = getDb();
+
+  // Get all characters assigned to players in this campaign
+  const playerRows = await db.query.campaignPlayers.findMany({
+    where: eq(campaignPlayers.campaignId, campaignId),
+  });
+
+  const characterIds = playerRows
+    .map((p) => p.characterId)
+    .filter((id): id is string => id !== null);
+
+  if (characterIds.length === 0) return 0;
+
+  await db.transaction(async (tx) => {
+    for (const characterId of characterIds) {
+      const character = await tx.query.characters.findFirst({
+        where: eq(characters.id, characterId),
+      });
+      if (!character) continue;
+
+      // Restore HP to max, clear temp HP and death saves
+      await tx
+        .update(characters)
+        .set({
+          hitPointsCurrent: character.hitPointsMax,
+          hitPointsTemp: 0,
+          deathSaveSuccesses: 0,
+          deathSaveFailures: 0,
+          updatedAt: new Date(),
+        })
+        .where(eq(characters.id, characterId));
+
+      // Reset all spell slots
+      const slots = await tx
+        .select()
+        .from(characterSpellSlots)
+        .where(eq(characterSpellSlots.characterId, characterId));
+
+      for (const slot of slots) {
+        if (slot.used > 0) {
+          await tx
+            .update(characterSpellSlots)
+            .set({ used: 0 })
+            .where(
+              and(
+                eq(characterSpellSlots.characterId, characterId),
+                eq(characterSpellSlots.slotLevel, slot.slotLevel),
+              ),
+            );
+        }
+      }
+
+      // Recharge all resources
+      const resources = await tx
+        .select()
+        .from(characterResources)
+        .where(eq(characterResources.characterId, characterId));
+
+      for (const resource of resources) {
+        if (
+          (resource.recharge === 'long_rest' || resource.recharge === 'short_rest') &&
+          resource.current !== resource.max
+        ) {
+          await tx
+            .update(characterResources)
+            .set({ current: resource.max })
+            .where(eq(characterResources.id, resource.id));
+        }
+      }
+
+      // Recharge features (short_rest + long_rest recharge types)
+      const features = await tx
+        .select()
+        .from(characterFeatures)
+        .where(eq(characterFeatures.characterId, characterId));
+
+      for (const feature of features) {
+        if (
+          (feature.recharge === 'long_rest' || feature.recharge === 'short_rest') &&
+          feature.usesMax !== null &&
+          feature.usesRemaining !== feature.usesMax
+        ) {
+          await tx
+            .update(characterFeatures)
+            .set({ usesRemaining: feature.usesMax })
+            .where(eq(characterFeatures.id, feature.id));
+        }
+      }
+    }
+  });
+
+  return characterIds.length;
+}
+
+/**
+ * Apply a short rest to ALL player characters in a campaign.
+ * Restores short-rest resources/features and Warlock spell slots.
+ * HP recovery requires rolling hit dice (not done server-side for campaign-wide rest).
+ *
+ * Called by the DM via WS event `rest:short`.
+ * No ownership check — caller (realtime handler) must verify DM role.
+ */
+export async function shortRestAllCharacters(campaignId: string): Promise<number> {
+  const db = getDb();
+
+  const playerRows = await db.query.campaignPlayers.findMany({
+    where: eq(campaignPlayers.campaignId, campaignId),
+  });
+
+  const characterIds = playerRows
+    .map((p) => p.characterId)
+    .filter((id): id is string => id !== null);
+
+  if (characterIds.length === 0) return 0;
+
+  await db.transaction(async (tx) => {
+    for (const characterId of characterIds) {
+      // Recharge short-rest resources
+      const resources = await tx
+        .select()
+        .from(characterResources)
+        .where(eq(characterResources.characterId, characterId));
+
+      for (const resource of resources) {
+        if (resource.recharge === 'short_rest' && resource.current !== resource.max) {
+          await tx
+            .update(characterResources)
+            .set({ current: resource.max })
+            .where(eq(characterResources.id, resource.id));
+        }
+      }
+
+      // Recharge short-rest features
+      const features = await tx
+        .select()
+        .from(characterFeatures)
+        .where(eq(characterFeatures.characterId, characterId));
+
+      for (const feature of features) {
+        if (
+          feature.recharge === 'short_rest' &&
+          feature.usesMax !== null &&
+          feature.usesRemaining !== feature.usesMax
+        ) {
+          await tx
+            .update(characterFeatures)
+            .set({ usesRemaining: feature.usesMax })
+            .where(eq(characterFeatures.id, feature.id));
+        }
+      }
+
+      // Recover Warlock pact slots
+      const allClasses = await tx
+        .select()
+        .from(characterClasses)
+        .where(eq(characterClasses.characterId, characterId));
+
+      const isWarlock = allClasses.some((c) => c.className.toLowerCase() === 'warlock');
+      if (isWarlock) {
+        const slots = await tx
+          .select()
+          .from(characterSpellSlots)
+          .where(eq(characterSpellSlots.characterId, characterId));
+
+        for (const slot of slots) {
+          if (slot.used > 0) {
+            await tx
+              .update(characterSpellSlots)
+              .set({ used: 0 })
+              .where(
+                and(
+                  eq(characterSpellSlots.characterId, characterId),
+                  eq(characterSpellSlots.slotLevel, slot.slotLevel),
+                ),
+              );
+          }
+        }
+      }
+    }
+  });
+
+  return characterIds.length;
 }

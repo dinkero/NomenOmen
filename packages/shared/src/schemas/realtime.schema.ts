@@ -320,6 +320,16 @@ export const sessionEndPayloadSchema = z.object({
   campaignId: z.string().uuid(),
 });
 
+// ── Rest schemas ───────────────────────────────────────────────────────────
+
+export const longRestPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+});
+
+export const shortRestPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+});
+
 // ── Inferred types ─────────────────────────────────────────────────────────
 
 export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;

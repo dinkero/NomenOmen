@@ -52,11 +52,14 @@ import {
   tokenHpUpdatePayloadSchema,
   sessionStartPayloadSchema,
   sessionEndPayloadSchema,
+  longRestPayloadSchema,
+  shortRestPayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
   MapStatePayload,
   MapToken,
+  TokenAura,
   FogRegion,
   Wall,
   LightSource,
@@ -91,6 +94,10 @@ import {
 } from './realtime.auth.js';
 import { upsertPresence, removePresence, getCampaignPresence, setUserMap } from './presence.js';
 import { rollDice } from './dice.js';
+import {
+  longRestAllCharacters,
+  shortRestAllCharacters,
+} from '../characters/characters-depth.service.js';
 import {
   isSessionActive,
   startSession,
@@ -162,6 +169,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     zIndex: row.zIndex,
     conditions: (row.conditions ?? []) as string[],
     visionRange: row.visionRange ?? 30,
+    auras: (row.auras ?? []) as TokenAura[],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -672,6 +680,7 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
           ...(data.changes.zIndex !== undefined && { zIndex: data.changes.zIndex }),
           ...(data.changes.conditions !== undefined && { conditions: data.changes.conditions }),
           ...(data.changes.visionRange !== undefined && { visionRange: data.changes.visionRange }),
+          ...(data.changes.auras !== undefined && { auras: data.changes.auras }),
           updatedAt: new Date(),
         })
         .where(and(eq(mapTokens.id, data.tokenId), eq(mapTokens.mapId, data.mapId)))
@@ -1524,6 +1533,54 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
   // ── ping ───────────────────────────────────────────────────────────────────
   socket.on(EV.PING, () => {
     socket.emit(EV.PONG);
+  });
+
+  // ── rest:long ─────────────────────────────────────────────────────────────
+  // DM-only: applies a long rest to all characters in the campaign.
+  // Restores HP, spell slots, resources and features with long_rest recharge.
+  socket.on(EV.LONG_REST, (payload) => {
+    guard(socket, async () => {
+      const data = longRestPayloadSchema.parse(payload);
+      debugRT('RECV rest:long', { campaignId: data.campaignId, userId, socketId: socket.id });
+
+      await assertCampaignDm(userId, data.campaignId);
+
+      const characterCount = await longRestAllCharacters(data.campaignId);
+
+      debugRT('BROADCAST rest:long_completed', {
+        campaignId: data.campaignId,
+        characterCount,
+      });
+      io.to(campaignRoom(data.campaignId)).emit(EV.LONG_REST_COMPLETED, {
+        campaignId: data.campaignId,
+        characterCount,
+        restoredAt: new Date().toISOString(),
+      });
+    });
+  });
+
+  // ── rest:short ────────────────────────────────────────────────────────────
+  // DM-only: applies a short rest to all characters in the campaign.
+  // Restores short-rest resources/features and Warlock spell slots.
+  socket.on(EV.SHORT_REST, (payload) => {
+    guard(socket, async () => {
+      const data = shortRestPayloadSchema.parse(payload);
+      debugRT('RECV rest:short', { campaignId: data.campaignId, userId, socketId: socket.id });
+
+      await assertCampaignDm(userId, data.campaignId);
+
+      const characterCount = await shortRestAllCharacters(data.campaignId);
+
+      debugRT('BROADCAST rest:short_completed', {
+        campaignId: data.campaignId,
+        characterCount,
+      });
+      io.to(campaignRoom(data.campaignId)).emit(EV.SHORT_REST_COMPLETED, {
+        campaignId: data.campaignId,
+        characterCount,
+        restoredAt: new Date().toISOString(),
+      });
+    });
   });
 
   // ── disconnect ─────────────────────────────────────────────────────────────

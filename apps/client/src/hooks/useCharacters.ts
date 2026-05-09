@@ -365,3 +365,18 @@ export function useLevelUp(characterId: string) {
     },
   });
 }
+
+// ── Multiclassing ─────────────────────────────────────────────────────────────
+
+export function useAddMulticlass(characterId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (opts: { className: string; hpRoll?: number; conScore?: number }) =>
+      characterService.addMulticlass(characterId, opts),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['characters', characterId, 'full'] });
+      qc.invalidateQueries({ queryKey: ['characters', characterId] });
+      qc.invalidateQueries({ queryKey: ['characters'] });
+    },
+  });
+}

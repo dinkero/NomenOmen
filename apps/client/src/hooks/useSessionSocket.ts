@@ -709,6 +709,36 @@ export function useSessionSocket({
       store.clearChatHistory();
     };
 
+    // ── rest:long_completed ────────────────────────────────────────────────
+    // Server broadcasts this after a DM-initiated long rest applies to all
+    // characters. Show a system message so players know HP/slots were restored.
+    const handleLongRestCompleted = (payload: { campaignId: string; characterCount: number; restoredAt: string }) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV rest:long_completed', payload);
+      const store = useSessionStore.getState();
+      store.addChatMessage({
+        id: `rest-long-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `Long Rest — ${payload.characterCount} character${payload.characterCount !== 1 ? 's' : ''} fully restored (HP, spell slots, and class resources).`,
+        timestamp: payload.restoredAt,
+      });
+    };
+
+    // ── rest:short_completed ───────────────────────────────────────────────
+    const handleShortRestCompleted = (payload: { campaignId: string; characterCount: number; restoredAt: string }) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV rest:short_completed', payload);
+      const store = useSessionStore.getState();
+      store.addChatMessage({
+        id: `rest-short-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `Short Rest — short-rest resources restored for ${payload.characterCount} character${payload.characterCount !== 1 ? 's' : ''}.`,
+        timestamp: payload.restoredAt,
+      });
+    };
+
     const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
       debugSessionSocket('RECV token:hp_broadcast', {
         mapId: payload.mapId,
@@ -759,6 +789,8 @@ export function useSessionSocket({
     socket.on('map:ping_broadcast', handleMapPingBroadcast);
     socket.on('session:started', handleSessionStarted);
     socket.on('session:ended', handleSessionEnded);
+    socket.on('rest:long_completed', handleLongRestCompleted);
+    socket.on('rest:short_completed', handleShortRestCompleted);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -818,6 +850,8 @@ export function useSessionSocket({
       socket.off('map:ping_broadcast', handleMapPingBroadcast);
       socket.off('session:started', handleSessionStarted);
       socket.off('session:ended', handleSessionEnded);
+      socket.off('rest:long_completed', handleLongRestCompleted);
+      socket.off('rest:short_completed', handleShortRestCompleted);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
@@ -1344,6 +1378,22 @@ export function useSessionSocket({
     socket.emit('token:hp_update', { mapId: mapIdRef.current, updates });
   }, []);
 
+  /** DM triggers a long rest for all characters in the campaign. */
+  const emitLongRest = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    debugSessionSocket('EMIT rest:long', { campaignId: campaignIdRef.current });
+    socket.emit('rest:long', { campaignId: campaignIdRef.current });
+  }, []);
+
+  /** DM triggers a short rest for all characters in the campaign. */
+  const emitShortRest = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    debugSessionSocket('EMIT rest:short', { campaignId: campaignIdRef.current });
+    socket.emit('rest:short', { campaignId: campaignIdRef.current });
+  }, []);
+
   return {
     emitTokenMove,
     emitChatMessage,
@@ -1376,6 +1426,9 @@ export function useSessionSocket({
     // Session lifecycle (DM only)
     emitSessionStart,
     emitSessionEnd,
+    // Rest events (DM only)
+    emitLongRest,
+    emitShortRest,
     /** Direct socket ref — use sparingly; prefer store reads for state. */
     socket: socketRef,
   };

@@ -198,6 +198,14 @@ export const gameMapEntitySchema = z.object({
   updatedAt: z.string(),
 });
 
+export const tokenAuraSchema = z.object({
+  id: z.string(),
+  radiusFt: z.number().int().min(1).max(300),
+  color: z.string(),
+  opacity: z.number().min(0).max(1),
+  label: z.string().optional(),
+});
+
 export const mapTokenEntitySchema = z.object({
   id: z.string().uuid(),
   mapId: z.string().uuid(),
@@ -215,6 +223,7 @@ export const mapTokenEntitySchema = z.object({
   zIndex: z.number().int(),
   conditions: z.array(z.string()),
   visionRange: z.number().int().min(0).default(30),
+  auras: z.array(tokenAuraSchema).optional().default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

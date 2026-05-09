@@ -109,6 +109,10 @@ import {
   FloatingPanel,
   GameplayHud,
 } from '../components/session';
+import { ShopModal } from '../components/session/ShopModal';
+import { DmShopPanel } from '../components/session/DmShopPanel';
+import { DmBestiaryPanel } from '../components/session/DmBestiaryPanel';
+
 import { Dice3DOverlay } from '../components/dice3d';
 import type {
   DmTool,
@@ -456,6 +460,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     emitTokenHpUpdate,
     emitSessionStart,
     emitSessionEnd,
+    emitLongRest,
+    emitShortRest,
   } = useSessionSocket({ campaignId, mapId: socketMapId, onMapPing: handleMapPingReceived });
 
   // ── HTTP map data ─────────────────────────────────────────────────────────
@@ -906,6 +912,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const [activeTool, setActiveTool] = useState<DmTool>('select');
   // Players also need a limited tool mode (ping only)
   const [playerActiveTool, setPlayerActiveTool] = useState<'select' | 'ping'>('select');
+  // DM bestiary panel
+  const [showBestiary, setShowBestiary] = useState(false);
 
   // 'P' key toggles player ping mode (non-DM only)
   useEffect(() => {
@@ -1003,6 +1011,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           gridOffsetX: values.gridOffsetX,
           gridOffsetY: values.gridOffsetY,
           ...(values.gridOpacity !== undefined ? { gridOpacity: values.gridOpacity } : {}),
+          ...(values.gridCellFeet !== undefined ? { gridCellFeet: values.gridCellFeet } : {}),
         },
         {
           onSuccess: () => {
@@ -1028,6 +1037,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     shape: 'rectangle',
     revealOnDraw: false,
   });
+  /** When true, dragging on the canvas in fog mode erases fog regions. */
+  const [fogEraseMode, setFogEraseMode] = useState(false);
+
+  // Reset erase mode when the fog tool is deactivated.
+  useEffect(() => {
+    if (activeTool !== 'fog') setFogEraseMode(false);
+  }, [activeTool]);
 
   const [wallToolOptions, setWallToolOptions] = useState<WallToolOptions>({
     wallType: 'wall',
@@ -2104,7 +2120,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           lightSources={lightSources}
           terrainZones={terrainZones}
           activeTool={session.isDm ? activeTool : playerActiveTool}
-          fogToolOptions={fogToolOptions}
+          fogToolOptions={{ ...fogToolOptions, eraseMode: fogEraseMode }}
           wallToolOptions={wallToolOptions}
           lightToolOptions={lightToolOptions}
           drawingCallbacks={session.isDm ? drawingCallbacks : playerDrawingCallbacks}
@@ -2194,7 +2210,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       {session.isDm && (
         <>
           {/* Right-side vertical tool palette */}
-          <DmToolbar activeTool={activeTool} onToolChange={handleToolChange} />
+          <DmToolbar
+            activeTool={activeTool}
+            onToolChange={handleToolChange}
+            onLongRestAll={emitLongRest}
+            onShortRestAll={emitShortRest}
+            onOpenBestiary={() => setShowBestiary((v) => !v)}
+          />
 
           {/* Token edit panel — appears when a token is selected */}
           <DmTokenEditPanel
@@ -2210,6 +2232,15 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             onUpdateTokenHp={handleUpdateTokenHp}
           />
 
+          {/* Bestiary panel — opened by DmToolbar bestiary button */}
+          {showBestiary && (
+            <div className="dm-bestiary-overlay">
+              <DmBestiaryPanel
+                onClose={() => setShowBestiary(false)}
+              />
+            </div>
+          )}
+
           {/* Fog tool panel — opens when the ☁ Fog tool is active */}
           {activeTool === 'fog' && (
             <DmFogPanel
@@ -2218,6 +2249,8 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               onFogAll={handleFogAll}
               onClearAll={handleClearAllFog}
               regionCount={fogRegions.length}
+              eraseMode={fogEraseMode}
+              onToggleEraseMode={() => setFogEraseMode((v) => !v)}
             />
           )}
 
@@ -2315,6 +2348,34 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         </FloatingPanel>
       )}
 
+      {/* Shop modal — player-facing shop browser */}
+      {openPanels.has('shop') && !session.isDm && (
+        <ShopModal
+          campaignId={campaignId}
+          characterId={myCharacterId ?? undefined}
+          currentGold={characterData?.currencies?.gold ?? 0}
+          onClose={() => handleClosePanel('shop')}
+        />
+      )}
+
+      {/* DM shop management panel */}
+      {openPanels.has('shop') && session.isDm && (
+        <FloatingPanel
+          title="Shop Manager"
+          icon="🏪"
+          width={380}
+          defaultPosition={{
+            x: Math.max(20, (typeof window !== 'undefined' ? window.innerWidth : 1200) / 2 - 190),
+            y: 80,
+          }}
+          onClose={() => handleClosePanel('shop')}
+        >
+          <div className="p-4">
+            <DmShopPanel campaignId={campaignId} onClose={() => handleClosePanel('shop')} />
+          </div>
+        </FloatingPanel>
+      )}
+
       {/* 3D dice overlay — always rendered; manages its own visibility */}
       <Dice3DOverlay />
 
@@ -2392,6 +2453,22 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         }
         onVisionChange={canEditCharacter ? handleVisionChange : undefined}
       />
+
+      {/* ── Shop button — bottom-right (z-20) — all users ────────────────── */}
+      <div className="absolute bottom-28 right-2 z-20">
+        <button
+          onClick={() => handleTogglePanel('shop')}
+          title={openPanels.has('shop') ? 'Close shop' : 'Open shop'}
+          aria-pressed={openPanels.has('shop')}
+          className={`flex h-9 w-9 items-center justify-center rounded-full border text-base shadow-lg transition ${
+            openPanels.has('shop')
+              ? 'border-amber-500 bg-amber-600/80 text-white'
+              : 'border-[var(--color-border)] bg-[var(--color-surface)] bg-opacity-90 text-[var(--color-text-muted)] hover:border-amber-500/60 hover:text-amber-400'
+          }`}
+        >
+          🏪
+        </button>
+      </div>
 
       {/* ── Player ping button — bottom-centre (z-20) ────────────────────
           Visible to all users (DM has the ping in DmToolbar instead).

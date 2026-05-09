@@ -29,6 +29,10 @@ export type { FloatingPanelProps } from './FloatingPanel';
 export { SessionDock } from './SessionDock';
 export { GameplayHud } from './GameplayHud';
 export type { GameplayHudProps } from './GameplayHud';
+export { TokenAuraEditor } from './TokenAuraEditor';
+export type { TokenAuraEditorProps } from './TokenAuraEditor';
+export { StatBlock5etools } from './StatBlock5etools';
+export type { StatBlock5etoolsProps } from './StatBlock5etools';
 export type {
   SessionInfo,
   PartyMember,

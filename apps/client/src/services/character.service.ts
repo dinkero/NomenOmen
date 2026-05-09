@@ -431,3 +431,21 @@ export function levelUp(
     body: JSON.stringify(opts),
   });
 }
+
+// ── Multiclassing ──────────────────────────────────────────────────────────
+
+export interface AddMulticlassResult {
+  character: unknown;
+  newClass: unknown;
+  hitPointsGained: number;
+}
+
+export function addMulticlass(
+  id: string,
+  opts: { className: string; hpRoll?: number; conScore?: number },
+): Promise<AddMulticlassResult> {
+  return apiFetch<AddMulticlassResult>(`/characters/${id}/multiclass`, {
+    method: 'POST',
+    body: JSON.stringify(opts),
+  });
+}

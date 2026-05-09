@@ -4,7 +4,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import * as srdService from '../services/srd.service';
-import type { SrdSpellQuery, SrdItemQuery } from '../services/srd.service';
+import type { SrdSpellQuery, SrdItemQuery, SrdMonsterQuery } from '../services/srd.service';
 
 // ── Spells ──────────────────────────────────────────────────────────────────
 
@@ -96,5 +96,35 @@ export function useSrdClassFeatures(classId: string, opts?: { level?: number }) 
     queryFn: () => srdService.listClassFeatures(classId, opts),
     enabled: !!classId,
     staleTime: 60 * 60 * 1000, // reference data
+  });
+}
+
+// ── Class Subclasses ──────────────────────────────────────────────────────────
+
+export function useSrdSubclasses(classId: string) {
+  return useQuery({
+    queryKey: ['srd', 'classes', classId, 'subclasses'],
+    queryFn: () => srdService.listSubclasses(classId),
+    enabled: !!classId,
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+// ── Monsters ─────────────────────────────────────────────────────────────────
+
+export function useSrdMonsters(query?: SrdMonsterQuery) {
+  return useQuery({
+    queryKey: ['srd', 'monsters', query],
+    queryFn: () => srdService.listMonsters(query),
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useSrdMonster(id: string) {
+  return useQuery({
+    queryKey: ['srd', 'monsters', id],
+    queryFn: () => srdService.getMonster(id),
+    enabled: !!id,
+    staleTime: 10 * 60 * 1000,
   });
 }

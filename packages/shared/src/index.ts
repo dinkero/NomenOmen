@@ -79,6 +79,10 @@ export type {
   SrdItemResponse,
   SrdClassListResponse,
   SrdClassResponse,
+  MonsterAction,
+  SrdMonster,
+  SrdMonsterListResponse,
+  SrdMonsterResponse,
   // Map / VTT (Milestone 3)
   GridType,
   FogShape,
@@ -89,6 +93,7 @@ export type {
   TerrainShape,
   TokenType,
   Point,
+  TokenAura,
   GameMap,
   MapToken,
   FogRegion,
@@ -180,6 +185,17 @@ export type {
   SessionEndPayload,
   SessionStartedPayload,
   SessionEndedPayload,
+  LongRestPayload,
+  LongRestCompletedPayload,
+  ShortRestPayload,
+  ShortRestCompletedPayload,
+  CustomContentSyncedPayload,
+  ShopStockItem,
+  ShopState,
+  ShopOpenedPayload,
+  ShopClosedPayload,
+  ShopUpdatedPayload,
+  ShopPurchaseSuccessPayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -284,6 +300,7 @@ export {
   updateLightSourceSchema,
   createTerrainZoneSchema,
   updateTerrainZoneSchema,
+  tokenAuraSchema,
   gameMapEntitySchema,
   mapTokenEntitySchema,
   fogRegionEntitySchema,
@@ -351,6 +368,8 @@ export {
   tokenHpUpdatePayloadSchema,
   sessionStartPayloadSchema,
   sessionEndPayloadSchema,
+  longRestPayloadSchema,
+  shortRestPayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,
@@ -470,6 +489,14 @@ export type {
 export {
   abilityModifier,
   proficiencyBonus,
+  // Character Creator / Multiclassing rules
+  RACE_DEFAULTS,
+  getRaceDefaults,
+  CLASS_PROFICIENCIES,
+  MULTICLASS_PREREQUISITES,
+  meetsMulticlassPrerequisite,
+  multiclassPrerequisiteLabel,
+  getClassProficiencies,
   // Milestone 2 rules
   skillAbilityModifier,
   skillBonus,
@@ -488,6 +515,9 @@ export {
   remainingSlots,
   hasSlotAvailable,
   canUpcast,
+  getSpellSlotsForLevel,
+  getMulticlassSpellSlots,
+  getWarlockSlots,
   spendHitDice,
   rechargeShortRestResources,
   applyShortRest,
@@ -501,6 +531,10 @@ export {
   rechargesOnRest,
 } from './rules/index.js';
 export type {
+  // Character Creator / Multiclassing rule types
+  RaceDefaults,
+  ClassProficiencies,
+  MulticlassPrerequisite,
   // Milestone 2 rule types
   AbilityScores,
   SkillEntry,

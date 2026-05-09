@@ -238,6 +238,26 @@ export default async function characterDepthRoutes(app: FastifyInstance) {
     return reply.send(result);
   });
 
+  // ── Multiclass: add a new class ────────────────────────────────────────────
+
+  app.post<{
+    Params: CharacterParams;
+    Body: { className: string; hpRoll?: number; conScore?: number };
+  }>('/:id/multiclass', async (request, reply) => {
+    const userId = request.user.sub;
+    const { id } = request.params;
+    const { className, hpRoll, conScore } = request.body ?? {};
+    if (!className || typeof className !== 'string') {
+      return reply.status(400).send({ message: 'className is required' });
+    }
+    const result = await depthService.addMulticlass(userId, id, {
+      className,
+      hpRoll,
+      conScore,
+    });
+    return reply.status(201).send(result);
+  });
+
   // ── Short rest ─────────────────────────────────────────────────────────────
 
   app.post<{

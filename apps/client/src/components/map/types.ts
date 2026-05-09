@@ -26,6 +26,8 @@ export interface FogToolOptions {
   shape: FogShape;
   /** Whether newly drawn regions start as revealed (true) or hidden (false). */
   revealOnDraw: boolean;
+  /** When true, dragging on the canvas erases fog regions that overlap the drag area. */
+  eraseMode?: boolean;
 }
 
 /** Options for the wall drawing tool currently active in the DM toolbar. */

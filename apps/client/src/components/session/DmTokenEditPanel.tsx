@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { UpdateTokenInput, TokenHpEntry } from '@nomenomen/shared';
+import type { UpdateTokenInput, TokenHpEntry, TokenAura } from '@nomenomen/shared';
 import type { CanvasToken } from '../map/types';
 import { CREATURE_SIZE_PRESETS, type CreatureSizeValue } from './DmTokenPanel';
 import { hpGradientColor } from './DmCombatHpSetupModal';
@@ -16,6 +16,7 @@ import {
   toggleCondition,
   clearAllConditions,
 } from './dndConditions';
+import { TokenAuraEditor } from './TokenAuraEditor';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,8 @@ export function DmTokenEditPanel({
 
   // Conditions section open/collapsed
   const [conditionsExpanded, setConditionsExpanded] = useState(false);
+  // Auras section open/collapsed
+  const [aurasExpanded, setAurasExpanded] = useState(false);
 
   // Track which token we're editing to re-seed when selection changes
   const prevTokenId = useRef<string | null>(null);
@@ -213,6 +216,14 @@ export function DmTokenEditPanel({
     const updated = clearAllConditions(currentConditions);
     onUpdateToken(token.id, { conditions: updated });
   }, [token, onUpdateToken]);
+
+  const handleAurasChange = useCallback(
+    (newAuras: TokenAura[]) => {
+      if (!token) return;
+      onUpdateToken(token.id, { auras: newAuras });
+    },
+    [token, onUpdateToken],
+  );
 
   const handleDeleteClick = useCallback(() => {
     if (!token) return;
@@ -533,6 +544,48 @@ export function DmTokenEditPanel({
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+
+        {/* ── Auras ────────────────────────────────────────────────────── */}
+        <div>
+          <button
+            onClick={() => setAurasExpanded((v) => !v)}
+            className="flex w-full items-center justify-between rounded px-1 py-0.5 hover:bg-[var(--color-surface-alt)] transition"
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                Auras
+              </span>
+              {(token.auras?.length ?? 0) > 0 && (
+                <span
+                  className="flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                  style={{ background: '#3b82f640', color: '#3b82f6' }}
+                >
+                  {token.auras!.length}
+                </span>
+              )}
+            </div>
+            <span
+              className="text-[10px] transition-transform duration-150"
+              style={{
+                color: 'var(--color-text-muted)',
+                display: 'inline-block',
+                transform: aurasExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              }}
+            >
+              ▾
+            </span>
+          </button>
+
+          {aurasExpanded && (
+            <div className="mt-2">
+              <TokenAuraEditor
+                auras={token.auras ?? []}
+                onChange={handleAurasChange}
+                disabled={isSaving}
+              />
             </div>
           )}
         </div>

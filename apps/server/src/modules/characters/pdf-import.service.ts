@@ -695,9 +695,7 @@ export async function createImportJobFromHeroDiaryJson(
     // Save proficiencies from ability.skills where name === "Saving Throws"
     const getSaveProficient = (aName: string) => {
       const ab = abilities.find((a) => a.name.toLowerCase() === aName.toLowerCase());
-      return (
-        ab?.skills.find((s) => s.name === 'Saving Throws')?.skillLevel === 'proficient' ?? false
-      );
+      return ab?.skills.find((s) => s.name === 'Saving Throws')?.skillLevel === 'proficient';
     };
     const saveProficiencies = {
       strength: getSaveProficient('Strength'),
@@ -953,8 +951,15 @@ export async function confirmImportJob(
   if (p.speed !== null) updates.speed = { walk: p.speed };
   if (p.proficiencyBonus !== null) updates.proficiencyBonus = p.proficiencyBonus;
   if (p.initiativeBonus !== null) updates.initiativeBonus = p.initiativeBonus;
-  // Apply save proficiencies from preview
-  updates.saveProficiencies = p.saveProficiencies;
+  // Apply save proficiencies from preview (map plain ability keys to SaveProficiencyMap keys)
+  updates.saveProficiencies = {
+    strengthSaveProficient: p.saveProficiencies.strength,
+    dexteritySaveProficient: p.saveProficiencies.dexterity,
+    constitutionSaveProficient: p.saveProficiencies.constitution,
+    intelligenceSaveProficient: p.saveProficiencies.intelligence,
+    wisdomSaveProficient: p.saveProficiencies.wisdom,
+    charismaSaveProficient: p.saveProficiencies.charisma,
+  };
 
   if (Object.keys(updates).length > 0) {
     await charactersService.updateCharacter(userId, result.character.id, updates);
@@ -1115,7 +1120,13 @@ export async function confirmImportJob(
   const { cp, sp, ep, gp, pp } = p.currencies;
   if (cp > 0 || sp > 0 || ep > 0 || gp > 0 || pp > 0) {
     try {
-      await depthService.updateCurrencies(userId, characterId, p.currencies);
+      await depthService.updateCurrencies(userId, characterId, {
+        copper: p.currencies.cp,
+        silver: p.currencies.sp,
+        electrum: p.currencies.ep,
+        gold: p.currencies.gp,
+        platinum: p.currencies.pp,
+      });
     } catch {
       // Try to create the currency record if it doesn't exist yet
       try {

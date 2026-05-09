@@ -36,6 +36,21 @@ export interface Point {
   y: number;
 }
 
+// ── Token Aura ─────────────────────────────────────────────────────────────
+
+/** A visual ring drawn around a token to indicate spell effects, ranges, etc. */
+export interface TokenAura {
+  id: string;
+  /** Radius in feet (D&D 5e). Renders as (radiusFt / 5) * gridCellPx pixels. */
+  radiusFt: number;
+  /** CSS hex colour string (e.g. '#ff4444'). */
+  color: string;
+  /** Fill + stroke opacity (0–1). */
+  opacity: number;
+  /** Optional display label. */
+  label?: string;
+}
+
 // ── Domain entities ────────────────────────────────────────────────────────
 
 export interface GameMap {
@@ -50,6 +65,8 @@ export interface GameMap {
   gridHeight: number;
   /** Pixel size of one grid cell (default 70). */
   gridCellPx: number;
+  /** D&D 5e feet per grid cell (5 = standard). Options: 5, 10, 15, 25, 50. */
+  gridCellFeet: number;
   gridType: GridType;
   /** Whether fog-of-war is enabled for this map. */
   fogEnabled: boolean;
@@ -97,6 +114,8 @@ export interface MapToken {
    * Default 30 ft (standard D&D 5e). Darkvision races: 60 or 120 ft.
    */
   visionRange: number;
+  /** Visual aura rings shown around this token (effect areas, spell radii, etc.). */
+  auras?: TokenAura[];
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -175,6 +194,7 @@ export interface CreateMapInput {
   gridWidth?: number;
   gridHeight?: number;
   gridCellPx?: number;
+  gridCellFeet?: number;
   gridType?: GridType;
   fogEnabled?: boolean;
   gridOffsetX?: number;
@@ -187,6 +207,8 @@ export interface UpdateMapInput {
   gridWidth?: number;
   gridHeight?: number;
   gridCellPx?: number;
+  /** D&D 5e feet per grid cell (5, 10, 15, 25, 50). Synced to all players. */
+  gridCellFeet?: number;
   gridType?: GridType;
   fogEnabled?: boolean;
   sortOrder?: number;
@@ -224,6 +246,8 @@ export interface UpdateTokenInput {
   conditions?: string[];
   /** Vision radius in feet (drives fog-of-war sight radius on canvas). */
   visionRange?: number;
+  /** Visual aura rings shown around this token. */
+  auras?: TokenAura[];
 }
 
 export interface CreateFogRegionInput {

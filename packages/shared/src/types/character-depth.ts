@@ -216,6 +216,60 @@ export interface SrdItem {
   isMagic: boolean;
 }
 
+/** A single action/trait entry for a monster. */
+export interface MonsterAction {
+  name: string;
+  desc: string;
+  attackBonus?: number;
+  damage?: string;
+  damageType?: string;
+}
+
+/** SRD monster stat block (read-only reference). */
+export interface SrdMonster {
+  id: string;
+  name: string;
+  source: string;
+  cr: string;
+  type: string;
+  size: string;
+  alignment: string | null;
+  ac: number;
+  acNotes: string | null;
+  hpAverage: number;
+  hpFormula: string | null;
+  speed: Record<string, number>;
+  str: number;
+  dex: number;
+  con: number;
+  int: number;
+  wis: number;
+  cha: number;
+  savingThrows: Record<string, number>;
+  skills: Record<string, number>;
+  damageResistances: string[];
+  damageImmunities: string[];
+  conditionImmunities: string[];
+  senses: string | null;
+  languages: string | null;
+  traits: MonsterAction[];
+  actions: MonsterAction[];
+  bonusActions: MonsterAction[];
+  reactions: MonsterAction[];
+  legendaryActions: MonsterAction[];
+  isSrd: boolean;
+  portraitUrl: string | null;
+}
+
+export interface SrdMonsterListResponse {
+  monsters: SrdMonster[];
+  total: number;
+}
+
+export interface SrdMonsterResponse {
+  monster: SrdMonster;
+}
+
 /** SRD class record (read-only reference). */
 export interface SrdClass {
   id: string;

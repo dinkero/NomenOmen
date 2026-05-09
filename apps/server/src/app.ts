@@ -30,6 +30,8 @@ import characterDepthRoutes from './modules/characters/characters-depth.routes.j
 import pdfImportRoutes from './modules/characters/pdf-import.routes.js';
 import mapsRoutes from './modules/maps/maps.routes.js';
 import srdRoutes from './modules/srd/srd.routes.js';
+import customContentRoutes from './modules/custom-content/custom-content.routes.js';
+import shopRoutes from './modules/shop/shop.routes.js';
 
 /**
  * Build and return the Fastify application instance.
@@ -181,6 +183,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(mapsRoutes, { prefix: '/api/v1' });
   // Milestone 2: SRD read-only reference endpoints
   await app.register(srdRoutes, { prefix: '/api/v1/srd' });
+  // Milestone 5: Custom content import (5etools JSON)
+  await app.register(customContentRoutes, { prefix: '/api/v1/custom-content' });
+  // Milestone 5: Item shop system
+  await app.register(shopRoutes, { prefix: '/api/v1/campaigns' });
 
   // ── Serve React frontend (production build) ────────────────────────────────
   // In production, serve the compiled client from apps/client/dist/.
@@ -202,7 +208,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     // Using 410 avoids triggering WAF/firewall rules that count 404 floods.
     // Non-extension paths (SPA routes) always get 200 + index.html.
     app.setNotFoundHandler(async (request, reply) => {
-      const url = request.url.split('?')[0];
+      const url = request.url.split('?')[0] ?? request.url;
       const hasExtension = /\.[a-zA-Z0-9]+$/.test(url);
       if (hasExtension) {
         return reply.code(410).send({ statusCode: 410, error: 'Gone' });

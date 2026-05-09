@@ -58,6 +58,8 @@ export const mapTokens = pgTable(
      * Drives the fog-of-war sight polygon on the map canvas.
      */
     visionRange: integer('vision_range').notNull().default(30),
+    /** JSONB array of TokenAura objects for visual effect rings around the token. */
+    auras: jsonb('auras').notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

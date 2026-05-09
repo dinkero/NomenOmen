@@ -78,6 +78,10 @@ export type {
   SrdItemResponse,
   SrdClassListResponse,
   SrdClassResponse,
+  MonsterAction,
+  SrdMonster,
+  SrdMonsterListResponse,
+  SrdMonsterResponse,
   // Map / VTT — Milestones 3-4
   GridType,
   FogShape,
@@ -117,5 +121,9 @@ export type {
   PresenceEntry,
   MapChangePayload,
   CampaignPlayersUpdatePayload,
+  LongRestPayload,
+  LongRestCompletedPayload,
+  ShortRestPayload,
+  ShortRestCompletedPayload,
 } from '@nomenomen/shared';
 export { WS_EVENTS } from '@nomenomen/shared';

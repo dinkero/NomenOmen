@@ -20,6 +20,8 @@ import {
   SKILL_NAMES,
   SKILL_ABILITY,
   abilityModifier,
+  getRaceDefaults,
+  getClassProficiencies,
 } from '@nomenomen/shared';
 import type { AbilityScoreMap } from '../../types';
 import { useCreateCharacter } from '../../hooks/useCharacters';
@@ -459,6 +461,10 @@ const RACE_LORE: Partial<Record<string, string>> = {
 function StepRace({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
   const subraces = state.race ? SUBRACES[state.race as keyof typeof SUBRACES] ?? [] : [];
 
+  // Get race defaults for the currently selected race/subrace for the info panel
+  const effectiveRace = state.subrace || state.race;
+  const selectedRaceDefaults = effectiveRace ? getRaceDefaults(effectiveRace) : null;
+
   return (
     <div>
       <StepHeader title="Choose Your Race" subtitle="Your lineage shapes your innate abilities and traits." />
@@ -468,7 +474,9 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
         gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
         gap: '0.6rem',
       }}>
-        {RACE_NAMES.map((r) => (
+        {RACE_NAMES.map((r) => {
+          const rDef = getRaceDefaults(r);
+          return (
           <PixelCard
             key={r}
             selected={state.race === r}
@@ -490,15 +498,40 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
             </div>
             <div style={{
               marginTop: '0.4rem',
-              fontSize: '0.6rem',
-              color: 'var(--color-primary-hover)',
-              fontFamily: 'var(--font-display)',
-              letterSpacing: '0.04em',
+              display: 'flex',
+              gap: '0.35rem',
+              flexWrap: 'wrap',
             }}>
-              {RACE_BASE_SPEED[r]}ft
+              <span style={{
+                fontSize: '0.58rem',
+                color: 'var(--color-primary-hover)',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.04em',
+              }}>
+                {rDef.speed}ft
+              </span>
+              <span style={{
+                fontSize: '0.58rem',
+                color: 'var(--color-text-dim)',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.04em',
+              }}>
+                {rDef.size}
+              </span>
+              {rDef.darkvision > 0 && (
+                <span style={{
+                  fontSize: '0.58rem',
+                  color: 'var(--color-gold)',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.04em',
+                }}>
+                  {rDef.darkvision}ft DV
+                </span>
+              )}
             </div>
           </PixelCard>
-        ))}
+          );
+        })}
       </div>
 
       {subraces.length > 0 && (
@@ -509,7 +542,9 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem', marginTop: '0.75rem' }}>
-            {subraces.map((sr) => (
+            {subraces.map((sr) => {
+              const srDef = getRaceDefaults(sr);
+              return (
               <PixelCard
                 key={sr}
                 selected={state.subrace === sr}
@@ -521,11 +556,53 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
                   fontSize: '0.78rem',
                   letterSpacing: '0.04em',
                   color: state.subrace === sr ? 'var(--color-text)' : 'var(--color-text-muted)',
+                  marginBottom: '0.2rem',
                 }}>
                   {sr}
                 </div>
+                <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.58rem', color: 'var(--color-primary-hover)', fontFamily: 'var(--font-display)' }}>
+                    {srDef.speed}ft
+                  </span>
+                  {srDef.darkvision > 0 && (
+                    <span style={{ fontSize: '0.58rem', color: 'var(--color-gold)', fontFamily: 'var(--font-display)' }}>
+                      {srDef.darkvision}ft DV
+                    </span>
+                  )}
+                </div>
               </PixelCard>
-            ))}
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Race traits info panel */}
+      {selectedRaceDefaults && (
+        <div style={{
+          marginTop: '1rem',
+          background: 'var(--color-bg)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          padding: '0.75rem 1rem',
+          display: 'flex',
+          gap: '1.25rem',
+          flexWrap: 'wrap',
+        }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+            <span style={{ color: 'var(--color-text-dim)', fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Speed</span>
+            {selectedRaceDefaults.speed} ft
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+            <span style={{ color: 'var(--color-text-dim)', fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Size</span>
+            {selectedRaceDefaults.size}
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+            <span style={{ color: 'var(--color-text-dim)', fontSize: '0.62rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Darkvision</span>
+            {selectedRaceDefaults.darkvision > 0 ? `${selectedRaceDefaults.darkvision} ft` : 'None'}
+          </div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--color-text-dim)', flex: 1, alignSelf: 'center', fontStyle: 'italic', fontFamily: 'var(--font-body)' }}>
+            Speed & size are automatically applied on creation.
           </div>
         </div>
       )}
@@ -536,6 +613,8 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
 // ── Step 2: Class ─────────────────────────────────────────────────────────────
 
 function StepClass({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+  const selectedClassData = state.className ? getClassProficiencies(state.className) : null;
+
   return (
     <div>
       <StepHeader title="Choose Your Class" subtitle="Your class defines how you interact with the world and where your power comes from." />
@@ -571,6 +650,39 @@ function StepClass({ state, update }: { state: WizardState; update: (p: Partial<
           );
         })}
       </div>
+
+      {/* Class proficiency info panel */}
+      {selectedClassData && (
+        <div style={{
+          marginTop: '1rem',
+          background: 'var(--color-bg)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          padding: '0.75rem 1rem',
+        }}>
+          <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+            <div>
+              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Hit Die</span>
+              <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', fontWeight: 600 }}>d{selectedClassData.hitDie}</span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Saving Throws</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>
+                {selectedClassData.savingThrows.join(', ')}
+              </span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.6rem', fontFamily: 'var(--font-display)', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Armor</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>
+                {selectedClassData.armorProf.length > 0 ? selectedClassData.armorProf.join(', ') : 'None'}
+              </span>
+            </div>
+          </div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--color-text-dim)', fontStyle: 'italic', fontFamily: 'var(--font-body)' }}>
+            Saving throw proficiencies are automatically applied on creation. HP at level 1 = d{selectedClassData.hitDie} max + CON modifier.
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1220,6 +1332,18 @@ function StepReview({ state }: { state: WizardState }) {
     ? CLASS_HIT_DICE[state.className as keyof typeof CLASS_HIT_DICE]
     : undefined;
 
+  const effectiveRace = state.subrace || state.race;
+  const raceDefaults = effectiveRace ? getRaceDefaults(effectiveRace) : null;
+  const classData = state.className ? getClassProficiencies(state.className) : null;
+
+  // Calculate preview HP
+  const conMod = abilityModifier(
+    state.abilityMethod === 'standard'
+      ? (buildStandardScores(state.standardAssignments).constitution ?? 10)
+      : (state.abilityScores.constitution ?? 10),
+  );
+  const previewHp = classData ? Math.max(1, classData.hitDie + conMod) : null;
+
   return (
     <div>
       <StepHeader
@@ -1233,8 +1357,12 @@ function StepReview({ state }: { state: WizardState }) {
           <RR label="Name" value={state.name || '—'} missing={!state.name} />
           <RR label="Race" value={state.race || '—'} missing={!state.race} />
           {state.subrace && <RR label="Subrace" value={state.subrace} />}
+          {raceDefaults && <RR label="Speed" value={`${raceDefaults.speed} ft`} />}
+          {raceDefaults && raceDefaults.darkvision > 0 && <RR label="Darkvision" value={`${raceDefaults.darkvision} ft`} />}
           <RR label="Class" value={state.className || '—'} missing={!state.className} />
           {hitDie && <RR label="Hit Die" value={`d${hitDie}`} />}
+          {previewHp !== null && <RR label="Starting HP" value={String(previewHp)} />}
+          {classData && <RR label="Saves" value={classData.savingThrows.map(s => s.slice(0,3).toUpperCase()).join(', ')} />}
           <RR label="Background" value={state.background || '—'} missing={!state.background} />
           {state.alignment && <RR label="Alignment" value={state.alignment} />}
         </ReviewPanel>

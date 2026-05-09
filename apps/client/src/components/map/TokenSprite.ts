@@ -28,6 +28,7 @@ import {
 } from 'pixi.js';
 import type { CanvasToken, TokenHpBar } from './types';
 import { getActiveConditionObjects, type DndCondition } from '../session/dndConditions';
+import type { TokenAura } from '@nomenomen/shared';
 
 /** Emitted when the user starts dragging this token. */
 export type DragStartCb = (tokenId: string, startX: number, startY: number) => void;
@@ -82,6 +83,8 @@ export class TokenSprite extends Container {
   private _gridOffsetY: number;
 
   // ── Graphics layers ──────────────────────────────────────────────────────
+  /** Aura rings — rendered BELOW the token circle */
+  private _auras: Graphics;
   /** Coloured circle fill + border ring — bottom layer */
   private _bg: Graphics;
   /** Condition arc segments — rendered just outside the token ring */
@@ -143,6 +146,7 @@ export class TokenSprite extends Container {
     this._getCanvasEl = opts.getCanvasEl;
 
     // ── Layer order (bottom → top) ─────────────────────────────────────────
+    this._auras = new Graphics();
     this._bg = new Graphics();
     this._conditionArcs = new Graphics();
     this._ring = new Graphics();
@@ -150,6 +154,7 @@ export class TokenSprite extends Container {
     this._label = new Text({ text: '', style: this._makeLabelStyle() });
     this._label.anchor.set(0.5, 0);
 
+    this.addChild(this._auras);  // auras go BELOW the token sprite
     this.addChild(this._bg);
     this.addChild(this._conditionArcs);
     this.addChild(this._ring);
@@ -359,6 +364,9 @@ export class TokenSprite extends Container {
       ? (parseInt(tokenColorStr.replace('#', ''), 16) as number)
       : (TOKEN_COLORS[tokenType] ?? 0x888888);
 
+    // ── Aura rings (rendered BELOW the token sprite) ──────────────────────
+    this._renderAuras(cx, cy);
+
     // ── Background circle ─────────────────────────────────────────────────
     this._bg.clear();
 
@@ -466,6 +474,37 @@ export class TokenSprite extends Container {
       this._conditionArcs.setFillStyle({ color: firstCond.pixiColor, alpha: 1 });
       this._conditionArcs.circle(dotX, dotY, 4);
       this._conditionArcs.fill();
+    }
+  }
+
+  /**
+   * Render aura rings below the token circle.
+   * Each aura is drawn centered on the token at the given radius.
+   * `cellPx` is needed to convert radiusFt → pixels: (radiusFt / 5) * cellPx
+   */
+  private _renderAuras(cx: number, cy: number) {
+    this._auras.clear();
+    const auras = (this._token as { auras?: TokenAura[] }).auras;
+    if (!auras || auras.length === 0) return;
+
+    for (const aura of auras) {
+      // Convert feet to pixels: D&D standard is 5ft = 1 cell
+      const radiusPx = (aura.radiusFt / 5) * this._cellPx;
+      if (radiusPx < 1) continue;
+
+      // Parse color
+      const colorNum = parseInt((aura.color ?? '#3b82f6').replace('#', ''), 16);
+      const alpha = Math.max(0.05, Math.min(1, aura.opacity));
+
+      // Filled circle (low opacity)
+      this._auras.setFillStyle({ color: colorNum, alpha: alpha * 0.3 });
+      this._auras.circle(cx, cy, radiusPx);
+      this._auras.fill();
+
+      // Stroke ring
+      this._auras.setStrokeStyle({ width: 2, color: colorNum, alpha: Math.min(1, alpha + 0.2) });
+      this._auras.circle(cx, cy, radiusPx);
+      this._auras.stroke();
     }
   }
 

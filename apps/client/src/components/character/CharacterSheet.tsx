@@ -2371,18 +2371,30 @@ function SpellsPanel({
 
   const [showSpellSearch, setShowSpellSearch] = useState(false);
   const [spellSearchQuery, setSpellSearchQuery] = useState('');
+  const [classFilter, setClassFilter] = useState('');
+
+  const classNames = useMemo(
+    () => Array.from(new Set(classes.map((c) => c.className).filter(Boolean))),
+    [classes],
+  );
 
   const alreadyAddedIds = useMemo(() => new Set(spells.map((s) => s.spellId)), [spells]);
 
-  // Filter SRD spells by search query (within the already-loaded map from parent)
+  // Filter SRD spells by search query and optional class filter
   const filteredSrdSpells = useMemo(() => {
-    if (!spellSearchQuery.trim()) return [];
-    const q = spellSearchQuery.toLowerCase();
+    if (!spellSearchQuery.trim() && !classFilter) return [];
+    const q = spellSearchQuery.trim().toLowerCase();
     return Object.values(srdSpellMap)
-      .filter((s) => s.name.toLowerCase().includes(q) && !alreadyAddedIds.has(s.id))
+      .filter((s) => {
+        if (alreadyAddedIds.has(s.id)) return false;
+        const matchesName = !q || s.name.toLowerCase().includes(q);
+        const matchesClass =
+          !classFilter || s.classes.some((c) => c.toLowerCase() === classFilter.toLowerCase());
+        return matchesName && matchesClass;
+      })
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
       .slice(0, 15);
-  }, [spellSearchQuery, srdSpellMap, alreadyAddedIds]);
+  }, [spellSearchQuery, classFilter, srdSpellMap, alreadyAddedIds]);
 
   const handleAddSpell = async (spellId: string) => {
     const input: AddSpellInput = {
@@ -2521,10 +2533,11 @@ function SpellsPanel({
               onFocus={() => setShowSpellSearch(true)}
               style={{ ...S.input, flex: 1 }}
             />
-            {spellSearchQuery && (
+            {(spellSearchQuery || classFilter) && (
               <button
                 onClick={() => {
                   setSpellSearchQuery('');
+                  setClassFilter('');
                   setShowSpellSearch(false);
                 }}
                 className="btn-fantasy-ghost"
@@ -2534,6 +2547,61 @@ function SpellsPanel({
               </button>
             )}
           </div>
+
+          {/* Class filter chips */}
+          {classNames.length > 0 && (
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.5rem' }}
+            >
+              <button
+                onClick={() => setClassFilter('')}
+                style={{
+                  fontSize: '0.7rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.06em',
+                  padding: '0.25rem 0.6rem',
+                  borderRadius: 12,
+                  border: '1px solid var(--color-border)',
+                  background: !classFilter ? 'var(--color-primary-hover)' : 'transparent',
+                  color: !classFilter ? '#fff' : 'var(--color-text-muted)',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                }}
+              >
+                All
+              </button>
+              {classNames.map((cn) => (
+                <button
+                  key={cn}
+                  onClick={() => {
+                    setClassFilter(cn);
+                    setShowSpellSearch(true);
+                  }}
+                  style={{
+                    fontSize: '0.7rem',
+                    fontFamily: 'var(--font-display)',
+                    letterSpacing: '0.06em',
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: 12,
+                    border: '1px solid var(--color-border)',
+                    background:
+                      classFilter.toLowerCase() === cn.toLowerCase()
+                        ? 'var(--color-primary-hover)'
+                        : 'transparent',
+                    color:
+                      classFilter.toLowerCase() === cn.toLowerCase()
+                        ? '#fff'
+                        : 'var(--color-text-muted)',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  {cn}
+                </button>
+              ))}
+            </div>
+          )}
+
           {showSpellSearch && filteredSrdSpells.length > 0 && (
             <div
               style={{

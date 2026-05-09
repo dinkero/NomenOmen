@@ -10,6 +10,8 @@ import type {
   SrdItemResponse,
   SrdClassListResponse,
   SrdClassResponse,
+  SrdMonsterListResponse,
+  SrdMonsterResponse,
 } from '../types';
 
 export interface SrdSpellQuery {
@@ -124,4 +126,45 @@ export function listClassFeatures(
   return apiFetch<{ features: SrdClassFeature[] }>(
     `/srd/classes/${classId}/features${qs ? `?${qs}` : ''}`,
   );
+}
+
+// ── Subclasses ────────────────────────────────────────────────────────────────
+
+export interface SrdSubclass {
+  id: string;
+  classId: string;
+  name: string;
+  description: string | null;
+  subclassLevel: number;
+}
+
+export function listSubclasses(classId: string): Promise<{ subclasses: SrdSubclass[] }> {
+  return apiFetch<{ subclasses: SrdSubclass[] }>(`/srd/classes/${classId}/subclasses`);
+}
+
+// ── Monsters ─────────────────────────────────────────────────────────────────
+
+export interface SrdMonsterQuery {
+  search?: string;
+  cr?: string;
+  type?: string;
+  page?: number;
+  limit?: number;
+}
+
+export function listMonsters(query?: SrdMonsterQuery): Promise<SrdMonsterListResponse> {
+  const params = new URLSearchParams();
+  if (query) {
+    if (query.search) params.set('search', query.search);
+    if (query.cr) params.set('cr', query.cr);
+    if (query.type) params.set('type', query.type);
+    if (query.page !== undefined) params.set('page', String(query.page));
+    if (query.limit !== undefined) params.set('limit', String(query.limit));
+  }
+  const qs = params.toString();
+  return apiFetch<SrdMonsterListResponse>(`/srd/monsters${qs ? `?${qs}` : ''}`);
+}
+
+export function getMonster(id: string): Promise<SrdMonsterResponse> {
+  return apiFetch<SrdMonsterResponse>(`/srd/monsters/${id}`);
 }
