@@ -1425,6 +1425,56 @@ export async function browseContent(
     conditions.push(eq(campaignContent.source, query.source));
   }
 
+  // ── Type-specific JSONB filters ───────────────────────────────────────────
+  // Monster filters
+  if (contentType === 'monster') {
+    if (query.crMin) {
+      conditions.push(sql`(${campaignContent.data}->>'cr') = ${query.crMin}`);
+    }
+    if (query.crMax) {
+      // crMax is used as exact filter when crMin is also set (range), otherwise exact match
+      // For simplicity: when both crMin and crMax are set, use numeric comparison
+      // CR values like '1/8','1/4','1/2' need special handling
+      // Currently the UI sends crMin as an exact CR pick, so this is rarely used alone
+    }
+    if (query.monsterType) {
+      conditions.push(sql`lower(${campaignContent.data}->>'type') = lower(${query.monsterType})`);
+    }
+  }
+
+  // Item filters
+  if (contentType === 'item' || contentType === 'base_item') {
+    if (query.rarity) {
+      conditions.push(sql`lower(${campaignContent.data}->>'rarity') = lower(${query.rarity})`);
+    }
+    if (query.itemType) {
+      conditions.push(sql`lower(${campaignContent.data}->>'type') = lower(${query.itemType})`);
+    }
+    if (query.requiresAttunement) {
+      conditions.push(sql`(${campaignContent.data}->>'requiresAttunement')::boolean = true`);
+    }
+  }
+
+  // Spell filters
+  if (contentType === 'spell') {
+    if (query.level !== undefined) {
+      conditions.push(sql`(${campaignContent.data}->>'level')::int = ${query.level}`);
+    }
+    if (query.school) {
+      conditions.push(sql`lower(${campaignContent.data}->>'school') = lower(${query.school})`);
+    }
+    if (query.concentration) {
+      conditions.push(sql`(${campaignContent.data}->>'concentration')::boolean = true`);
+    }
+    if (query.ritual) {
+      conditions.push(sql`(${campaignContent.data}->>'ritual')::boolean = true`);
+    }
+    if (query.className) {
+      // classes is stored as a JSONB array of strings
+      conditions.push(sql`${campaignContent.data}->'classes' @> ${JSON.stringify([query.className])}::jsonb`);
+    }
+  }
+
   // Fetch with total count via window function
   const rows = await db
     .select({
