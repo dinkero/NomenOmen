@@ -2389,6 +2389,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               options={lightToolOptions}
               onChange={setLightToolOptions}
               lightCount={lightSources.length}
+              gridCellFeet={data?.map?.gridCellFeet ?? 5}
             />
           )}
         </>
