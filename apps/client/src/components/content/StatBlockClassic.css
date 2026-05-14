@@ -37,7 +37,7 @@
   background: var(--sb-bg);
   padding: 0;
   position: relative;
-  max-width: 540px;
+  width: 100%;
 }
 
 /* ── Top/Bottom gradient bars (the iconic red/gold) ────────────────────────── */

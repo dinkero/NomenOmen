@@ -6,7 +6,7 @@
 // serif typography on tan/parchment background.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import './StatBlockClassic.css';
 
 /** Data shape from campaign_content resolvedData for monsters */
@@ -107,6 +107,12 @@ export function StatBlockClassic({ data, name }: StatBlockClassicProps) {
   const hasFluff = !!(d.fluffText || d.fluffImageUrl);
   const [activeTab, setActiveTab] = useState<'stats' | 'info'>('stats');
   const [tokenError, setTokenError] = useState(false);
+
+  // Reset state when switching between monsters
+  useEffect(() => {
+    setActiveTab('stats');
+    setTokenError(false);
+  }, [name, d.tokenUrl]);
 
   return (
     <div className="stat-block">

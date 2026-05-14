@@ -291,7 +291,10 @@ function normalizeSpell(
   };
 }
 
-function normalizeMonster(monster: Record<string, unknown>): Record<string, unknown> {
+function normalizeMonster(
+  monster: Record<string, unknown>,
+  fluffMap?: Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>,
+): Record<string, unknown> {
   const acRaw = monster.ac;
   let ac: number;
   if (Array.isArray(acRaw)) {
@@ -302,9 +305,36 @@ function normalizeMonster(monster: Record<string, unknown>): Record<string, unkn
     ac = (acRaw as number) ?? 10;
   }
 
+  const name = String(monster.name ?? '');
+  const source = String(monster.source ?? 'Unknown');
+
+  // Token URL — 5etools stores tokens at bestiary/tokens/<source>/<name>.webp
+  const hasToken = !!monster.hasToken;
+  const tokenUrl = hasToken
+    ? `/api/v1/images/5etools/bestiary/tokens/${encodeURIComponent(source)}/${encodeURIComponent(name)}.webp`
+    : null;
+
+  // Fluff data (lore text + artwork) from companion fluff files
+  let fluffText: string | null = null;
+  let fluffImageUrl: string | null = null;
+  let fluffImageCredit: string | null = null;
+  if (fluffMap) {
+    const fluffKey = `${name.toLowerCase()}||${source}`;
+    const fluff = fluffMap.get(fluffKey);
+    if (fluff) {
+      if (fluff.entries) fluffText = entriesToText(fluff.entries as unknown[]);
+      const imageEntry = fluff.images?.[0];
+      if (imageEntry) {
+        const imagePath = (imageEntry.href as Record<string, unknown>)?.path as string | undefined;
+        if (imagePath) fluffImageUrl = `/api/v1/images/5etools/${imagePath}`;
+        fluffImageCredit = (imageEntry.credit as string) ?? null;
+      }
+    }
+  }
+
   return {
-    name: monster.name,
-    source: monster.source ?? 'Unknown',
+    name,
+    source,
     size: Array.isArray(monster.size)
       ? monster.size[0] ?? 'M'
       : (monster.size ?? 'M'),
@@ -328,6 +358,13 @@ function normalizeMonster(monster: Record<string, unknown>): Record<string, unkn
       typeof monster.cr === 'object' && monster.cr !== null
         ? String((monster.cr as Record<string, unknown>).cr ?? '0')
         : String(monster.cr ?? '0'),
+    savingThrows: monster.save ?? {},
+    skills: monster.skill ?? {},
+    damageResistances: monster.resist ?? [],
+    damageImmunities: monster.immune ?? [],
+    conditionImmunities: monster.conditionImmune ?? [],
+    senses: Array.isArray(monster.senses) ? (monster.senses as string[]).join(', ') : null,
+    languages: Array.isArray(monster.languages) ? (monster.languages as string[]).join(', ') : (monster.languages ?? null),
     traits: ((monster.trait as Array<Record<string, unknown>>) ?? []).map((t) => ({
       name: t.name,
       text: entriesToText((t.entries as unknown[]) ?? []),
@@ -349,6 +386,11 @@ function normalizeMonster(monster: Record<string, unknown>): Record<string, unkn
       text: entriesToText((l.entries as unknown[]) ?? []),
     })),
     isSrd: !!(monster.srd || monster.srd52 || monster.basicRules || monster.basicRules2024),
+    hasToken,
+    tokenUrl,
+    fluffText,
+    fluffImageUrl,
+    fluffImageCredit,
   };
 }
 
@@ -632,6 +674,20 @@ async function importMonsters(
   const data = readJsonFile<{ monster?: Array<Record<string, unknown>> }>(bestiaryFile);
   if (!data?.monster?.length) return 0;
 
+  // Load fluff data for this source (lore text + artwork)
+  const fluffMap = new Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>();
+  const fluffFile = join(dataDir, 'bestiary', `fluff-bestiary-${source.toLowerCase()}.json`);
+  const fluffData = readJsonFile<{ monsterFluff?: Array<Record<string, unknown>> }>(fluffFile);
+  if (fluffData?.monsterFluff) {
+    for (const fluff of fluffData.monsterFluff) {
+      const key = `${String(fluff.name ?? '').toLowerCase()}||${String(fluff.source ?? '')}`;
+      fluffMap.set(key, {
+        entries: fluff.entries as unknown[] | undefined,
+        images: fluff.images as Record<string, unknown>[] | undefined,
+      });
+    }
+  }
+
   const monsters = data.monster.filter((m) => m.source === source);
   const total = monsters.length;
   let processed = 0;
@@ -643,7 +699,7 @@ async function importMonsters(
       contentType: 'monster' as ContentType,
       source,
       name: String(monster.name ?? ''),
-      data: normalizeMonster(monster) as Record<string, unknown>,
+      data: normalizeMonster(monster, fluffMap) as Record<string, unknown>,
       isSrd: !!(monster.srd || monster.srd52 || monster.basicRules || monster.basicRules2024),
     }));
 
