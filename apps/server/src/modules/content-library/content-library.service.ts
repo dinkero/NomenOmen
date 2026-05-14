@@ -105,22 +105,42 @@ function readJsonFile<T>(filePath: string): T | null {
 // ── Inline text normalisation helpers ──────────────────────────────────────
 
 function stripTags(text: string): string {
-  return text.replace(/\{@(\w+)([^}]*)\}/g, (_match, tag, rest) => {
+  return text.replace(/\{@(\w+)\s*([^}]*)\}/g, (_match, tag, rest) => {
     const parts = (rest as string).trim().split('|');
     const main = parts[0]?.trim() ?? '';
-    if (tag === 'dc') return `DC ${main}`;
-    if (tag === 'hit') return main.startsWith('+') || main.startsWith('-') ? main : `+${main}`;
-    if (tag === 'chance') return `${main}%`;
-    if (tag === 'recharge') return `(Recharge ${main}-6)`;
-    if (tag === 'h') return '';
-    if (tag === 'atk') {
-      if (main.includes('mw') && main.includes('rw')) return 'Melee or Ranged Weapon Attack';
-      if (main.includes('ms')) return 'Melee Spell Attack';
-      if (main.includes('rs')) return 'Ranged Spell Attack';
-      if (main.includes('mw')) return 'Melee Weapon Attack';
-      if (main.includes('rw')) return 'Ranged Weapon Attack';
+    switch (tag) {
+      case 'dc': return `DC ${main}`;
+      case 'hit': return main.startsWith('+') || main.startsWith('-') ? main : `+${main}`;
+      case 'h': return '';
+      case 'damage': return main;
+      case 'dice': return main;
+      case 'chance': return `${main}%`;
+      case 'recharge': return main ? `(Recharge ${main}\u20136)` : '(Recharge 6)';
+      case 'atk': {
+        if (main.includes('mw') && main.includes('rw')) return 'Melee or Ranged Weapon Attack:';
+        if (main.includes('ms') && main.includes('rs')) return 'Melee or Ranged Spell Attack:';
+        if (main.includes('ms')) return 'Melee Spell Attack:';
+        if (main.includes('rs')) return 'Ranged Spell Attack:';
+        if (main.includes('mw')) return 'Melee Weapon Attack:';
+        if (main.includes('rw')) return 'Ranged Weapon Attack:';
+        return 'Attack:';
+      }
+      case 'creature': case 'spell': case 'item': case 'condition':
+      case 'skill': case 'action': case 'sense': case 'status':
+      case 'quickref': case 'note': case 'b': case 'i':
+      case 'bold': case 'italic': case 'race': case 'class':
+      case 'feat': case 'background': case 'optfeature':
+      case 'table': case 'area': case 'hazard': case 'reward':
+      case 'vehicle': case 'object': case 'trap': case 'deity':
+      case 'language': case 'variantrule': case 'disease':
+      case 'filter':
+        return main;
+      case 'scaledice': case 'scaledamage':
+        return parts[2] ?? main;
+      case 'adventure': case 'book':
+        return parts[1] ?? main;
+      default: return main || parts[1] || '';
     }
-    return main || parts[1] || '';
   });
 }
 
