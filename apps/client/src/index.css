@@ -5805,11 +5805,11 @@ main > * {
 }
 
 .dm-bestiary-panel {
-  width: 520px;
+  width: 680px;
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 88px);
-  background: rgba(10, 14, 24, 0.97);
-  border: 1px solid rgba(30, 40, 64, 0.8);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 0 0 12px 12px;
   border-top: none;
   display: flex;
@@ -5822,7 +5822,7 @@ main > * {
 
 .dm-bestiary-header {
   padding: 0.75rem;
-  border-bottom: 1px solid rgba(30, 40, 64, 0.6);
+  border-bottom: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -5841,6 +5841,20 @@ main > * {
   color: var(--color-text);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dm-bestiary-count-badge {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: 10px;
+  background: rgba(124, 92, 191, 0.15);
+  color: var(--color-primary);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .dm-bestiary-close-btn {
@@ -5862,298 +5876,23 @@ main > * {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.dm-bestiary-search {
-  width: 100%;
-  padding: 0.35rem 0.6rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(30, 40, 64, 0.8);
-  border-radius: 6px;
-  color: var(--color-text);
-  font-size: 0.72rem;
-  outline: none;
-}
-
-.dm-bestiary-search:focus {
-  border-color: rgba(124, 92, 191, 0.5);
-}
-
-.dm-bestiary-filters {
+.dm-bestiary-search-row {
   display: flex;
-  gap: 0.4rem;
-}
-
-.dm-bestiary-filter-select {
-  flex: 1;
-  padding: 0.3rem 0.5rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(30, 40, 64, 0.8);
-  border-radius: 6px;
-  color: var(--color-text);
-  font-size: 0.68rem;
-  outline: none;
-  cursor: pointer;
-}
-
-.dm-bestiary-content {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-.dm-bestiary-list {
-  width: 220px;
-  min-width: 220px;
-  overflow-y: auto;
-  border-right: 1px solid rgba(30, 40, 64, 0.6);
-  display: flex;
-  flex-direction: column;
-}
-
-.dm-bestiary-loading,
-.dm-bestiary-empty {
-  padding: 1rem;
-  text-align: center;
-  font-size: 0.7rem;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-monster-row {
-  width: 100%;
-  padding: 0.45rem 0.6rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(30, 40, 64, 0.4);
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.1s;
-}
-
-.dm-bestiary-monster-row:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.dm-bestiary-monster-row--active {
-  background: rgba(124, 92, 191, 0.1);
-  border-left: 2px solid rgba(124, 92, 191, 0.6);
-}
-
-.dm-bestiary-row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.dm-bestiary-row-name {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dm-bestiary-row-meta {
-  display: flex;
-  gap: 0.3rem;
-  font-size: 0.6rem;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-row-type {
-  text-transform: capitalize;
-}
-
-.dm-bestiary-row-stats {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.62rem;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-cr-badge {
-  padding: 0.08rem 0.35rem;
-  border-radius: 4px;
-  border: 1px solid;
-  font-size: 0.6rem;
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-}
-
-.dm-bestiary-row-hp,
-.dm-bestiary-row-ac {
-  font-size: 0.6rem;
-}
-
-.dm-bestiary-detail {
-  flex: 1;
-  overflow-y: auto;
-}
-
-.dm-bestiary-statblock {
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.dm-bestiary-statblock-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.dm-bestiary-monster-name {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--color-text);
-  letter-spacing: 0.04em;
+/* Override lobby-content-browser height when inside the bestiary panel */
+.dm-bestiary-panel .lobby-content-browser {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }
 
-.dm-bestiary-monster-meta {
-  font-size: 0.65rem;
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-.dm-bestiary-divider {
-  height: 1px;
-  background: rgba(30, 40, 64, 0.6);
-  margin: 0.2rem 0;
-}
-
-.dm-bestiary-stats-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.67rem;
-  color: var(--color-text);
-}
-
-.dm-bestiary-stats-row strong {
-  color: rgba(224, 210, 175, 0.8);
-}
-
-.dm-bestiary-ability-row {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.25rem;
-}
-
-.dm-bestiary-ability-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.05rem;
-  padding: 0.3rem 0.1rem;
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 6px;
-  border: 1px solid rgba(30, 40, 64, 0.5);
-}
-
-.dm-bestiary-ability-label {
-  font-size: 0.55rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-ability-score {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.dm-bestiary-ability-mod {
-  font-size: 0.65rem;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-detail-line {
-  font-size: 0.65rem;
-  color: var(--color-text-muted);
-  line-height: 1.4;
-}
-
-.dm-bestiary-detail-line strong {
-  color: rgba(224, 210, 175, 0.8);
-}
-
-.dm-bestiary-section-title {
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(192, 160, 255, 0.8);
-  margin: 0.2rem 0 0.1rem;
-}
-
-.dm-bestiary-action-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  margin-bottom: 0.25rem;
-}
-
-.dm-bestiary-action-name {
-  font-size: 0.67rem;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.dm-bestiary-attack-bonus {
-  font-weight: 400;
-  color: rgba(134, 239, 172, 0.8);
-  font-size: 0.63rem;
-}
-
-.dm-bestiary-action-desc {
-  font-size: 0.62rem;
-  color: var(--color-text-muted);
-  line-height: 1.45;
-}
-
-.dm-bestiary-add-btn {
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-  border: 1px solid rgba(134, 239, 172, 0.4);
-  background: rgba(134, 239, 172, 0.1);
-  color: rgba(134, 239, 172, 0.9);
-  font-size: 0.62rem;
-  font-family: var(--font-display);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s;
-}
-
-.dm-bestiary-add-btn:hover {
-  background: rgba(134, 239, 172, 0.18);
-}
-
-.dm-bestiary-footer {
-  padding: 0.4rem 0.75rem;
-  border-top: 1px solid rgba(30, 40, 64, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.dm-bestiary-count {
-  font-size: 0.62rem;
-  color: var(--color-text-muted);
-}
-
-.dm-bestiary-more {
-  font-size: 0.6rem;
-  color: rgba(251, 191, 36, 0.6);
+/* Override lobby-content-list width inside bestiary panel */
+.dm-bestiary-panel .lobby-content-list {
+  width: 260px;
+  flex-shrink: 0;
 }
 
 /* ── HUD proficiency bonus badge ─────────────────────────────────────────────── */

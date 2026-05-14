@@ -2213,6 +2213,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           onShortRestAll={emitShortRest}
           bestiaryPanel={
             <DmBestiaryPanel
+              campaignId={campaignId}
               onClose={() => handleClosePanel('bestiary')}
             />
           }
