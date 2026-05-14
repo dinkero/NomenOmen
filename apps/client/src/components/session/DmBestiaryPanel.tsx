@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback } from 'react';
-import { useContentBrowse } from '../../hooks/useContentLibrary';
+import { useContentBrowse, useImportedSources } from '../../hooks/useContentLibrary';
 import { StatBlockClassic } from '../content/StatBlockClassic';
 import { TOKEN_DRAG_MIME, type TokenDragData } from './TokenBar';
 import type { CampaignContentResolved } from '@nomenomen/shared';
@@ -55,10 +55,18 @@ export function DmBestiaryPanel({ campaignId, onClose, onAddToMap }: DmBestiaryP
   const [search, setSearch] = useState('');
   const [crFilter, setCrFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [selectedMonsterId, setSelectedMonsterId] = useState<string | null>(null);
+
+  const importedSourcesQuery = useImportedSources(campaignId);
+  const importedSources = importedSourcesQuery.data?.sources ?? [];
+  const monsterSources = importedSources.filter(
+    s => (s.contentCounts as Record<string, number> | null)?.monster,
+  );
 
   const bestiaryQuery = useContentBrowse(campaignId, 'monster', {
     search: search || undefined,
+    source: sourceFilter || undefined,
     crMin: crFilter || undefined,
     monsterType: typeFilter || undefined,
     limit: 100,
@@ -107,6 +115,17 @@ export function DmBestiaryPanel({ campaignId, onClose, onAddToMap }: DmBestiaryP
             <option value="">CR</option>
             {ALL_CRS.map(cr => <option key={cr} value={cr}>{cr}</option>)}
           </select>
+          {monsterSources.length > 1 && (
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="fantasy-input"
+              style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}
+            >
+              <option value="">All Books</option>
+              {monsterSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -128,7 +147,7 @@ export function DmBestiaryPanel({ campaignId, onClose, onAddToMap }: DmBestiaryP
             ))}
             {!bestiaryQuery.isLoading && monsters.length === 0 && (
               <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
-                {search || crFilter || typeFilter ? 'No matching monsters.' : 'No monsters imported. Use Import tab in campaign lobby.'}
+                {search || crFilter || typeFilter || sourceFilter ? 'No matching monsters.' : 'No monsters imported. Use Import tab in campaign lobby.'}
               </div>
             )}
           </div>

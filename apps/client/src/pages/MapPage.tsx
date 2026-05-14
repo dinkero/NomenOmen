@@ -921,6 +921,56 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   );
 
   /**
+   * Called by DmBestiaryPanel "Add to Map" button — places a monster token
+   * at the map center with the monster's image and emits HP.
+   */
+  const handleBestiaryAddToMap = useCallback(
+    (monster: CampaignContentResolved) => {
+      const d = monster.resolvedData;
+      const gridWidth = data?.map?.gridWidth ?? 30;
+      const gridHeight = data?.map?.gridHeight ?? 30;
+      const centerX = Math.floor(gridWidth / 2);
+      const centerY = Math.floor(gridHeight / 2);
+
+      // Resolve size → grid dimensions
+      const SIZE_DIMS: Record<string, number> = {
+        T: 1, S: 1, M: 1, L: 2, H: 3, G: 4,
+        Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4,
+      };
+      const dim = SIZE_DIMS[String(d.size ?? 'M')] ?? 1;
+
+      // Use token image, falling back to fluff art
+      const imageUrl = d.tokenUrl ? String(d.tokenUrl)
+        : d.fluffImageUrl ? String(d.fluffImageUrl)
+        : undefined;
+
+      const input: CreateTokenInput = {
+        tokenType: 'npc',
+        label: monster.name,
+        x: centerX,
+        y: centerY,
+        width: dim,
+        height: dim,
+      };
+      if (imageUrl) input.imageUrl = imageUrl;
+
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handleBestiaryAddToMap', { monster: monster.name, input });
+      }
+
+      const hp = Number(d.hp) || 0;
+      createTokenMutation.mutate(input, {
+        onSuccess: (createdToken) => {
+          if (hp > 0 && createdToken?.id) {
+            emitTokenHpUpdate({ [createdToken.id]: { current: hp, max: hp } });
+          }
+        },
+      });
+    },
+    [createTokenMutation, data?.map?.gridWidth, data?.map?.gridHeight, emitTokenHpUpdate],
+  );
+
+  /**
    * Called by DmTokenEditPanel when the DM edits token properties.
    *
    * Flow:
@@ -2238,6 +2288,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             <DmBestiaryPanel
               campaignId={campaignId}
               onClose={() => handleClosePanel('bestiary')}
+              onAddToMap={handleBestiaryAddToMap}
             />
           }
         />
@@ -2489,6 +2540,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         items={characterData?.items}
         currencies={characterData?.currencies}
         skills={characterData?.skills}
+        features={characterData?.features}
         srdSpellMap={srdSpellMap}
         isDm={session.isDm}
         isLoading={characterQuery.isLoading && !!activeCharacterId}

@@ -159,8 +159,8 @@ function StockCard({
       {/* Content item — show key properties */}
       {isContentItem && item.contentData && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-amber-300/60">
-          {item.contentData.damage && (
-            <span>Dmg: {String(item.contentData.damage)}</span>
+          {typeof item.contentData.damage === 'string' && (
+            <span>Dmg: {item.contentData.damage}</span>
           )}
           {item.contentData.ac != null && (
             <span>AC: {String(item.contentData.ac)}</span>
@@ -168,7 +168,7 @@ function StockCard({
           {item.contentData.weight != null && (
             <span>{String(item.contentData.weight)} lb.</span>
           )}
-          {item.contentData.requiresAttunement && (
+          {item.contentData.requiresAttunement === true && (
             <span className="text-blue-300/60">Attunement</span>
           )}
         </div>

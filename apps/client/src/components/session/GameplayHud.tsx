@@ -2397,13 +2397,8 @@ export function GameplayHud({
   const combatFeatures = features.filter((f) => f.actionType !== null);
 
   // Tab visibility
-  // Combat tab visible if: attacks, spell slots, resources, spells, or combat features exist
-  const hasCombat =
-    attacks.length > 0 ||
-    spellSlots.some((s) => s.total > 0) ||
-    resources.length > 0 ||
-    spells.some((s) => s.prepared || s.known || s.alwaysPrepared) ||
-    combatFeatures.length > 0;
+  // Combat tab is always visible — every character can participate in combat
+  const hasCombat = true;
   const hasSpells =
     spells.some((s) => s.prepared || s.known || s.alwaysPrepared) ||
     spellSlots.some((s) => s.total > 0);
