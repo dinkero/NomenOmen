@@ -164,18 +164,42 @@ export async function getCampaign(
     .leftJoin(characters, eq(campaignPlayers.characterId, characters.id))
     .where(eq(campaignPlayers.campaignId, campaignId));
 
+  const mappedPlayers: CampaignPlayer[] = playerRows.map((p) => ({
+    campaignId: p.campaignId,
+    userId: p.userId,
+    characterId: p.characterId,
+    role: p.role as CampaignRole,
+    joinedAt: p.joinedAt.toISOString(),
+    username: p.username,
+    characterName: p.characterName ?? null,
+    portraitUrl: p.portraitUrl ?? null,
+  }));
+
+  // Ensure the DM always appears in the player list even if not in campaign_players
+  // (can happen with seeded campaigns that bypass the createCampaign flow)
+  const dmAlreadyListed = mappedPlayers.some((p) => p.userId === campaign.dmUserId);
+  if (!dmAlreadyListed) {
+    const dmUser = await db.query.users.findFirst({
+      where: eq(users.id, campaign.dmUserId),
+      columns: { username: true },
+    });
+    if (dmUser) {
+      mappedPlayers.unshift({
+        campaignId,
+        userId: campaign.dmUserId,
+        characterId: null,
+        role: 'dm',
+        joinedAt: campaign.createdAt.toISOString(),
+        username: dmUser.username,
+        characterName: null,
+        portraitUrl: null,
+      });
+    }
+  }
+
   return {
     campaign: toCampaignDto(campaign),
-    players: playerRows.map((p) => ({
-      campaignId: p.campaignId,
-      userId: p.userId,
-      characterId: p.characterId,
-      role: p.role as CampaignRole,
-      joinedAt: p.joinedAt.toISOString(),
-      username: p.username,
-      characterName: p.characterName ?? null,
-      portraitUrl: p.portraitUrl ?? null,
-    })),
+    players: mappedPlayers,
   };
 }
 
@@ -596,6 +620,13 @@ export async function assignCharacter(
 
 async function assertCampaignMember(userId: string, campaignId: string): Promise<void> {
   const db = getDb();
+
+  // DM is always a member — check dmUserId first to avoid an extra query
+  const campaign = await db.query.campaigns.findFirst({
+    where: eq(campaigns.id, campaignId),
+    columns: { dmUserId: true },
+  });
+  if (campaign?.dmUserId === userId) return;
 
   const member = await db.query.campaignPlayers.findFirst({
     where: and(eq(campaignPlayers.campaignId, campaignId), eq(campaignPlayers.userId, userId)),

@@ -240,6 +240,7 @@ async function main() {
 
   // ── Add all users as campaign players ────────────────────────────────────
   const playerUsers = [
+    { user: thorin!, role: 'dm' as const },
     { user: arwen!, role: 'player' as const },
     { user: gandalf!, role: 'player' as const },
     { user: legolas!, role: 'player' as const },

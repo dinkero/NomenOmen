@@ -22,6 +22,8 @@ import { useCampaignLobby } from '../hooks/useCampaignLobby';
 import { useSessionStore } from '../stores/sessionStore';
 import { capitalize, formatDate } from '../utils/format';
 import { importCustomContent } from '../services/custom-content.service';
+import { useSrdMonsters, useSrdItems } from '../hooks/useSrd';
+import type { SrdMonster, SrdItem } from '../types';
 
 // ── Rune loader ───────────────────────────────────────────────────────────────
 function RuneLoader({ label }: { label: string }) {
@@ -330,6 +332,30 @@ export function CampaignPage() {
     message: string;
     type: 'success' | 'info';
   } | null>(null);
+
+  // Bestiary browser state
+  const [bestiarySearch, setBestiarySearch] = useState('');
+  const [bestiaryCrFilter, setBestiaryCrFilter] = useState('');
+  const [bestiaryTypeFilter, setBestiaryTypeFilter] = useState('');
+  const [selectedMonster, setSelectedMonster] = useState<SrdMonster | null>(null);
+  const bestiaryQuery = useSrdMonsters({
+    search: bestiarySearch || undefined,
+    cr: bestiaryCrFilter || undefined,
+    type: bestiaryTypeFilter || undefined,
+    limit: 50,
+  });
+
+  // Items browser state
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemTypeFilter, setItemTypeFilter] = useState('');
+  const [itemRarityFilter, setItemRarityFilter] = useState('');
+  const [selectedItem, setSelectedItem] = useState<SrdItem | null>(null);
+  const itemsQuery = useSrdItems({
+    search: itemSearch || undefined,
+    type: itemTypeFilter || undefined,
+    rarity: itemRarityFilter || undefined,
+    limit: 50,
+  });
 
   // Import content state
   const [importType, setImportType] = useState<'monster' | 'item'>('monster');
@@ -1404,6 +1430,232 @@ export function CampaignPage() {
           </div>
         </section>
       )}
+
+      {/* ── Bestiary ─────────────────────────────────────────────────────── */}
+      <section className="animate-reveal-up delay-275" style={{ marginBottom: '2.5rem' }}>
+        <SectionTitle icon="☠" title="Bestiary" count={bestiaryQuery.data?.total} />
+        <div
+          style={{
+            background: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 12,
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        >
+          <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent)' }} />
+
+          {/* Search + filters */}
+          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', gap: '0.625rem', alignItems: 'center' }}>
+            <input
+              type="text"
+              placeholder="Search monsters…"
+              value={bestiarySearch}
+              onChange={e => setBestiarySearch(e.target.value)}
+              className="fantasy-input"
+              style={{ flex: '1 1 160px', minWidth: 0, fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}
+            />
+            <select value={bestiaryCrFilter} onChange={e => setBestiaryCrFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}>
+              <option value="">All CRs</option>
+              {['0','1/8','1/4','1/2','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30'].map(cr => (
+                <option key={cr} value={cr}>CR {cr}</option>
+              ))}
+            </select>
+            <select value={bestiaryTypeFilter} onChange={e => setBestiaryTypeFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}>
+              <option value="">All Types</option>
+              {['aberration','beast','celestial','construct','dragon','elemental','fey','fiend','giant','humanoid','monstrosity','ooze','plant','undead'].map(t => (
+                <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Two-pane layout: list + detail */}
+          <div style={{ display: 'flex', minHeight: 320, maxHeight: 480 }}>
+            {/* Monster list */}
+            <div style={{ width: 220, flexShrink: 0, borderRight: '1px solid var(--color-border)', overflowY: 'auto' }}>
+              {bestiaryQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}
+              {(bestiaryQuery.data?.monsters ?? []).map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSelectedMonster(m)}
+                  style={{
+                    display: 'flex', flexDirection: 'column', width: '100%', textAlign: 'left',
+                    padding: '0.5rem 0.75rem', gap: '0.1rem',
+                    background: selectedMonster?.id === m.id ? 'rgba(124,92,191,0.15)' : 'transparent',
+                    borderBottom: '1px solid rgba(30,40,64,0.4)',
+                    cursor: 'pointer', border: 'none',
+                    borderLeft: selectedMonster?.id === m.id ? '2px solid var(--color-primary)' : '2px solid transparent',
+                    transition: 'background 0.15s',
+                  }}
+                >
+                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text)', fontWeight: 500 }}>{m.name}</span>
+                  <span style={{ fontSize: '0.66rem', color: 'var(--color-text-dim)' }}>CR {m.cr} · {m.type}</span>
+                </button>
+              ))}
+              {!bestiaryQuery.isLoading && (bestiaryQuery.data?.monsters ?? []).length === 0 && (
+                <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>No monsters found.</div>
+              )}
+            </div>
+
+            {/* Monster detail */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: selectedMonster ? '1rem 1.25rem' : 0 }}>
+              {selectedMonster ? (
+                <div className="dm-bestiary-statblock">
+                  <div className="dm-bestiary-statblock-header">
+                    <div>
+                      <h3 className="dm-bestiary-monster-name">{selectedMonster.name}</h3>
+                      <p className="dm-bestiary-monster-meta">{selectedMonster.size} {selectedMonster.type}{selectedMonster.alignment ? `, ${selectedMonster.alignment}` : ''}</p>
+                    </div>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: selectedMonster.cr >= '10' ? '#ef4444' : selectedMonster.cr >= '5' ? '#f97316' : selectedMonster.cr >= '3' ? '#fbbf24' : '#4ade80' }}>CR {selectedMonster.cr}</span>
+                  </div>
+                  <div className="dm-bestiary-divider" />
+                  <div className="dm-bestiary-stats-row">
+                    <div><strong>AC</strong> {selectedMonster.ac}{selectedMonster.acNotes ? ` (${selectedMonster.acNotes})` : ''}</div>
+                    <div><strong>HP</strong> {selectedMonster.hpAverage}{selectedMonster.hpFormula ? ` (${selectedMonster.hpFormula})` : ''}</div>
+                    <div><strong>Speed</strong> {Object.entries(selectedMonster.speed).map(([k,v]) => k === 'walk' ? `${v} ft.` : `${k} ${v} ft.`).join(', ')}</div>
+                  </div>
+                  <div className="dm-bestiary-divider" />
+                  <div className="dm-bestiary-ability-row">
+                    {(['str','dex','con','int','wis','cha'] as const).map(ab => {
+                      const score = selectedMonster[ab];
+                      const mod = Math.floor((score - 10) / 2);
+                      return (
+                        <div key={ab} className="dm-bestiary-ability-cell">
+                          <span style={{ fontSize: '0.6rem', color: 'var(--color-text-dim)', textTransform: 'uppercase' }}>{ab}</span>
+                          <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{score}</span>
+                          <span style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)' }}>{mod >= 0 ? `+${mod}` : mod}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {selectedMonster.traits.length > 0 && <>
+                    <div className="dm-bestiary-divider" />
+                    <div style={{ fontSize: '0.7rem' }}><strong style={{ color: 'var(--color-gold)', display: 'block', marginBottom: '0.25rem' }}>Traits</strong>
+                      {selectedMonster.traits.map((t, i) => <div key={i} style={{ marginBottom: '0.2rem' }}><strong>{t.name}.</strong> {t.desc}</div>)}
+                    </div>
+                  </>}
+                  {selectedMonster.actions.length > 0 && <>
+                    <div className="dm-bestiary-divider" />
+                    <div style={{ fontSize: '0.7rem' }}><strong style={{ color: 'var(--color-gold)', display: 'block', marginBottom: '0.25rem' }}>Actions</strong>
+                      {selectedMonster.actions.map((a, i) => <div key={i} style={{ marginBottom: '0.2rem' }}><strong>{a.name}.</strong> {a.desc}</div>)}
+                    </div>
+                  </>}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--color-text-dim)', fontSize: '0.8rem', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>
+                  Select a monster to view its stat block
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Items Browser ─────────────────────────────────────────────────── */}
+      <section className="animate-reveal-up delay-280" style={{ marginBottom: '2.5rem' }}>
+        <SectionTitle icon="⬡" title="Items" count={itemsQuery.data?.total} />
+        <div
+          style={{
+            background: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 12,
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        >
+          <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(124,92,191,0.3), transparent)' }} />
+
+          {/* Search + filters */}
+          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', gap: '0.625rem', alignItems: 'center' }}>
+            <input
+              type="text"
+              placeholder="Search items…"
+              value={itemSearch}
+              onChange={e => setItemSearch(e.target.value)}
+              className="fantasy-input"
+              style={{ flex: '1 1 160px', minWidth: 0, fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}
+            />
+            <select value={itemTypeFilter} onChange={e => setItemTypeFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}>
+              <option value="">All Types</option>
+              {['weapon','armor','potion','scroll','wondrous','adventuring_gear','tool','ring','rod','staff','wand'].map(t => (
+                <option key={t} value={t}>{t.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}</option>
+              ))}
+            </select>
+            <select value={itemRarityFilter} onChange={e => setItemRarityFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.83rem', padding: '0.4rem 0.625rem' }}>
+              <option value="">All Rarities</option>
+              {['common','uncommon','rare','very rare','legendary','artifact'].map(r => (
+                <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Two-pane layout */}
+          <div style={{ display: 'flex', minHeight: 280, maxHeight: 400 }}>
+            {/* Item list */}
+            <div style={{ width: 240, flexShrink: 0, borderRight: '1px solid var(--color-border)', overflowY: 'auto' }}>
+              {itemsQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}
+              {(itemsQuery.data?.items ?? []).map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelectedItem(item)}
+                  style={{
+                    display: 'flex', flexDirection: 'column', width: '100%', textAlign: 'left',
+                    padding: '0.5rem 0.75rem', gap: '0.1rem',
+                    background: selectedItem?.id === item.id ? 'rgba(124,92,191,0.15)' : 'transparent',
+                    borderBottom: '1px solid rgba(30,40,64,0.4)',
+                    cursor: 'pointer', border: 'none',
+                    borderLeft: selectedItem?.id === item.id ? '2px solid var(--color-primary)' : '2px solid transparent',
+                    transition: 'background 0.15s',
+                  }}
+                >
+                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text)', fontWeight: 500 }}>{item.name}</span>
+                  <span style={{ fontSize: '0.66rem', color: 'var(--color-text-dim)' }}>{item.type.replace(/_/g,' ')} · {item.rarity}</span>
+                </button>
+              ))}
+              {!itemsQuery.isLoading && (itemsQuery.data?.items ?? []).length === 0 && (
+                <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>No items found.</div>
+              )}
+            </div>
+
+            {/* Item detail */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: selectedItem ? '1rem 1.25rem' : 0 }}>
+              {selectedItem ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-text)', marginBottom: '0.15rem' }}>{selectedItem.name}</h3>
+                      <p style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
+                        {selectedItem.type.replace(/_/g,' ')}{selectedItem.requiresAttunement ? ' (requires attunement)' : ''}
+                      </p>
+                    </div>
+                    <span style={{
+                      fontSize: '0.65rem', fontWeight: 700, padding: '0.2rem 0.5rem', borderRadius: 4,
+                      background: selectedItem.rarity === 'legendary' ? 'rgba(251,146,60,0.15)' : selectedItem.rarity === 'rare' ? 'rgba(124,92,191,0.15)' : selectedItem.rarity === 'uncommon' ? 'rgba(74,222,128,0.12)' : 'rgba(148,163,184,0.12)',
+                      color: selectedItem.rarity === 'legendary' ? '#fb923c' : selectedItem.rarity === 'rare' ? '#a78bfa' : selectedItem.rarity === 'uncommon' ? '#4ade80' : '#94a3b8',
+                      border: '1px solid currentColor', textTransform: 'capitalize',
+                    }}>{selectedItem.rarity}</span>
+                  </div>
+                  <div style={{ height: 1, background: 'var(--color-border)' }} />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.72rem' }}>
+                    {selectedItem.damage && <span><strong style={{ color: 'var(--color-gold)' }}>Damage:</strong> {selectedItem.damage} {selectedItem.damageType}</span>}
+                    {selectedItem.cost && <span><strong style={{ color: 'var(--color-gold)' }}>Cost:</strong> {selectedItem.cost}</span>}
+                    {selectedItem.weight != null && <span><strong style={{ color: 'var(--color-gold)' }}>Weight:</strong> {selectedItem.weight} lb.</span>}
+                  </div>
+                  {selectedItem.description && (
+                    <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{selectedItem.description}</p>
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--color-text-dim)', fontSize: '0.8rem', fontFamily: 'var(--font-display)', letterSpacing: '0.06em' }}>
+                  Select an item to view details
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* ── Player List ───────────────────────────────────────────────────── */}
       <section className="animate-reveal-up delay-300" style={{ marginBottom: '2.5rem' }}>
