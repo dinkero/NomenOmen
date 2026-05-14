@@ -635,10 +635,28 @@ export interface CustomContentSyncedPayload {
 export interface ShopStockItem {
   /** UUID of the item in srd_items, or a custom name if no FK */
   itemId?: string;
+  /** UUID of the campaign_content entry this item was sourced from */
+  contentId?: string;
   customName?: string;
   price: number; // gold pieces
   quantity: number | null; // null = unlimited
   description?: string;
+  /**
+   * Full resolved data from campaign_content — only present when item
+   * was added from the content library. Allows rich stat-block rendering.
+   */
+  contentData?: Record<string, unknown>;
+  /** Content type from the library (e.g. 'item', 'base_item') */
+  contentType?: string;
+  /** Source book abbreviation (e.g. 'PHB', 'DMG') */
+  contentSource?: string;
+  /**
+   * Player restriction: array of user IDs allowed to see/buy this item.
+   * null or empty = all players can see and buy it.
+   */
+  allowedPlayerIds?: string[] | null;
+  /** DM-overridden price — if set, overrides the item's default cost */
+  priceOverride?: number | null;
 }
 
 /** The full shop state broadcast to clients. */
@@ -672,6 +690,8 @@ export interface ShopPurchaseSuccessPayload {
   shopId: string;
   itemName: string;
   goldSpent: number;
+  buyerUserId: string;
+  characterId: string;
 }
 
 // -- Rest payloads ----------------------------------------------------------

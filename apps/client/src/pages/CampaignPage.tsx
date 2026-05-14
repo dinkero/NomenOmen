@@ -26,7 +26,7 @@ import { useCampaignLobby } from '../hooks/useCampaignLobby';
 import { useSessionStore } from '../stores/sessionStore';
 import { capitalize } from '../utils/format';
 import { importCustomContent } from '../services/custom-content.service';
-import { useContentBrowse } from '../hooks/useContentLibrary';
+import { useContentBrowse, useImportedSources } from '../hooks/useContentLibrary';
 import { StatBlockClassic } from '../components/content/StatBlockClassic';
 import { ItemStatBlock } from '../components/content/ItemStatBlock';
 
@@ -328,9 +328,13 @@ export function CampaignPage() {
   const [bestiarySearch, setBestiarySearch] = useState('');
   const [bestiaryCrFilter, setBestiaryCrFilter] = useState('');
   const [bestiaryTypeFilter, setBestiaryTypeFilter] = useState('');
+  const [bestiarySourceFilter, setBestiarySourceFilter] = useState('');
   const [selectedMonsterId, setSelectedMonsterId] = useState<string | null>(null);
+  const importedSourcesQuery = useImportedSources(id!);
+  const importedSources = importedSourcesQuery.data?.sources ?? [];
   const bestiaryQuery = useContentBrowse(id!, 'monster', {
     search: bestiarySearch || undefined,
+    source: bestiarySourceFilter || undefined,
     crMin: bestiaryCrFilter || undefined,
     monsterType: bestiaryTypeFilter || undefined,
     limit: 100,
@@ -343,8 +347,10 @@ export function CampaignPage() {
   const [itemTypeFilter, setItemTypeFilter] = useState('');
   const [itemRarityFilter, setItemRarityFilter] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [itemSourceFilter, setItemSourceFilter] = useState('');
   const itemsQuery = useContentBrowse(id!, 'item', {
     search: itemSearch || undefined,
+    source: itemSourceFilter || undefined,
     itemType: itemTypeFilter || undefined,
     rarity: itemRarityFilter || undefined,
     limit: 100,
@@ -865,6 +871,12 @@ export function CampaignPage() {
                         <option value="">CR</option>
                         {['0','1/8','1/4','1/2','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30'].map(cr => <option key={cr} value={cr}>{cr}</option>)}
                       </select>
+                      {importedSources.length > 1 && (
+                        <select value={bestiarySourceFilter} onChange={e => setBestiarySourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
+                          <option value="">All Books</option>
+                          {importedSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
+                        </select>
+                      )}
                     </div>
                     <div className="lobby-content-items">
                       {bestiaryQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}
@@ -905,7 +917,7 @@ export function CampaignPage() {
                       ))}
                       {!bestiaryQuery.isLoading && monsters.length === 0 && (
                         <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
-                          {bestiarySearch || bestiaryCrFilter || bestiaryTypeFilter ? 'No matching monsters.' : 'No monsters imported. Use Import tab.'}
+                          {bestiarySearch || bestiaryCrFilter || bestiaryTypeFilter || bestiarySourceFilter ? 'No matching monsters.' : 'No monsters imported. Use Import tab.'}
                         </div>
                       )}
                     </div>
@@ -982,6 +994,12 @@ export function CampaignPage() {
                         <option value="">Rarity</option>
                         {['common','uncommon','rare','very rare','legendary','artifact'].map(r => <option key={r} value={r}>{r}</option>)}
                       </select>
+                      {importedSources.length > 1 && (
+                        <select value={itemSourceFilter} onChange={e => setItemSourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
+                          <option value="">All Books</option>
+                          {importedSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
+                        </select>
+                      )}
                     </div>
                     <div className="lobby-content-items">
                       {itemsQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}
@@ -1013,7 +1031,7 @@ export function CampaignPage() {
                       })}
                       {!itemsQuery.isLoading && items.length === 0 && (
                         <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
-                          {itemSearch || itemTypeFilter || itemRarityFilter ? 'No matching items.' : 'No items imported. Use Import tab.'}
+                          {itemSearch || itemTypeFilter || itemRarityFilter || itemSourceFilter ? 'No matching items.' : 'No items imported. Use Import tab.'}
                         </div>
                       )}
                     </div>

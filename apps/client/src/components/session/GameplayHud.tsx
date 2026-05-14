@@ -19,6 +19,8 @@ import type {
   CharacterItem,
   CharacterCurrencies,
   CharacterSkill,
+  CharacterFeature,
+  ActionType,
   UpdateCurrenciesInput,
   AddItemInput,
   UpdateItemInput,
@@ -28,6 +30,8 @@ import {
   ABILITY_NAMES,
   ABILITY_ABBREVIATIONS,
   abilityModifier,
+  spellAttackBonus,
+  spellSaveDC,
   SKILL_NAMES,
   SKILL_ABILITY,
   skillBonus,
@@ -47,6 +51,8 @@ export interface GameplayHudProps {
   items?: CharacterItem[];
   srdSpellMap?: Record<string, SrdSpell>;
   skills?: CharacterSkill[];
+  /** Combat-relevant features (class features, feats with action types) */
+  features?: CharacterFeature[];
   isDm?: boolean;
   onClose?: () => void;
   isLoading?: boolean;
@@ -56,6 +62,7 @@ export interface GameplayHudProps {
   onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
   onResourceChange?: (resourceId: string, newCurrent: number) => void;
   onCastSpell?: (spellId: string, slotLevel: number) => void;
+  onFeatureUse?: (featureId: string) => void;
   onShortRest?: () => void;
   onLongRest?: () => void;
   isMutating?: boolean;
@@ -1020,17 +1027,39 @@ function SpellSlotPips({
   );
 }
 
+// ── Action type labels / colors ────────────────────────────────────────────────
+
+const ACTION_TYPE_LABELS: Record<ActionType, string> = {
+  action: 'Action',
+  bonus_action: 'Bonus Action',
+  reaction: 'Reaction',
+  passive: 'Passive',
+};
+
+const ACTION_TYPE_COLORS: Record<ActionType, string> = {
+  action: 'var(--color-primary)',
+  bonus_action: 'var(--color-gold, #fbbf24)',
+  reaction: '#5ecfb0',
+  passive: 'var(--color-text-dim)',
+};
+
 // ── Combat Tab ────────────────────────────────────────────────────────────────
 
 function CombatTab({
   attacks,
   abilityScores,
-  proficiencyBonus,
+  proficiencyBonus: prof,
   spellSlots,
   resources,
+  spells,
+  srdSpellMap,
+  features,
+  classes,
   onRollDice,
   onSpellSlotChange,
   onResourceChange,
+  onCastSpell,
+  onFeatureUse,
   isMutating,
   heroicInspiration,
   onHeroicInspirationToggle,
@@ -1040,9 +1069,15 @@ function CombatTab({
   proficiencyBonus: number;
   spellSlots: CharacterSpellSlot[];
   resources: CharacterResource[];
+  spells: CharacterSpell[];
+  srdSpellMap: Record<string, SrdSpell>;
+  features: CharacterFeature[];
+  classes?: CharacterClass[];
   onRollDice?: (notation: string, label: string) => void;
   onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
   onResourceChange?: (resourceId: string, newCurrent: number) => void;
+  onCastSpell?: (spellId: string, slotLevel: number) => void;
+  onFeatureUse?: (featureId: string) => void;
   isMutating?: boolean;
   heroicInspiration?: boolean;
   onHeroicInspirationToggle?: () => void;
@@ -1053,8 +1088,100 @@ function CombatTab({
     bonusAction: false,
     reaction: false,
   });
+  const [pickerSpellId, setPickerSpellId] = useState<string | null>(null);
+  const [concentrationSpellId, setConcentrationSpellId] = useState<string | null>(null);
 
   const activeSlots = spellSlots.filter((s) => s.total > 0);
+  const availableSlots = spellSlots.filter((s) => s.total > 0 && s.used < s.total);
+
+  // Derive spellcasting ability and stats from shared rules
+  const spellcastingAbility =
+    SPELLCASTING_ABILITY_BY_CLASS[classes?.[0]?.className ?? ''] ?? undefined;
+  const spellAbilityKey = spellcastingAbility
+    ? (ABILITY_KEY_MAP[spellcastingAbility] ?? undefined)
+    : undefined;
+  const spellAbilityScore = abilityScores && spellAbilityKey
+    ? (abilityScores[spellAbilityKey] ?? 10)
+    : null;
+  const spellAtk = spellAbilityScore !== null
+    ? spellAttackBonus(spellAbilityScore, prof)
+    : null;
+  const saveDC = spellAbilityScore !== null
+    ? spellSaveDC(spellAbilityScore, prof)
+    : null;
+
+  // Prepared / known spells
+  const activeSpells = spells.filter((s) => s.prepared || s.known || s.alwaysPrepared);
+  const byLevel: Record<number, CharacterSpell[]> = {};
+  for (const s of activeSpells) {
+    const srd = srdSpellMap[s.spellId];
+    const lvl = srd?.level ?? 0;
+    if (!byLevel[lvl]) byLevel[lvl] = [];
+    byLevel[lvl].push(s);
+  }
+  const spellLevels = Object.keys(byLevel)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  // Combat features — only those with an action type
+  const combatFeatures = features.filter((f) => f.actionType !== null);
+
+  const handleCast = (spell: CharacterSpell, spellLevel: number, slotOverride?: number) => {
+    if (!onCastSpell) return;
+
+    const srd = srdSpellMap[spell.spellId];
+
+    // Concentration check
+    if (srd?.concentration && concentrationSpellId && concentrationSpellId !== spell.spellId) {
+      const prevSrd = srdSpellMap[concentrationSpellId];
+      const prevName = prevSrd?.name ?? concentrationSpellId;
+      if (!window.confirm(`You are already concentrating on ${prevName}. Replace concentration?`)) {
+        return;
+      }
+    }
+
+    if (spellLevel === 0) {
+      onCastSpell(spell.spellId, 0);
+      return;
+    }
+
+    const targetLevel = slotOverride ?? spellLevel;
+    const slots = availableSlots.filter((s) => s.slotLevel >= spellLevel);
+
+    if (slotOverride !== undefined) {
+      onCastSpell(spell.spellId, slotOverride);
+      setPickerSpellId(null);
+      if (srd?.concentration) setConcentrationSpellId(spell.spellId);
+      return;
+    }
+
+    if (slots.length === 0) {
+      onCastSpell(spell.spellId, targetLevel);
+      if (srd?.concentration) setConcentrationSpellId(spell.spellId);
+      return;
+    }
+    if (slots.length === 1 && slots[0]) {
+      onCastSpell(spell.spellId, slots[0].slotLevel);
+      setPickerSpellId(null);
+      if (srd?.concentration) setConcentrationSpellId(spell.spellId);
+      return;
+    }
+    setPickerSpellId((prev) => (prev === spell.spellId ? null : spell.spellId));
+  };
+
+  // No combat content at all
+  const hasNoContent =
+    attacks.length === 0 &&
+    activeSlots.length === 0 &&
+    resources.length === 0 &&
+    activeSpells.length === 0 &&
+    combatFeatures.length === 0;
+
+  // Concentration spell info
+  const concentratingSpell = concentrationSpellId
+    ? spells.find((s) => s.spellId === concentrationSpellId)
+    : null;
+  const concentratingSrd = concentratingSpell ? srdSpellMap[concentratingSpell.spellId] : null;
 
   return (
     <div className="hud-tab-content">
@@ -1090,6 +1217,55 @@ function CombatTab({
         </div>
       )}
 
+      {/* Spell attack / Save DC stats (when character has spellcasting) */}
+      {spellAtk !== null && saveDC !== null && activeSpells.length > 0 && (
+        <>
+          <Divider />
+          <div className="hud-spell-stats">
+            <div className="hud-spell-stat">
+              <span className="hud-spell-stat-value">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span>
+              <span className="hud-spell-stat-label">Spell Atk</span>
+            </div>
+            <div className="hud-spell-stat">
+              <span className="hud-spell-stat-value">{saveDC}</span>
+              <span className="hud-spell-stat-label">Save DC</span>
+            </div>
+            {spellcastingAbility && (
+              <div className="hud-spell-stat hud-spell-stat--ability">
+                <span className="hud-spell-stat-value">
+                  {(ABILITY_ABBREVIATIONS as Record<string, string>)[spellcastingAbility] ?? spellcastingAbility.slice(0, 3).toUpperCase()}
+                </span>
+                <span className="hud-spell-stat-label">Ability</span>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Concentration tracker */}
+      {concentratingSpell && concentratingSrd && (
+        <div className="hud-concentration-block">
+          <div className="hud-concentration-header">
+            <IconConcentration size={11} />
+            <span className="hud-concentration-label">Concentrating</span>
+          </div>
+          <div className="hud-concentration-spell">
+            <span className="hud-concentration-name">{concentratingSrd.name}</span>
+            {concentratingSrd.duration && (
+              <span className="hud-concentration-dur">{concentratingSrd.duration}</span>
+            )}
+            <button
+              type="button"
+              onClick={() => setConcentrationSpellId(null)}
+              className="hud-btn hud-btn--ghost hud-btn--xs"
+              title="Drop concentration"
+            >
+              Drop
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Attacks */}
       {attacks.length > 0 && (
         <>
@@ -1099,7 +1275,7 @@ function CombatTab({
             {attacks.slice(0, 8).map((atk) => {
               const canRoll = !!(onRollDice && abilityScores);
               const toHit = canRoll
-                ? attackToHitNotation(atk, abilityScores!, proficiencyBonus, rollMode)
+                ? attackToHitNotation(atk, abilityScores!, prof, rollMode)
                 : null;
               const dmg = canRoll ? attackDamageNotation(atk, abilityScores!) : null;
 
@@ -1152,10 +1328,139 @@ function CombatTab({
         </>
       )}
 
+      {/* Spells (by level) */}
+      {activeSpells.length > 0 && (
+        <>
+          <Divider />
+          <SectionLabel>Spells</SectionLabel>
+          {spellLevels.map((lvl) => (
+            <div key={lvl}>
+              <p className="hud-spell-level-header">{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</p>
+              <div className="hud-spell-list">
+                {(byLevel[lvl] ?? []).map((spell) => {
+                  const srd = srdSpellMap[spell.spellId];
+                  const name = srd?.name ?? spell.spellId;
+                  const school = schoolAbbr(srd?.school);
+                  const dmgN = srd
+                    ? spellDamageNotation(srd, abilityScores, spellcastingAbility)
+                    : null;
+                  const isOpen = pickerSpellId === spell.spellId;
+                  const isConcentrating = concentrationSpellId === spell.spellId;
+
+                  // Spell attack notation (for roll button)
+                  const spellAtkNotation =
+                    srd?.attackType && srd.attackType !== 'none' && spellAtk !== null
+                      ? buildToHitNotation(spellAtk, rollMode)
+                      : null;
+
+                  return (
+                    <div key={spell.id}>
+                      <div
+                        className={`hud-spell-row ${isConcentrating ? 'hud-spell-row--concentrating' : ''}`}
+                        title={
+                          [srd?.school, srd?.castingTime, srd?.range, srd?.duration]
+                            .filter(Boolean)
+                            .join(' · ') || undefined
+                        }
+                      >
+                        <span className="hud-spell-name">{name}</span>
+                        <div className="hud-spell-badges">
+                          {school && <span className="hud-badge">{school}</span>}
+                          {srd?.concentration && (
+                            <span
+                              className={`hud-badge hud-badge--blue ${isConcentrating ? 'hud-badge--conc-active' : ''}`}
+                              title="Concentration"
+                            >
+                              C
+                            </span>
+                          )}
+                          {srd?.ritual && (
+                            <span className="hud-badge hud-badge--violet" title="Ritual">
+                              R
+                            </span>
+                          )}
+                        </div>
+                        <div className="hud-spell-actions">
+                          {/* Spell attack roll */}
+                          {spellAtkNotation && onRollDice && (
+                            <button
+                              type="button"
+                              disabled={isMutating}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRollDice(spellAtkNotation, `${name} spell attack${rollMode !== 'normal' ? ` (${rollMode})` : ''}`);
+                              }}
+                              className={`hud-roll-btn hud-roll-btn--hit hud-roll-btn--xs ${rollMode === 'advantage' ? 'hud-roll-btn--adv' : rollMode === 'disadvantage' ? 'hud-roll-btn--disadv' : ''}`}
+                              title={`Spell attack: ${spellAtkNotation}`}
+                            >
+                              <IconD20 size={8} />
+                              <span>Atk</span>
+                            </button>
+                          )}
+                          {/* Damage roll */}
+                          {dmgN && onRollDice && (
+                            <button
+                              type="button"
+                              disabled={isMutating}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRollDice(dmgN, `${name} damage`);
+                              }}
+                              className="hud-roll-btn hud-roll-btn--dmg hud-roll-btn--xs"
+                              title={`Roll damage: ${dmgN}`}
+                            >
+                              <IconSword size={9} />
+                              <span>{dmgN}</span>
+                            </button>
+                          )}
+                          {/* Cast button */}
+                          {onCastSpell && (
+                            <button
+                              type="button"
+                              disabled={isMutating}
+                              onClick={() => handleCast(spell, lvl)}
+                              className={`hud-cast-btn ${isOpen ? 'hud-cast-btn--open' : ''} ${isConcentrating ? 'hud-cast-btn--concentrating' : ''}`}
+                              title={lvl === 0 ? 'Cast cantrip' : 'Cast — choose slot'}
+                            >
+                              {lvl === 0 ? 'Cast' : isOpen ? '▾' : 'Cast'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {isOpen && onCastSpell && lvl > 0 && (
+                        <div className="hud-slot-picker">
+                          <span className="hud-slot-picker-label">At level:</span>
+                          {availableSlots
+                            .filter((s) => s.slotLevel >= lvl)
+                            .map((s) => (
+                              <button
+                                key={s.slotLevel}
+                                type="button"
+                                disabled={isMutating}
+                                onClick={() => handleCast(spell, lvl, s.slotLevel)}
+                                className="hud-btn hud-btn--slot hud-btn--xs"
+                              >
+                                {s.slotLevel}
+                              </button>
+                            ))}
+                          {availableSlots.filter((s) => s.slotLevel >= lvl).length === 0 && (
+                            <span className="hud-no-slots">No slots</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+
       {/* Spell slots */}
       {activeSlots.length > 0 && (
         <>
-          {attacks.length > 0 && <Divider />}
+          <Divider />
           <SectionLabel>Spell Slots</SectionLabel>
           <SpellSlotPips
             slots={activeSlots}
@@ -1168,7 +1473,7 @@ function CombatTab({
       {/* Resources */}
       {resources.length > 0 && (
         <>
-          {(attacks.length > 0 || activeSlots.length > 0) && <Divider />}
+          <Divider />
           <SectionLabel>Resources</SectionLabel>
           <div className="hud-resources">
             {resources.map((res) => (
@@ -1215,7 +1520,72 @@ function CombatTab({
         </>
       )}
 
-      {attacks.length === 0 && activeSlots.length === 0 && resources.length === 0 && (
+      {/* Combat Features (class features with action types) */}
+      {combatFeatures.length > 0 && (
+        <>
+          <Divider />
+          <SectionLabel>Abilities</SectionLabel>
+          <div className="hud-features">
+            {(['action', 'bonus_action', 'reaction', 'passive'] as ActionType[]).map((type) => {
+              const group = combatFeatures.filter((f) => f.actionType === type);
+              if (group.length === 0) return null;
+              return (
+                <div key={type} className="hud-feature-group">
+                  <p className="hud-feature-type-label" style={{ color: ACTION_TYPE_COLORS[type] }}>
+                    <span
+                      className="hud-feature-type-dot"
+                      style={{ background: ACTION_TYPE_COLORS[type] }}
+                    />
+                    {ACTION_TYPE_LABELS[type]}
+                  </p>
+                  {group.map((feat) => (
+                    <div key={feat.id} className="hud-feature-row">
+                      <div className="hud-feature-info">
+                        <span className="hud-feature-name">{feat.name}</span>
+                        {feat.source && (
+                          <span className="hud-feature-source">{feat.source}</span>
+                        )}
+                      </div>
+                      {feat.usesMax !== null && (
+                        <div className="hud-pips">
+                          {Array.from({ length: Math.min(feat.usesMax, 10) }).map((_, i) => {
+                            const filled = i < (feat.usesRemaining ?? 0);
+                            if (onFeatureUse) {
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  disabled={isMutating || !filled}
+                                  title={filled ? 'Click to use' : 'Expended'}
+                                  className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`}
+                                  onClick={() => filled && onFeatureUse(feat.id)}
+                                />
+                              );
+                            }
+                            return (
+                              <span
+                                key={i}
+                                className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`}
+                              />
+                            );
+                          })}
+                          {feat.usesMax > 10 && (
+                            <span className="hud-slot-count">
+                              {feat.usesRemaining ?? 0}/{feat.usesMax}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {hasNoContent && (
         <>
           <Divider />
           <p className="hud-empty">No combat data</p>
@@ -1979,6 +2349,7 @@ export function GameplayHud({
   items = [],
   currencies,
   skills = [],
+  features = [],
   srdSpellMap = {},
   isDm = false,
   onClose,
@@ -1986,6 +2357,7 @@ export function GameplayHud({
   onSpellSlotChange,
   onResourceChange,
   onCastSpell,
+  onFeatureUse,
   onShortRest,
   onLongRest,
   isMutating = false,
@@ -2021,9 +2393,17 @@ export function GameplayHud({
 
   if (!character) return null;
 
+  // Combat features are those with an action type
+  const combatFeatures = features.filter((f) => f.actionType !== null);
+
   // Tab visibility
+  // Combat tab visible if: attacks, spell slots, resources, spells, or combat features exist
   const hasCombat =
-    attacks.length > 0 || spellSlots.some((s) => s.total > 0) || resources.length > 0;
+    attacks.length > 0 ||
+    spellSlots.some((s) => s.total > 0) ||
+    resources.length > 0 ||
+    spells.some((s) => s.prepared || s.known || s.alwaysPrepared) ||
+    combatFeatures.length > 0;
   const hasSpells =
     spells.some((s) => s.prepared || s.known || s.alwaysPrepared) ||
     spellSlots.some((s) => s.total > 0);
@@ -2111,9 +2491,15 @@ export function GameplayHud({
                 proficiencyBonus={character.proficiencyBonus ?? 2}
                 spellSlots={spellSlots}
                 resources={resources}
+                spells={spells}
+                srdSpellMap={srdSpellMap}
+                features={features}
+                classes={classes}
                 onRollDice={onRollDice}
                 onSpellSlotChange={onSpellSlotChange}
                 onResourceChange={onResourceChange}
+                onCastSpell={onCastSpell}
+                onFeatureUse={onFeatureUse}
                 isMutating={isMutating}
                 heroicInspiration={character.heroicInspiration}
                 onHeroicInspirationToggle={onHeroicInspirationToggle}
