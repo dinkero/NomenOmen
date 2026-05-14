@@ -25,6 +25,8 @@ interface ItemData {
   isWeapon?: boolean;
   isArmor?: boolean;
   isSrd?: boolean;
+  fluffImageUrl?: string | null;
+  fluffImageCredit?: string | null;
 }
 
 interface ItemStatBlockProps {
@@ -169,6 +171,42 @@ export function ItemStatBlock({ data, name }: ItemStatBlockProps) {
             ))}
           </div>
         </>
+      )}
+
+      {/* Fluff image — displayed after description */}
+      {d.fluffImageUrl && (
+        <div style={{
+          width: '100%',
+          position: 'relative',
+          marginTop: '0.5rem',
+        }}>
+          <img
+            src={d.fluffImageUrl}
+            alt={name}
+            loading="lazy"
+            style={{
+              width: '100%',
+              display: 'block',
+              objectFit: 'contain',
+            }}
+            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+          />
+          {d.fluffImageCredit && (
+            <span style={{
+              position: 'absolute',
+              bottom: 4,
+              right: 8,
+              fontSize: '0.58rem',
+              fontStyle: 'italic',
+              color: 'rgba(88, 23, 13, 0.6)',
+              background: 'rgba(253, 241, 220, 0.85)',
+              padding: '0.1rem 0.4rem',
+              borderRadius: 3,
+            }}>
+              Art: {d.fluffImageCredit}
+            </span>
+          )}
+        </div>
       )}
 
       {/* Source */}

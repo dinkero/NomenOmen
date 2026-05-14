@@ -870,8 +870,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       if (bestiaryHp && bestiaryHp > 0) {
         createTokenMutation.mutate(input, {
           onSuccess: (createdToken) => {
-            if (createdToken?.id) {
-              emitTokenHpUpdate({ [createdToken.id]: { current: bestiaryHp, max: bestiaryHp } });
+            const tokenId = createdToken?.token?.id;
+            if (tokenId) {
+              emitTokenHpUpdate({ [tokenId]: { current: bestiaryHp, max: bestiaryHp } });
             }
           },
         });
@@ -961,8 +962,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       const hp = Number(d.hp) || 0;
       createTokenMutation.mutate(input, {
         onSuccess: (createdToken) => {
-          if (hp > 0 && createdToken?.id) {
-            emitTokenHpUpdate({ [createdToken.id]: { current: hp, max: hp } });
+          const tokenId = createdToken?.token?.id;
+          if (hp > 0 && tokenId) {
+            emitTokenHpUpdate({ [tokenId]: { current: hp, max: hp } });
           }
         },
       });

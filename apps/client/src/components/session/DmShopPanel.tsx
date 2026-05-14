@@ -1,13 +1,9 @@
 // ---------------------------------------------------------------------------
 // DmShopPanel — DM shop management panel — Milestone 5
 //
-// Allows the DM to:
-//   - Open/close the shop
-//   - Browse campaign content items and add them to the shop
-//   - Set per-player visibility for each item
-//   - Override item prices
-//   - Manage stock quantity
-//   - View items with same stat-block display as campaign lobby
+// Redesigned: Fantasy merchant's ledger aesthetic.
+// Uses dm-shop-* CSS classes for rich visual presentation.
+// Renders inside FloatingPanel which provides its own header bar.
 // ---------------------------------------------------------------------------
 
 import { useState, useEffect, useMemo } from 'react';
@@ -23,7 +19,7 @@ export interface DmShopPanelProps {
   onClose: () => void;
 }
 
-// ── Item type helpers (from ItemStatBlock) ──────────────────────────────────
+// ── Item type helpers ──────────────────────────────────────────────────────
 
 const TYPE_MAP: Record<string, string> = {
   A: 'Ammunition', AF: 'Ammunition (Firearm)', AT: "Artisan's Tools",
@@ -55,15 +51,27 @@ function formatValue(cp: number): string {
   return `${cp} cp`;
 }
 
+function getTypeIcon(typeAbbr: string): string {
+  if (typeAbbr === 'M' || typeAbbr === 'R') return '⚔';
+  if (typeAbbr === 'HA' || typeAbbr === 'MA' || typeAbbr === 'LA' || typeAbbr === 'S') return '🛡';
+  if (typeAbbr === 'P') return '🧪';
+  if (typeAbbr === 'SC') return '📜';
+  if (typeAbbr === 'RG') return '💍';
+  if (typeAbbr === 'WD') return '✨';
+  if (typeAbbr === 'RD') return '🔮';
+  return '◆';
+}
+
 // ── Sub-views ──────────────────────────────────────────────────────────────
 
 type PanelView = 'stock' | 'browse' | 'detail';
 
-// ── Stock item row (existing stock) ────────────────────────────────────────
+// ── Stock item card ────────────────────────────────────────────────────────
 
-function StockItemRow({
+function StockItemCard({
   item,
   index,
+  animDelay,
   players,
   onChange,
   onRemove,
@@ -71,6 +79,7 @@ function StockItemRow({
 }: {
   item: ShopStockItem;
   index: number;
+  animDelay: number;
   players: CampaignPlayer[];
   onChange: (index: number, updated: ShopStockItem) => void;
   onRemove: (index: number) => void;
@@ -81,69 +90,102 @@ function StockItemRow({
   const rarity = item.contentData?.rarity ? String(item.contentData.rarity).toLowerCase() : '';
   const rc = RARITY_COLORS[rarity] ?? '#808080';
   const typeAbbr = item.contentData?.type ? String(item.contentData.type) : '';
-  const typeIcon = typeAbbr === 'M' || typeAbbr === 'R' ? '⚔' : typeAbbr === 'HA' || typeAbbr === 'MA' || typeAbbr === 'LA' || typeAbbr === 'S' ? '🛡' : typeAbbr === 'P' ? '🧪' : typeAbbr === 'SC' ? '📜' : typeAbbr === 'RG' ? '💍' : typeAbbr === 'WD' ? '✨' : typeAbbr === 'RD' ? '🔮' : '◆';
+  const typeIcon = getTypeIcon(typeAbbr);
   const isContentItem = !!item.contentData;
   const allowedCount = item.allowedPlayerIds?.length ?? 0;
 
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-      {/* Header row */}
-      <div className="flex items-start gap-2">
+    <div
+      className="dm-shop-item-card dm-shop-item-enter"
+      style={{ '--rarity-color': rc, animationDelay: `${animDelay}ms` } as React.CSSProperties}
+    >
+      {/* Rarity glow strip */}
+      <div
+        className="dm-shop-rarity-strip"
+        style={{ background: `linear-gradient(90deg, transparent, ${rc}, transparent)` }}
+      />
+
+      {/* Remove button — hidden until hover */}
+      <button
+        className="dm-shop-remove-btn"
+        onClick={() => onRemove(index)}
+        title="Remove from shop"
+      >
+        ✕
+      </button>
+
+      {/* Item header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingRight: 24 }}>
         {isContentItem && (
-          <span
+          <div
+            className="dm-shop-item-icon"
             style={{
-              width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: `${rc}18`, border: `1.5px solid ${rc}50`,
-              fontSize: '0.72rem',
+              background: `${rc}15`,
+              border: `1.5px solid ${rc}40`,
             }}
           >
             {typeIcon}
-          </span>
+          </div>
         )}
-        <div className="min-w-0 flex-1">
+        <div style={{ flex: 1, minWidth: 0 }}>
           <button
             onClick={() => onViewDetail(index)}
-            className="text-left text-sm font-semibold text-[var(--color-text)] hover:text-amber-400 transition-colors truncate block w-full"
-            title="Click to view full details"
+            style={{
+              all: 'unset',
+              cursor: 'pointer',
+              display: 'block',
+              width: '100%',
+              fontFamily: 'var(--font-display)',
+              fontSize: 12,
+              fontWeight: 600,
+              letterSpacing: '0.02em',
+              color: 'var(--color-text)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              transition: 'color 0.15s',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text)')}
+            title="View full details"
           >
             {item.customName ?? 'Unknown Item'}
           </button>
-          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
             {isContentItem && typeAbbr && (
-              <span className="text-[10px] text-[var(--color-text-muted)]">
+              <span style={{ fontSize: 10, color: 'var(--color-text-dim)' }}>
                 {expandType(typeAbbr)}
               </span>
             )}
             {rarity && rarity !== 'none' && (
-              <span className="text-[10px] font-medium" style={{ color: rc }}>
+              <span style={{ fontSize: 10, fontWeight: 600, color: rc }}>
                 {rarity}
               </span>
             )}
             {item.contentSource && (
-              <span className="text-[10px] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] rounded px-1 py-0.5">
+              <span style={{
+                fontSize: 9,
+                background: 'var(--color-surface-alt)',
+                color: 'var(--color-text-dim)',
+                borderRadius: 4,
+                padding: '1px 5px',
+              }}>
                 {item.contentSource}
               </span>
             )}
           </div>
         </div>
-        <button
-          onClick={() => onRemove(index)}
-          className="mt-0.5 rounded p-1 text-[var(--color-text-muted)] hover:text-red-400"
-          title="Remove item"
-        >
-          ✕
-        </button>
       </div>
 
-      {/* Price + Quantity row */}
-      <div className="mt-2 flex gap-2">
-        <div className="flex flex-1 items-center gap-1.5">
-          <span className="text-[10px] text-[var(--color-text-muted)]">Price (gp)</span>
+      {/* Price + Quantity controls */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <div className="dm-shop-prop-row" style={{ flex: 1 }}>
+          <span className="dm-shop-prop-label">🪙</span>
           <input
             type="number"
             min="0"
-            className="w-20 rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 py-1 text-xs text-[var(--color-text)] focus:border-amber-500/50 focus:outline-none"
+            className="dm-shop-prop-input"
+            style={{ flex: 1 }}
             value={effectivePrice}
             onChange={(e) => {
               const val = Math.max(0, parseInt(e.target.value) || 0);
@@ -152,21 +194,22 @@ function StockItemRow({
           />
           {item.priceOverride != null && item.priceOverride !== item.price && (
             <button
+              className="dm-shop-price-reset"
               onClick={() => onChange(index, { ...item, priceOverride: null })}
-              className="text-[10px] text-amber-400 hover:text-amber-300"
               title="Reset to original price"
             >
               ↺
             </button>
           )}
         </div>
-        <div className="flex flex-1 items-center gap-1.5">
-          <span className="text-[10px] text-[var(--color-text-muted)]">Qty</span>
+        <div className="dm-shop-prop-row" style={{ flex: 0 }}>
+          <span className="dm-shop-prop-label">Qty</span>
           <input
             type="number"
             min="0"
             placeholder="∞"
-            className="w-16 rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 py-1 text-xs text-[var(--color-text)] focus:border-amber-500/50 focus:outline-none"
+            className="dm-shop-prop-input"
+            style={{ width: 56 }}
             value={item.quantity ?? ''}
             onChange={(e) => {
               const v = e.target.value;
@@ -176,13 +219,18 @@ function StockItemRow({
         </div>
       </div>
 
-      {/* Player restriction toggle */}
-      <div className="mt-2">
+      {/* Player visibility */}
+      <div style={{ marginTop: 8 }}>
         <button
+          className="dm-shop-visibility-toggle"
           onClick={() => setShowPlayerSelect(!showPlayerSelect)}
-          className="flex items-center gap-1.5 text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
         >
-          <span>{showPlayerSelect ? '▾' : '▸'}</span>
+          <span
+            className="dm-shop-visibility-chevron"
+            data-expanded={showPlayerSelect}
+          >
+            ▸
+          </span>
           <span>
             {allowedCount === 0
               ? '🌍 All players can buy'
@@ -191,48 +239,47 @@ function StockItemRow({
         </button>
 
         {showPlayerSelect && (
-          <div className="mt-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-2 space-y-1">
+          <div className="dm-shop-visibility-panel">
             {players.length === 0 ? (
-              <p className="text-[10px] text-[var(--color-text-muted)] italic">No players in campaign</p>
+              <p style={{ fontSize: 10, color: 'var(--color-text-dim)', fontStyle: 'italic' }}>
+                No players in campaign
+              </p>
             ) : (
               <>
-                <label className="flex items-center gap-1.5 text-[10px] text-[var(--color-text-muted)] cursor-pointer">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: 'var(--color-text-muted)', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={!item.allowedPlayerIds || item.allowedPlayerIds.length === 0}
                     onChange={() => onChange(index, { ...item, allowedPlayerIds: null })}
-                    className="accent-amber-500"
+                    className="dm-shop-visibility-checkbox"
                   />
                   All players
                 </label>
-                <div className="border-t border-[var(--color-border)] my-1" />
+                <div style={{ borderTop: '1px solid var(--color-border)', margin: '4px 0' }} />
                 {players.map(p => {
                   const checked = !item.allowedPlayerIds || item.allowedPlayerIds.length === 0 || item.allowedPlayerIds.includes(p.userId);
                   return (
-                    <label key={p.userId} className="flex items-center gap-1.5 text-[10px] text-[var(--color-text)] cursor-pointer">
+                    <label key={p.userId} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: 'var(--color-text)', cursor: 'pointer', padding: '1px 0' }}>
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => {
                           const current = item.allowedPlayerIds ?? [];
                           if (current.length === 0) {
-                            // switching from "all" to specific — include all except this one
                             const allIds = players.map(pl => pl.userId).filter(id => id !== p.userId);
                             onChange(index, { ...item, allowedPlayerIds: allIds });
                           } else if (checked) {
-                            // remove this player
                             const next = current.filter(id => id !== p.userId);
                             onChange(index, { ...item, allowedPlayerIds: next.length === 0 ? null : next });
                           } else {
-                            // add this player
                             onChange(index, { ...item, allowedPlayerIds: [...current, p.userId] });
                           }
                         }}
-                        className="accent-amber-500"
+                        className="dm-shop-visibility-checkbox"
                       />
                       {p.username ?? p.userId.slice(0, 8)}
                       {p.characterName && (
-                        <span className="text-[var(--color-text-muted)]">
+                        <span style={{ color: 'var(--color-text-dim)' }}>
                           ({p.characterName})
                         </span>
                       )}
@@ -289,35 +336,40 @@ function ContentItemBrowser({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Header */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onBack}
-          className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-        >
-          ←
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button className="dm-shop-back-btn" onClick={onBack}>
+          ← Back
         </button>
-        <h3 className="flex-1 text-sm font-semibold text-[var(--color-text)]">
-          Add Items from Content Library
-        </h3>
+        <div className="dm-shop-section-header" style={{ flex: 1 }}>
+          <span className="dm-shop-section-title">Content Library</span>
+        </div>
       </div>
 
-      {/* Search + filters */}
-      <div className="flex gap-2">
+      {/* Search */}
+      <div style={{ position: 'relative' }}>
+        <span style={{
+          position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
+          fontSize: 12, color: 'var(--color-text-dim)', pointerEvents: 'none',
+        }}>
+          🔍
+        </span>
         <input
           type="search"
           placeholder="Search items…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 py-1.5 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-amber-500/50 focus:outline-none"
+          className="dm-shop-search-input"
         />
       </div>
-      <div className="flex gap-2">
+
+      {/* Filters */}
+      <div style={{ display: 'flex', gap: 6 }}>
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 py-1 text-[10px] text-[var(--color-text)] focus:border-amber-500/50 focus:outline-none"
+          className="dm-shop-filter-select"
         >
           <option value="">All Types</option>
           {['weapon', 'armor', 'potion', 'scroll', 'wondrous', 'adventuring_gear', 'tool', 'ring', 'rod', 'staff', 'wand'].map(t => (
@@ -327,7 +379,7 @@ function ContentItemBrowser({
         <select
           value={rarityFilter}
           onChange={(e) => setRarityFilter(e.target.value)}
-          className="rounded border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2 py-1 text-[10px] text-[var(--color-text)] focus:border-amber-500/50 focus:outline-none"
+          className="dm-shop-filter-select"
         >
           <option value="">All Rarities</option>
           {['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'].map(r => (
@@ -337,25 +389,28 @@ function ContentItemBrowser({
       </div>
 
       {/* Item list */}
-      <div className="max-h-[300px] overflow-y-auto space-y-1">
+      <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {itemsQuery.isLoading ? (
-          <div className="flex items-center justify-center py-6">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-border)] border-t-amber-400" />
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0' }}>
+            <div className="dm-shop-spinner" />
           </div>
         ) : items.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[var(--color-text-muted)]">
-            {search || typeFilter || rarityFilter
-              ? 'No matching items found.'
-              : 'No items imported. Import content in the campaign lobby.'}
-          </p>
+          <div className="dm-shop-empty" style={{ padding: '20px 16px' }}>
+            <span className="dm-shop-empty-icon">📦</span>
+            <p className="dm-shop-empty-text">
+              {search || typeFilter || rarityFilter
+                ? 'No matching items found.'
+                : 'No items imported yet. Import content in the campaign lobby.'}
+            </p>
+          </div>
         ) : (
-          items.map(item => {
+          items.map((item, i) => {
             const isAlreadyInShop = existingContentIds.has(item.id);
             const isSelected = selected.has(item.id);
             const rarity = String(item.resolvedData.rarity ?? 'none').toLowerCase();
             const rc = RARITY_COLORS[rarity] ?? '#808080';
             const typeAbbr = String(item.resolvedData.type ?? 'G');
-            const typeIcon = typeAbbr === 'M' || typeAbbr === 'R' ? '⚔' : typeAbbr === 'HA' || typeAbbr === 'MA' || typeAbbr === 'LA' || typeAbbr === 'S' ? '🛡' : typeAbbr === 'P' ? '🧪' : typeAbbr === 'SC' ? '📜' : typeAbbr === 'RG' ? '💍' : typeAbbr === 'WD' ? '✨' : typeAbbr === 'RD' ? '🔮' : '◆';
+            const typeIcon = getTypeIcon(typeAbbr);
             const valueCp = typeof item.resolvedData.value === 'number' ? item.resolvedData.value : 0;
             const priceStr = valueCp > 0 ? formatValue(valueCp) : '—';
 
@@ -364,49 +419,43 @@ function ContentItemBrowser({
                 key={item.id}
                 onClick={() => !isAlreadyInShop && toggleSelect(item.id)}
                 disabled={isAlreadyInShop}
-                className={[
-                  'w-full text-left rounded-md border px-3 py-2 transition flex items-center gap-2',
-                  isAlreadyInShop
-                    ? 'border-[var(--color-border)] opacity-40 cursor-not-allowed'
-                    : isSelected
-                      ? 'border-amber-500/60 bg-amber-500/10'
-                      : 'border-[var(--color-border)] bg-[var(--color-surface)] hover:border-amber-500/30',
-                ].join(' ')}
+                className="dm-shop-browse-item"
+                data-selected={isSelected}
+                style={{ animationDelay: `${i * 30}ms` }}
               >
                 {/* Checkbox */}
-                <span className={[
-                  'w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center text-[10px]',
-                  isAlreadyInShop
-                    ? 'border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]'
-                    : isSelected
-                      ? 'border-amber-500 bg-amber-500/20 text-amber-400'
-                      : 'border-[var(--color-border)]',
-                ].join(' ')}>
-                  {isAlreadyInShop ? '✓' : isSelected ? '✓' : ''}
+                <span className="dm-shop-browse-checkbox">
+                  {(isAlreadyInShop || isSelected) ? '✓' : ''}
                 </span>
 
                 {/* Icon */}
                 <span
                   style={{
-                    width: 24, height: 24, borderRadius: '50%', flexShrink: 0,
+                    width: 26, height: 26, borderRadius: 6, flexShrink: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: `${rc}18`, border: `1px solid ${rc}40`,
-                    fontSize: '0.62rem',
+                    background: `${rc}15`, border: `1px solid ${rc}35`,
+                    fontSize: '0.65rem',
                   }}
                 >
                   {typeIcon}
                 </span>
 
                 {/* Name + meta */}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-[var(--color-text)] truncate">{item.name}</p>
-                  <p className="text-[10px] text-[var(--color-text-muted)]">
-                    {expandType(typeAbbr)} · <span style={{ color: rc }}>{rarity}</span> · {priceStr}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: 0 }}>
+                    {item.name}
+                  </p>
+                  <p style={{ fontSize: 10, color: 'var(--color-text-muted)', margin: 0 }}>
+                    {expandType(typeAbbr)} · <span style={{ color: rc, fontWeight: 600 }}>{rarity}</span> · {priceStr}
                   </p>
                 </div>
 
                 {isAlreadyInShop && (
-                  <span className="text-[9px] text-[var(--color-text-muted)] bg-[var(--color-surface-alt)] rounded px-1.5 py-0.5">
+                  <span style={{
+                    fontSize: 9, color: 'var(--color-text-dim)',
+                    background: 'var(--color-surface-alt)',
+                    borderRadius: 4, padding: '2px 6px',
+                  }}>
                     In shop
                   </span>
                 )}
@@ -416,14 +465,13 @@ function ContentItemBrowser({
         )}
       </div>
 
-      {/* Add selected button */}
+      {/* Add selected bar */}
       {selected.size > 0 && (
-        <button
-          onClick={handleAdd}
-          className="rounded-lg bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-400 transition hover:bg-amber-500/20"
-        >
-          Add {selected.size} item{selected.size !== 1 ? 's' : ''} to shop
-        </button>
+        <div className="dm-shop-browse-add-bar">
+          <button className="dm-shop-browse-add-btn" onClick={handleAdd}>
+            Add {selected.size} item{selected.size !== 1 ? 's' : ''} to shop
+          </button>
+        </div>
       )}
     </div>
   );
@@ -439,17 +487,24 @@ function ItemDetailView({
   onBack: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onBack}
-          className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-        >
-          ←
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button className="dm-shop-back-btn" onClick={onBack}>
+          ← Back
         </button>
-        <h3 className="flex-1 text-sm font-semibold text-[var(--color-text)] truncate">
+        <span style={{
+          flex: 1,
+          fontFamily: 'var(--font-display)',
+          fontSize: 12,
+          fontWeight: 600,
+          letterSpacing: '0.03em',
+          color: 'var(--color-text)',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}>
           {item.customName ?? 'Item Details'}
-        </h3>
+        </span>
       </div>
 
       {item.contentData ? (
@@ -457,21 +512,33 @@ function ItemDetailView({
           <ItemStatBlock data={item.contentData} name={item.customName ?? 'Item'} />
         </div>
       ) : (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <h4 className="text-sm font-semibold text-[var(--color-text)] mb-2">
+        <div className="dm-shop-item-card" style={{ '--rarity-color': '#808080' } as React.CSSProperties}>
+          <h4 style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 13,
+            fontWeight: 600,
+            color: 'var(--color-text)',
+            marginBottom: 8,
+          }}>
             {item.customName ?? 'Custom Item'}
           </h4>
           {item.description && (
-            <p className="text-xs text-[var(--color-text-muted)] whitespace-pre-line">
+            <p style={{
+              fontFamily: 'var(--font-body)',
+              fontSize: 12,
+              lineHeight: 1.6,
+              color: 'var(--color-text-muted)',
+              whiteSpace: 'pre-line',
+            }}>
               {item.description}
             </p>
           )}
-          <div className="mt-3 flex items-center gap-3">
-            <span className="text-xs text-[var(--color-text-muted)]">
-              Price: <span className="font-semibold text-amber-400">{item.priceOverride ?? item.price} gp</span>
+          <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 16 }}>
+            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+              Price: <span style={{ fontWeight: 600, color: 'var(--color-gold)' }}>{item.priceOverride ?? item.price} gp</span>
             </span>
-            <span className="text-xs text-[var(--color-text-muted)]">
-              Qty: {item.quantity === null ? '∞' : item.quantity}
+            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+              Qty: <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.quantity === null ? '∞' : item.quantity}</span>
             </span>
           </div>
         </div>
@@ -482,7 +549,7 @@ function ItemDetailView({
 
 // ── Main component ─────────────────────────────────────────────────────────
 
-export function DmShopPanel({ campaignId, onClose }: DmShopPanelProps) {
+export function DmShopPanel({ campaignId }: DmShopPanelProps) {
   const shopQuery = useShop(campaignId);
   const updateShopMutation = useUpdateShop(campaignId);
   const openShopMutation = useOpenShop(campaignId);
@@ -579,142 +646,170 @@ export function DmShopPanel({ campaignId, onClose }: DmShopPanelProps) {
 
   // ── Stock view (default) ─────────────────────────────────────────────────
   return (
-    <div className="flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/10 text-xl">
-          🏪
-        </div>
-        <div className="flex-1">
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">Shop Manager</h2>
-          <p className="text-xs text-[var(--color-text-muted)]">Manage your campaign shop</p>
-        </div>
-        <button
-          onClick={onClose}
-          className="rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-        >
-          ✕
-        </button>
-      </div>
-
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {shopQuery.isLoading ? (
-        <div className="flex items-center justify-center py-8">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--color-border)] border-t-amber-400" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+          <div className="dm-shop-spinner" />
         </div>
       ) : (
         <>
-          {/* Open / Close toggle */}
-          <div className="flex items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-            <div>
-              <p className="text-sm font-medium text-[var(--color-text)]">
-                Shop is{' '}
-                <span className={shop?.isOpen ? 'text-emerald-400' : 'text-[var(--color-text-muted)]'}>
-                  {shop?.isOpen ? 'open' : 'closed'}
-                </span>
+          {/* ── Lantern toggle: Open / Close ──────────────────────────── */}
+          <button
+            className="dm-shop-lantern-toggle"
+            data-open={shop?.isOpen ? 'true' : 'false'}
+            onClick={handleToggleOpen}
+            disabled={openShopMutation.isPending}
+          >
+            <div className="dm-shop-lantern" data-open={shop?.isOpen ? 'true' : 'false'}>
+              {shop?.isOpen ? '🏮' : '🕯️'}
+            </div>
+            <div style={{ flex: 1 }}>
+              <p style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 12,
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                color: shop?.isOpen ? 'var(--color-success)' : 'var(--color-text-muted)',
+                margin: 0,
+                transition: 'color 0.3s',
+              }}>
+                {openShopMutation.isPending
+                  ? 'Updating…'
+                  : shop?.isOpen
+                    ? 'Shop is Open'
+                    : 'Shop is Closed'}
               </p>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                Players {shop?.isOpen ? 'can' : 'cannot'} currently browse and buy items.
+              <p style={{
+                fontSize: 10,
+                color: 'var(--color-text-dim)',
+                margin: '2px 0 0 0',
+              }}>
+                {shop?.isOpen
+                  ? 'Players can browse & buy · Click to close'
+                  : 'Tap to open for your players'}
               </p>
             </div>
-            <button
-              onClick={handleToggleOpen}
-              disabled={openShopMutation.isPending}
-              className={[
-                'rounded-lg px-4 py-2 text-sm font-medium transition-all',
-                shop?.isOpen
-                  ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
-                  : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
-              ].join(' ')}
-            >
-              {openShopMutation.isPending ? '…' : shop?.isOpen ? 'Close shop' : 'Open shop'}
-            </button>
-          </div>
+            <span style={{
+              fontSize: 10,
+              fontFamily: 'var(--font-display)',
+              fontWeight: 600,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase' as const,
+              padding: '4px 10px',
+              borderRadius: 6,
+              background: shop?.isOpen ? 'rgba(224, 82, 82, 0.1)' : 'rgba(61, 184, 122, 0.1)',
+              color: shop?.isOpen ? 'var(--color-danger)' : 'var(--color-success)',
+              transition: 'all 0.3s',
+            }}>
+              {shop?.isOpen ? 'Close' : 'Open'}
+            </span>
+          </button>
 
-          {/* Shop name */}
+          {/* ── Shop name ─────────────────────────────────────────────── */}
           <div>
-            <label className="mb-1 block text-xs text-[var(--color-text-muted)]">Shop name</label>
+            <label style={{
+              display: 'block',
+              fontFamily: 'var(--font-display)',
+              fontSize: 9,
+              fontWeight: 600,
+              letterSpacing: '0.14em',
+              textTransform: 'uppercase' as const,
+              color: 'var(--color-text-dim)',
+              marginBottom: 6,
+            }}>
+              Shop Name
+            </label>
             <input
-              className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus:border-amber-500/50 focus:outline-none"
+              className="dm-shop-name-input"
               value={shopName}
               onChange={(e) => { setShopName(e.target.value); setIsDirty(true); }}
+              placeholder="Name your shop…"
             />
           </div>
 
-          {/* Stock list */}
+          {/* ── Stock section ─────────────────────────────────────────── */}
           <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs text-[var(--color-text-muted)]">
-                Stock ({stock.length} items)
-              </label>
-              <button
-                onClick={() => setView('browse')}
-                className="rounded px-2 py-1 text-xs text-amber-400 hover:bg-amber-500/10"
-              >
-                + Add from library
-              </button>
+            {/* Section header with ornamental divider */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <div className="dm-shop-section-header" style={{ flex: 1 }}>
+                <span className="dm-shop-section-title">Wares</span>
+              </div>
+              <span className="dm-shop-count-badge">{stock.length}</span>
             </div>
 
-            <div className="flex flex-col gap-2 max-h-[350px] overflow-y-auto">
+            {/* Stock items */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 350, overflowY: 'auto' }}>
               {stock.length === 0 ? (
-                <div className="py-6 text-center">
-                  <p className="text-xs text-[var(--color-text-muted)] mb-2">
-                    No items yet. Add items from your campaign content library.
+                <div className="dm-shop-empty">
+                  <span className="dm-shop-empty-icon">📦</span>
+                  <p className="dm-shop-empty-text">
+                    Your shelves are bare.<br />
+                    Add wares from your content library.
                   </p>
-                  <button
-                    onClick={() => setView('browse')}
-                    className="rounded-lg bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-400 transition hover:bg-amber-500/20"
-                  >
-                    Browse Items
+                  <button className="dm-shop-add-btn" onClick={() => setView('browse')} style={{ width: 'auto', padding: '8px 20px' }}>
+                    ✦ Browse Items
                   </button>
                 </div>
               ) : (
-                stock.map((item, i) => (
-                  <StockItemRow
-                    key={`${item.contentId ?? item.itemId ?? i}-${i}`}
-                    item={item}
-                    index={i}
-                    players={players}
-                    onChange={handleItemChange}
-                    onRemove={handleRemoveItem}
-                    onViewDetail={handleViewDetail}
-                  />
-                ))
+                <>
+                  {stock.map((item, i) => (
+                    <StockItemCard
+                      key={`${item.contentId ?? item.itemId ?? i}-${i}`}
+                      item={item}
+                      index={i}
+                      animDelay={i * 50}
+                      players={players}
+                      onChange={handleItemChange}
+                      onRemove={handleRemoveItem}
+                      onViewDetail={handleViewDetail}
+                    />
+                  ))}
+
+                  {/* Add more button */}
+                  <button className="dm-shop-add-btn" onClick={() => setView('browse')}>
+                    ✦ Add from Library
+                  </button>
+                </>
               )}
             </div>
           </div>
 
-          {/* Save button */}
+          {/* ── Save bar ──────────────────────────────────────────────── */}
           {isDirty && (
-            <div className="flex items-center gap-2">
+            <div className="dm-shop-save-bar">
               <button
+                className="dm-shop-save-btn"
                 onClick={handleSave}
                 disabled={updateShopMutation.isPending}
-                className="flex-1 rounded-lg bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-400 transition hover:bg-amber-500/20 disabled:opacity-50"
               >
-                {updateShopMutation.isPending ? 'Saving…' : 'Save changes'}
+                {updateShopMutation.isPending ? 'Saving…' : '✦ Save Changes'}
               </button>
               <button
+                className="dm-shop-cancel-btn"
                 onClick={() => {
                   setShopName(shop?.name ?? 'General Store');
                   setStock(shop?.stock ?? []);
                   setIsDirty(false);
                 }}
-                className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
               >
                 Cancel
               </button>
             </div>
           )}
 
+          {/* Loading indicator for content additions */}
           {addContentMutation.isPending && (
-            <div className="flex items-center justify-center gap-2 py-2">
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-border)] border-t-amber-400" />
-              <span className="text-xs text-[var(--color-text-muted)]">Adding items…</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '8px 0' }}>
+              <div className="dm-shop-spinner" />
+              <span style={{ fontSize: 11, color: 'var(--color-text-muted)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}>
+                Adding items…
+              </span>
             </div>
           )}
 
+          {/* Success message */}
           {updateShopMutation.isSuccess && !isDirty && (
-            <p className="text-center text-xs text-emerald-400">✓ Saved and synced to players</p>
+            <p className="dm-shop-success-msg">✦ Saved & synced to players</p>
           )}
         </>
       )}

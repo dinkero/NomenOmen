@@ -1,8 +1,13 @@
 // ---------------------------------------------------------------------------
-// SessionTopBar — slim top bar overlay for the VTT game session — Redesigned
+// SessionTopBar — refined DM command bar for the VTT session
 //
-// Glassmorphism panel with animated status indicators, role badges,
-// and polished map selector. A "Leave Session" back button sits top-right.
+// Design: Ultra-clean 44px bar with three zones:
+//   Left  → Campaign · Map (click-to-switch) · Session state
+//   Center → Icon-pill tool group (Tokens / Grid / Bestiary / Rests)
+//   Right  → Leave button only
+//
+// Removed: DM badge (redundant), grid info strip (moved to Grid btn tooltip),
+// "Live" indicator (redundant with session controls), settings button (unused).
 // ---------------------------------------------------------------------------
 
 import {
@@ -56,17 +61,11 @@ interface SessionTopBarProps {
   bestiaryPanel?: ReactNode;
 }
 
+// ── Icons ─────────────────────────────────────────────────────────────────────
+
 function MapIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5"
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
       <line x1="9" y1="3" x2="9" y2="18" />
       <line x1="15" y1="6" x2="15" y2="21" />
@@ -74,34 +73,17 @@ function MapIcon() {
   );
 }
 
-function SettingsIcon() {
+function ChevronIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    <svg viewBox="0 0 10 6" fill="currentColor" className="stb-chevron-svg">
+      <path d="M0 0l5 6 5-6z" />
     </svg>
   );
 }
 
 function LeaveIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5"
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
       <polyline points="16 17 21 12 16 7" />
       <line x1="21" y1="12" x2="9" y2="12" />
@@ -111,15 +93,7 @@ function LeaveIcon() {
 
 function TokensIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5"
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <circle cx="12" cy="12" r="9" />
       <circle cx="12" cy="12" r="4" />
       <line x1="12" y1="3" x2="12" y2="8" />
@@ -132,14 +106,7 @@ function TokensIcon() {
 
 function GridIconTop() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      className="h-3.5 w-3.5"
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="stb-icon">
       <rect x="3" y="3" width="18" height="18" rx="2" />
       <line x1="9" y1="3" x2="9" y2="21" />
       <line x1="15" y1="3" x2="15" y2="21" />
@@ -149,19 +116,17 @@ function GridIconTop() {
   );
 }
 
-/** Moon icon for Long Rest */
 function MoonIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
     </svg>
   );
 }
 
-/** Campfire icon for Short Rest */
 function CampfireIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <path d="M12 2C10 5 8 7 8 10a4 4 0 0 0 8 0c0-3-2-5-4-8z" />
       <path d="M4 20h16" />
       <path d="M8 20l2-6" />
@@ -171,14 +136,22 @@ function CampfireIcon() {
   );
 }
 
-/** Skull icon for Bestiary */
 function BestiaryIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
       <circle cx="12" cy="10" r="5" />
       <path d="M9 15v3h6v-3" />
       <path d="M10 10h.01M14 10h.01" />
       <path d="M10 13s.5 1 2 1 2-1 2-1" />
+    </svg>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="stb-icon">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   );
 }
@@ -243,6 +216,19 @@ function RestConfirmModal({ type, onConfirm, onCancel }: RestConfirmProps) {
   );
 }
 
+// ── Tool definition ───────────────────────────────────────────────────────────
+
+interface ToolDef {
+  id: OverlayPanelId | 'short-rest' | 'long-rest';
+  icon: ReactNode;
+  label: string;
+  color: string;
+  /** Panel ID — if set, this is a toggle-panel tool. Otherwise it's an action. */
+  panelId?: OverlayPanelId;
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
 export function SessionTopBar({
   session,
   maps,
@@ -262,36 +248,30 @@ export function SessionTopBar({
   bestiaryPanel,
 }: SessionTopBarProps) {
   const navigate = useNavigate();
-  const [pulse, setPulse] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [mapDropOpen, setMapDropOpen] = useState(false);
+  const [restConfirm, setRestConfirm] = useState<RestType | null>(null);
+  const [hoveredTool, setHoveredTool] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
+  const mapDropRef = useRef<HTMLDivElement | null>(null);
+
+  // Tray anchor refs
   const tokenBtnRef = useRef<HTMLButtonElement | null>(null);
   const gridBtnRef = useRef<HTMLButtonElement | null>(null);
   const bestiaryBtnRef = useRef<HTMLButtonElement | null>(null);
   const [tokenTrayLeft, setTokenTrayLeft] = useState<number | null>(null);
   const [gridTrayLeft, setGridTrayLeft] = useState<number | null>(null);
   const [bestiaryTrayLeft, setBestiaryTrayLeft] = useState<number | null>(null);
-  const [restConfirm, setRestConfirm] = useState<RestType | null>(null);
+
+  const tokensOpen = !!(session.isDm && openPanels?.has('tokens') && tokenPanel);
+  const gridOpen = !!(session.isDm && openPanels?.has('grid') && gridPanel);
+  const bestiaryOpen = !!(session.isDm && openPanels?.has('bestiary') && bestiaryPanel);
 
   const handleRestConfirm = () => {
     if (restConfirm === 'long') onLongRestAll?.();
     else if (restConfirm === 'short') onShortRestAll?.();
     setRestConfirm(null);
   };
-
-  const tokensOpen = !!(session.isDm && openPanels?.has('tokens') && tokenPanel);
-  const gridOpen = !!(session.isDm && openPanels?.has('grid') && gridPanel);
-  const bestiaryOpen = !!(session.isDm && openPanels?.has('bestiary') && bestiaryPanel);
-
-  // Subtle online pulse every 4s
-  useEffect(() => {
-    const t = setInterval(() => {
-      setPulse(true);
-      setTimeout(() => setPulse(false), 600);
-    }, 4000);
-    return () => clearInterval(t);
-  }, []);
 
   const handleBack = () => {
     setLeaving(true);
@@ -300,8 +280,19 @@ export function SessionTopBar({
     }, 220);
   };
 
-  const selectedMapName = maps?.find((m) => m.id === session.mapId)?.name ?? session.mapName;
+  // Close map dropdown when clicking outside
+  useEffect(() => {
+    if (!mapDropOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (mapDropRef.current && !mapDropRef.current.contains(e.target as Node)) {
+        setMapDropOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [mapDropOpen]);
 
+  // Tray position anchoring
   useLayoutEffect(() => {
     const updateTrayAnchors = () => {
       const headerRect = headerRef.current?.getBoundingClientRect();
@@ -311,325 +302,275 @@ export function SessionTopBar({
         setBestiaryTrayLeft(null);
         return;
       }
-
       const tokenRect = tokenBtnRef.current?.getBoundingClientRect();
       const gridRect = gridBtnRef.current?.getBoundingClientRect();
       const bestiaryRect = bestiaryBtnRef.current?.getBoundingClientRect();
-
       setTokenTrayLeft(tokenRect ? tokenRect.left + tokenRect.width / 2 - headerRect.left : null);
       setGridTrayLeft(gridRect ? gridRect.left + gridRect.width / 2 - headerRect.left : null);
       setBestiaryTrayLeft(bestiaryRect ? bestiaryRect.left + bestiaryRect.width / 2 - headerRect.left : null);
     };
-
     updateTrayAnchors();
     window.addEventListener('resize', updateTrayAnchors);
     return () => window.removeEventListener('resize', updateTrayAnchors);
   }, [tokensOpen, gridOpen, bestiaryOpen, openPanels]);
 
+  const selectedMapName = maps?.find((m) => m.id === session.mapId)?.name ?? session.mapName;
+  const hasMultipleMaps = session.isDm && maps && maps.length > 1 && onMapChange;
+
+  // Build grid tooltip for the grid button
+  const gridTooltip = dmMapInfo
+    ? `Grid ${dmMapInfo.gridWidth}×${dmMapInfo.gridHeight} · ${dmMapInfo.gridCellPx}px · ${dmMapInfo.tokenCount} token${dmMapInfo.tokenCount !== 1 ? 's' : ''}${dmMapInfo.gridEditing ? ' · Editing' : ''}`
+    : 'Grid';
+
+  // Build tool definitions
+  const tools: ToolDef[] = [];
+  if (session.isDm && onTogglePanel && openPanels) {
+    tools.push({ id: 'tokens', icon: <TokensIcon />, label: 'Tokens', color: '#f59e0b', panelId: 'tokens' });
+    tools.push({ id: 'grid', icon: <GridIconTop />, label: gridTooltip, color: '#60a5fa', panelId: 'grid' });
+    if (bestiaryPanel) {
+      tools.push({ id: 'bestiary', icon: <BestiaryIcon />, label: 'Bestiary', color: '#e05252', panelId: 'bestiary' });
+    }
+    if (onShortRestAll) {
+      tools.push({ id: 'short-rest', icon: <CampfireIcon />, label: 'Short Rest', color: '#f97316' });
+    }
+    if (onLongRestAll) {
+      tools.push({ id: 'long-rest', icon: <MoonIcon />, label: 'Long Rest', color: '#818cf8' });
+    }
+  }
+
+  const handleToolClick = (tool: ToolDef) => {
+    if (tool.panelId && onTogglePanel) {
+      onTogglePanel(tool.panelId);
+    } else if (tool.id === 'short-rest') {
+      setRestConfirm('short');
+    } else if (tool.id === 'long-rest') {
+      setRestConfirm('long');
+    }
+  };
+
+  const isToolActive = (tool: ToolDef) => {
+    return tool.panelId ? openPanels?.has(tool.panelId) ?? false : false;
+  };
+
   return (
     <>
-    <header ref={headerRef} className="session-topbar">
-      {/* ── Left cluster ─────────────────────────────────────────────── */}
-      <div className="session-topbar-left">
-        {/* Campaign / map title */}
-        <div className="session-topbar-titles">
-          <span className="session-topbar-campaign">{session.campaignName}</span>
-          <span className="session-topbar-mapname">
-            <MapIcon />
-            {selectedMapName || '—'}
-          </span>
-        </div>
+      <header ref={headerRef} className={`stb ${leaving ? 'stb--leaving' : ''}`}>
+        {/* ── Left: Identity + Session state ──────────────────────────── */}
+        <div className="stb-left">
+          {/* Campaign name as small label */}
+          <span className="stb-campaign">{session.campaignName}</span>
 
-        {/* Vertical divider */}
-        <div className="session-topbar-sep" />
+          {/* Thin separator dot */}
+          <span className="stb-dot" />
 
-        {/* Role badge */}
-        {session.isDm ? (
-          <span className="session-topbar-badge session-topbar-badge--dm">
-            <span className="session-topbar-badge-orb session-topbar-badge-orb--dm" />
-            Dungeon Master
-          </span>
-        ) : (
-          <span className="session-topbar-badge session-topbar-badge--player">
-            <span className="session-topbar-badge-orb session-topbar-badge-orb--player" />
-            Player
-          </span>
-        )}
-
-        {/* DM map selector */}
-        {session.isDm && maps && maps.length > 0 && onMapChange && (
-          <>
-            <div className="session-topbar-sep hidden sm:block" />
-            <div className="session-topbar-map-selector hidden sm:flex">
-              <span className="session-topbar-map-label">
+          {/* Map name — clickable if DM has multiple maps */}
+          {hasMultipleMaps ? (
+            <div ref={mapDropRef} className="stb-map-trigger-wrap">
+              <button
+                type="button"
+                className={`stb-map-trigger ${mapDropOpen ? 'stb-map-trigger--open' : ''}`}
+                onClick={() => setMapDropOpen(!mapDropOpen)}
+                title="Switch map"
+              >
                 <MapIcon />
-                Map
-              </span>
-              <div className="session-topbar-map-select-wrapper">
-                <select
-                  value={session.mapId ?? ''}
-                  onChange={(e) => onMapChange(e.target.value || null)}
-                  className="session-topbar-map-select"
-                  title="Change active map (DM only)"
-                  onFocus={() => setMapOpen(true)}
-                  onBlur={() => setMapOpen(false)}
-                >
-                  <option value="">— None —</option>
-                  {maps.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
+                <span className="stb-map-name">{selectedMapName || 'No Map'}</span>
+                <ChevronIcon />
+              </button>
+
+              {/* Dropdown */}
+              {mapDropOpen && (
+                <div className="stb-map-dropdown">
+                  <div className="stb-map-dropdown-label">Switch Map</div>
+                  {maps!.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`stb-map-dropdown-item ${m.id === session.mapId ? 'stb-map-dropdown-item--active' : ''}`}
+                      onClick={() => {
+                        onMapChange!(m.id);
+                        setMapDropOpen(false);
+                      }}
+                    >
+                      <MapIcon />
+                      <span>{m.name}</span>
+                      {m.id === session.mapId && <span className="stb-map-check">&#10003;</span>}
+                    </button>
                   ))}
-                </select>
-                <span
-                  className={`session-topbar-map-caret ${mapOpen ? 'session-topbar-map-caret--open' : ''}`}
+                  <button
+                    type="button"
+                    className="stb-map-dropdown-item stb-map-dropdown-item--none"
+                    onClick={() => {
+                      onMapChange!(null);
+                      setMapDropOpen(false);
+                    }}
+                  >
+                    <span className="stb-map-none-dash">—</span>
+                    <span>No Map</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <span className="stb-map-static">
+              <MapIcon />
+              <span className="stb-map-name">{selectedMapName || 'No Map'}</span>
+            </span>
+          )}
+
+          {/* Session state indicator (DM) */}
+          {session.isDm && (onSessionStart || onSessionEnd) && (
+            <>
+              <span className="stb-dot" />
+              {sessionActive ? (
+                <button
+                  type="button"
+                  className="stb-session-btn stb-session-btn--end"
+                  onClick={onSessionEnd}
+                  title="End session — clears chat history"
                 >
-                  <svg viewBox="0 0 10 6" fill="currentColor" className="h-2 w-2">
-                    <path d="M0 0l5 6 5-6z" />
-                  </svg>
+                  <span className="stb-session-orb stb-session-orb--live" />
+                  <span className="hidden sm:inline">End</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="stb-session-btn stb-session-btn--start"
+                  onClick={onSessionStart}
+                  title="Start session — players will be notified"
+                >
+                  <span className="stb-session-orb stb-session-orb--idle" />
+                  <span className="hidden sm:inline">Start</span>
+                </button>
+              )}
+            </>
+          )}
+
+          {/* Session status badge (Player) */}
+          {!session.isDm && (
+            <>
+              <span className="stb-dot" />
+              <div
+                className={`stb-player-badge ${sessionActive ? 'stb-player-badge--active' : 'stb-player-badge--waiting'}`}
+                title={
+                  sessionActive
+                    ? sessionStartedAt
+                      ? `Session started at ${new Date(sessionStartedAt).toLocaleTimeString()}`
+                      : 'Session active'
+                    : 'Waiting for DM to start the session'
+                }
+              >
+                <span className="stb-session-orb stb-session-orb--badge" />
+                <span className="hidden sm:inline">
+                  {sessionActive ? 'Active' : 'Waiting'}
                 </span>
               </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* ── Center cluster (DM tools) ─────────────────────────────────── */}
-      {session.isDm && onTogglePanel && openPanels && (
-        <div className="session-topbar-center-tools" aria-label="Session tools">
-          <button
-            ref={tokenBtnRef}
-            onClick={() => onTogglePanel('tokens')}
-            title={`${openPanels.has('tokens') ? 'Close' : 'Open'} Tokens`}
-            aria-pressed={openPanels.has('tokens')}
-            className={`session-topbar-tool-btn ${openPanels.has('tokens') ? 'session-topbar-tool-btn--active' : ''}`}
-            style={
-              openPanels.has('tokens')
-                ? ({ '--tool-color': '#f59e0b' } as CSSProperties)
-                : undefined
-            }
-          >
-            <TokensIcon />
-            <span className="hidden sm:inline">Tokens</span>
-          </button>
-
-          <button
-            ref={gridBtnRef}
-            onClick={() => onTogglePanel('grid')}
-            title={`${openPanels.has('grid') ? 'Close' : 'Open'} Grid`}
-            aria-pressed={openPanels.has('grid')}
-            className={`session-topbar-tool-btn ${openPanels.has('grid') ? 'session-topbar-tool-btn--active' : ''}`}
-            style={
-              openPanels.has('grid') ? ({ '--tool-color': '#60a5fa' } as CSSProperties) : undefined
-            }
-          >
-            <GridIconTop />
-            <span className="hidden sm:inline">Grid</span>
-          </button>
-
-          {/* ── DM action buttons (bestiary, rests) ─────────────── */}
-          {bestiaryPanel && onTogglePanel && (
-            <button
-              ref={bestiaryBtnRef}
-              onClick={() => onTogglePanel('bestiary')}
-              title={`${bestiaryOpen ? 'Close' : 'Open'} Bestiary`}
-              aria-pressed={bestiaryOpen}
-              className={`session-topbar-tool-btn ${bestiaryOpen ? 'session-topbar-tool-btn--active' : ''}`}
-              style={
-                bestiaryOpen
-                  ? ({ '--tool-color': '#e05252' } as CSSProperties)
-                  : ({ '--tool-color': '#e05252' } as CSSProperties)
-              }
-            >
-              <BestiaryIcon />
-              <span className="hidden sm:inline">Bestiary</span>
-            </button>
-          )}
-
-          {onShortRestAll && (
-            <button
-              onClick={() => setRestConfirm('short')}
-              title="Short Rest — restore short-rest resources for all characters"
-              className="session-topbar-tool-btn"
-              style={{ '--tool-color': '#f97316' } as CSSProperties}
-            >
-              <CampfireIcon />
-              <span className="hidden sm:inline">Short Rest</span>
-            </button>
-          )}
-
-          {onLongRestAll && (
-            <button
-              onClick={() => setRestConfirm('long')}
-              title="Long Rest — fully restore all characters"
-              className="session-topbar-tool-btn"
-              style={{ '--tool-color': '#818cf8' } as CSSProperties}
-            >
-              <MoonIcon />
-              <span className="hidden sm:inline">Long Rest</span>
-            </button>
+            </>
           )}
         </div>
-      )}
 
-      {tokensOpen && (
-        <div className="session-topbar-token-tray">
-          <div
-            className="session-topbar-token-tray-anchor"
-            style={tokenTrayLeft !== null ? { left: `${tokenTrayLeft}px` } : undefined}
-          >
-            {tokenPanel}
-          </div>
-        </div>
-      )}
-
-      {gridOpen && (
-        <div className="session-topbar-grid-tray">
-          <div
-            className="session-topbar-grid-tray-anchor"
-            style={gridTrayLeft !== null ? { left: `${gridTrayLeft}px` } : undefined}
-          >
-            {gridPanel}
-          </div>
-        </div>
-      )}
-
-      {bestiaryOpen && (
-        <div className="session-topbar-bestiary-tray">
-          <div
-            className="session-topbar-bestiary-tray-anchor"
-            style={bestiaryTrayLeft !== null ? { left: `${bestiaryTrayLeft}px` } : undefined}
-          >
-            {bestiaryPanel}
-          </div>
-        </div>
-      )}
-
-      {/* ── Right cluster ─────────────────────────────────────────────── */}
-      <div className="session-topbar-right">
-        {/* DM grid info strip */}
-        {session.isDm && dmMapInfo && (
-          <div className="session-topbar-dm-info hidden sm:flex">
-            <span className="session-topbar-dm-stat">
-              <span className="session-topbar-dm-stat-label">Grid</span>
-              {dmMapInfo.gridWidth}×{dmMapInfo.gridHeight}
-            </span>
-            <span className="session-topbar-dm-dot" />
-            <span className="session-topbar-dm-stat">
-              <span className="session-topbar-dm-stat-label">Cell</span>
-              {dmMapInfo.gridCellPx}px
-            </span>
-            <span className="session-topbar-dm-dot" />
-            <span className="session-topbar-dm-stat">
-              {dmMapInfo.tokenCount} token{dmMapInfo.tokenCount !== 1 ? 's' : ''}
-            </span>
-            {dmMapInfo.gridEditing && (
-              <>
-                <span className="session-topbar-dm-dot" />
-                <span className="session-topbar-dm-editing">● Grid Edit</span>
-              </>
-            )}
+        {/* ── Center: DM tool pill group ───────────────────────────────── */}
+        {tools.length > 0 && (
+          <div className="stb-tools" aria-label="DM tools">
+            {tools.map((tool) => {
+              const active = isToolActive(tool);
+              return (
+                <div key={tool.id} className="stb-tool-wrap">
+                  <button
+                    ref={
+                      tool.panelId === 'tokens' ? tokenBtnRef :
+                      tool.panelId === 'grid' ? gridBtnRef :
+                      tool.panelId === 'bestiary' ? bestiaryBtnRef :
+                      undefined
+                    }
+                    type="button"
+                    className={`stb-tool ${active ? 'stb-tool--active' : ''}`}
+                    style={{ '--tc': tool.color } as CSSProperties}
+                    onClick={() => handleToolClick(tool)}
+                    onMouseEnter={() => setHoveredTool(tool.id)}
+                    onMouseLeave={() => setHoveredTool(null)}
+                    title={tool.label}
+                    aria-pressed={active}
+                  >
+                    {tool.icon}
+                    {/* Grid editing indicator */}
+                    {tool.panelId === 'grid' && dmMapInfo?.gridEditing && (
+                      <span className="stb-tool-editing-dot" />
+                    )}
+                  </button>
+                  {/* Tooltip on hover */}
+                  {hoveredTool === tool.id && (
+                    <div className="stb-tool-tip">{tool.label}</div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Online status */}
-        <div className="session-topbar-status">
-          <span
-            className={`session-topbar-status-dot ${pulse ? 'session-topbar-status-dot--pulse' : ''}`}
-          />
-          <span className="session-topbar-status-text hidden sm:inline">Live</span>
-        </div>
+        {/* ── Right: Leave ────────────────────────────────────────────── */}
+        <div className="stb-right">
+          {/* DM grid info — compact, only shown on large screens */}
+          {session.isDm && dmMapInfo && (
+            <span className="stb-grid-info hidden lg:inline">
+              {dmMapInfo.gridWidth}×{dmMapInfo.gridHeight} · {dmMapInfo.tokenCount} tkn
+            </span>
+          )}
 
-        {/* ── Session status badge (players) ─────────────────────────── */}
-        {!session.isDm && (
-          <>
-            <div className="session-topbar-sep" />
-            <div
-              className={`session-topbar-session-badge ${sessionActive ? 'session-topbar-session-badge--active' : 'session-topbar-session-badge--waiting'}`}
-              title={
-                sessionActive
-                  ? sessionStartedAt
-                    ? `Session started at ${new Date(sessionStartedAt).toLocaleTimeString()}`
-                    : 'Session active'
-                  : 'Waiting for DM to start the session'
-              }
-            >
-              <span className="session-topbar-session-dot" />
-              <span className="hidden sm:inline">
-                {sessionActive ? 'Session Active' : 'Waiting…'}
-              </span>
-            </div>
-          </>
-        )}
-
-        {/* ── DM session controls ─────────────────────────────────────── */}
-        {session.isDm && (onSessionStart || onSessionEnd) && (
-          <>
-            <div className="session-topbar-sep" />
-            {sessionActive ? (
-              <button
-                onClick={onSessionEnd}
-                title="End the game session — clears chat history"
-                type="button"
-                className="session-topbar-session-end-btn"
-              >
-                <span className="session-topbar-session-dot session-topbar-session-dot--active" />
-                <span className="hidden sm:inline">End Session</span>
-              </button>
-            ) : (
-              <button
-                onClick={onSessionStart}
-                title="Start the game session — players will be notified"
-                type="button"
-                className="session-topbar-session-start-btn"
-              >
-                <span className="session-topbar-session-dot session-topbar-session-dot--idle" />
-                <span className="hidden sm:inline">Start Session</span>
-              </button>
-            )}
-          </>
-        )}
-
-        {/* Settings */}
-        {onSettingsClick && (
-          <>
-            <div className="session-topbar-sep" />
+          {onSettingsClick && (
             <button
+              type="button"
+              className="stb-icon-btn"
               onClick={onSettingsClick}
-              title="Session settings"
-              className="session-topbar-icon-btn"
+              title="Settings"
             >
               <SettingsIcon />
             </button>
-          </>
+          )}
+
+          <button
+            type="button"
+            className={`stb-leave ${leaving ? 'stb-leave--out' : ''}`}
+            onClick={handleBack}
+            title="Leave session"
+          >
+            <LeaveIcon />
+            <span className="hidden sm:inline">Leave</span>
+          </button>
+        </div>
+
+        {/* ── Tray zones ──────────────────────────────────────────────── */}
+        {tokensOpen && (
+          <div className="stb-tray">
+            <div className="stb-tray-anchor" style={tokenTrayLeft !== null ? { left: `${tokenTrayLeft}px` } : undefined}>
+              {tokenPanel}
+            </div>
+          </div>
         )}
+        {gridOpen && (
+          <div className="stb-tray">
+            <div className="stb-tray-anchor" style={gridTrayLeft !== null ? { left: `${gridTrayLeft}px` } : undefined}>
+              {gridPanel}
+            </div>
+          </div>
+        )}
+        {bestiaryOpen && (
+          <div className="stb-tray">
+            <div className="stb-tray-anchor" style={bestiaryTrayLeft !== null ? { left: `${bestiaryTrayLeft}px` } : undefined}>
+              {bestiaryPanel}
+            </div>
+          </div>
+        )}
+      </header>
 
-        {/* Vertical separator */}
-        <div className="session-topbar-sep" />
-
-        {/* ── Leave Session button (top-right) ──────────────────────── */}
-        <button
-          onClick={handleBack}
-          title="Leave session — back to campaign lobby"
-          type="button"
-          className={`session-topbar-leave ${leaving ? 'session-topbar-leave--leaving' : ''}`}
-        >
-          <LeaveIcon />
-          <span className="hidden sm:inline">Leave</span>
-        </button>
-      </div>
-    </header>
-
-    {/* Rest confirmation modal — portaled to body to escape header's
-        backdrop-filter containing block which clips fixed children */}
-    {restConfirm && createPortal(
-      <RestConfirmModal
-        type={restConfirm}
-        onConfirm={handleRestConfirm}
-        onCancel={() => setRestConfirm(null)}
-      />,
-      document.body,
-    )}
+      {/* Rest confirmation modal */}
+      {restConfirm && createPortal(
+        <RestConfirmModal
+          type={restConfirm}
+          onConfirm={handleRestConfirm}
+          onCancel={() => setRestConfirm(null)}
+        />,
+        document.body,
+      )}
     </>
   );
 }

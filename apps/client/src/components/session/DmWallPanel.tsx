@@ -5,7 +5,6 @@
 // Controls:
 //   • Wall type: wall / door / window / invisible
 //   • Door state: closed / open / locked (only shown when type = door)
-//   • Blocks vision / blocks movement toggles
 // ---------------------------------------------------------------------------
 
 import { useCallback } from 'react';
@@ -54,12 +53,6 @@ export function DmWallPanel({ options, onChange, wallCount = 0 }: DmWallPanelPro
 
   const setDoorState = useCallback(
     (doorState: DoorState) => onChange({ ...options, doorState }),
-    [options, onChange],
-  );
-
-  const toggle = useCallback(
-    (field: 'blocksVision' | 'blocksMovement') =>
-      onChange({ ...options, [field]: !options[field] }),
     [options, onChange],
   );
 
@@ -126,41 +119,6 @@ export function DmWallPanel({ options, onChange, wallCount = 0 }: DmWallPanelPro
           </div>
         </div>
       )}
-
-      {/* Vision / Movement toggles */}
-      <div className="mb-3 space-y-1.5">
-        <p className="text-[11px] text-[var(--color-text-muted)]">Properties</p>
-        <label className="flex cursor-pointer items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={options.blocksVision}
-            onChange={() => toggle('blocksVision')}
-            className="accent-[var(--color-primary)]"
-          />
-          <span
-            className={
-              options.blocksVision ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
-            }
-          >
-            Blocks vision (line of sight)
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={options.blocksMovement}
-            onChange={() => toggle('blocksMovement')}
-            className="accent-[var(--color-primary)]"
-          />
-          <span
-            className={
-              options.blocksMovement ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
-            }
-          >
-            Blocks movement
-          </span>
-        </label>
-      </div>
 
       {/* Hint */}
       {activeType && (

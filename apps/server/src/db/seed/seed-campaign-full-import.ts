@@ -380,28 +380,50 @@ async function importAllMonsters(campaignId: string, dataDir: string) {
 async function importAllItems(campaignId: string, dataDir: string) {
   let total = 0;
 
+  // Load item fluff data (artwork)
+  const fluffMap = new Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>();
+  const fluffData = readJson<{ itemFluff?: Record<string, unknown>[] }>(join(dataDir, 'fluff-items.json'));
+  if (fluffData?.itemFluff) {
+    for (const fluff of fluffData.itemFluff) {
+      const key = `${String(fluff['name'] ?? '').toLowerCase()}||${String(fluff['source'] ?? '')}`;
+      fluffMap.set(key, {
+        entries: fluff['entries'] as unknown[] | undefined,
+        images: fluff['images'] as Record<string, unknown>[] | undefined,
+      });
+    }
+  }
+
   // Magic/misc items
   const itemsData = readJson<{ item?: Record<string, unknown>[] }>(join(dataDir, 'items.json'));
   if (itemsData?.item?.length) {
-    const rows = itemsData.item.map(item => ({
-      campaignId, contentType: 'item',
-      source: String(item['source'] ?? 'DMG'),
-      name: String(item['name'] ?? ''),
-      isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
-      data: {
-        name: item['name'], source: item['source'],
-        type: item['type'] ?? 'G', rarity: item['rarity'] ?? 'none',
-        weight: item['weight'], value: item['value'],
-        description: entriesToText((item['entries'] as unknown[]) ?? []),
-        requiresAttunement: !!(item['reqAttune']),
-        damage: item['dmg1'], damageType: item['dmgType'], ac: item['ac'],
-        properties: item['property'] ?? [], baseItem: item['baseItem'],
-        tier: item['tier'],
-        isWeapon: !!(item['weapon'] || item['dmg1']),
-        isArmor: !!(item['armor'] || item['ac']),
+    const rows = itemsData.item.map(item => {
+      const fluffKey = `${String(item['name'] ?? '').toLowerCase()}||${String(item['source'] ?? '')}`;
+      const fluff = fluffMap.get(fluffKey);
+      const imageEntry = fluff?.images?.[0];
+      const imagePath = imageEntry ? (imageEntry['href'] as Record<string, unknown>)?.['path'] as string | undefined : undefined;
+
+      return {
+        campaignId, contentType: 'item',
+        source: String(item['source'] ?? 'DMG'),
+        name: String(item['name'] ?? ''),
         isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
-      } as Record<string, unknown>,
-    })).filter(r => r.name);
+        data: {
+          name: item['name'], source: item['source'],
+          type: item['type'] ?? 'G', rarity: item['rarity'] ?? 'none',
+          weight: item['weight'], value: item['value'],
+          description: entriesToText((item['entries'] as unknown[]) ?? []),
+          requiresAttunement: !!(item['reqAttune']),
+          damage: item['dmg1'], damageType: item['dmgType'], ac: item['ac'],
+          properties: item['property'] ?? [], baseItem: item['baseItem'],
+          tier: item['tier'],
+          isWeapon: !!(item['weapon'] || item['dmg1']),
+          isArmor: !!(item['armor'] || item['ac']),
+          isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
+          fluffImageUrl: imagePath ? `/api/v1/images/5etools/${imagePath}` : null,
+          fluffImageCredit: imageEntry ? (imageEntry['credit'] as string | undefined) ?? null : null,
+        } as Record<string, unknown>,
+      };
+    }).filter(r => r.name);
     await batchUpsert(rows);
     total += rows.length;
   }
@@ -409,24 +431,33 @@ async function importAllItems(campaignId: string, dataDir: string) {
   // Base items
   const baseData = readJson<{ baseitem?: Record<string, unknown>[] }>(join(dataDir, 'items-base.json'));
   if (baseData?.baseitem?.length) {
-    const rows = baseData.baseitem.map(item => ({
-      campaignId, contentType: 'base_item',
-      source: String(item['source'] ?? 'XPHB'),
-      name: String(item['name'] ?? ''),
-      isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
-      data: {
-        name: item['name'], source: item['source'],
-        type: item['type'] ?? 'G', rarity: 'none',
-        weight: item['weight'], value: item['value'],
-        description: entriesToText((item['entries'] as unknown[]) ?? []),
-        requiresAttunement: false,
-        damage: item['dmg1'], damageType: item['dmgType'], ac: item['ac'],
-        properties: item['property'] ?? [],
-        isWeapon: !!(item['weapon'] || item['dmg1']),
-        isArmor: !!(item['armor'] || item['ac']),
+    const rows = baseData.baseitem.map(item => {
+      const fluffKey = `${String(item['name'] ?? '').toLowerCase()}||${String(item['source'] ?? '')}`;
+      const fluff = fluffMap.get(fluffKey);
+      const imageEntry = fluff?.images?.[0];
+      const imagePath = imageEntry ? (imageEntry['href'] as Record<string, unknown>)?.['path'] as string | undefined : undefined;
+
+      return {
+        campaignId, contentType: 'base_item',
+        source: String(item['source'] ?? 'XPHB'),
+        name: String(item['name'] ?? ''),
         isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
-      } as Record<string, unknown>,
-    })).filter(r => r.name);
+        data: {
+          name: item['name'], source: item['source'],
+          type: item['type'] ?? 'G', rarity: 'none',
+          weight: item['weight'], value: item['value'],
+          description: entriesToText((item['entries'] as unknown[]) ?? []),
+          requiresAttunement: false,
+          damage: item['dmg1'], damageType: item['dmgType'], ac: item['ac'],
+          properties: item['property'] ?? [],
+          isWeapon: !!(item['weapon'] || item['dmg1']),
+          isArmor: !!(item['armor'] || item['ac']),
+          isSrd: !!(item['srd52'] || item['basicRules2024'] || item['srd'] || item['basicRules']),
+          fluffImageUrl: imagePath ? `/api/v1/images/5etools/${imagePath}` : null,
+          fluffImageCredit: imageEntry ? (imageEntry['credit'] as string | undefined) ?? null : null,
+        } as Record<string, unknown>,
+      };
+    }).filter(r => r.name);
     await batchUpsert(rows);
     total += rows.length;
   }

@@ -414,10 +414,32 @@ function normalizeMonster(
   };
 }
 
-function normalizeItem(item: Record<string, unknown>): Record<string, unknown> {
+function normalizeItem(
+  item: Record<string, unknown>,
+  fluffMap?: Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>,
+): Record<string, unknown> {
+  const name = String(item.name ?? '');
+  const source = String(item.source ?? 'Unknown');
+
+  // Fluff data (artwork) from companion fluff file
+  let fluffImageUrl: string | null = null;
+  let fluffImageCredit: string | null = null;
+  if (fluffMap) {
+    const fluffKey = `${name.toLowerCase()}||${source}`;
+    const fluff = fluffMap.get(fluffKey);
+    if (fluff) {
+      const imageEntry = fluff.images?.[0];
+      if (imageEntry) {
+        const imagePath = (imageEntry.href as Record<string, unknown>)?.path as string | undefined;
+        if (imagePath) fluffImageUrl = `/api/v1/images/5etools/${imagePath}`;
+        fluffImageCredit = (imageEntry.credit as string) ?? null;
+      }
+    }
+  }
+
   return {
-    name: item.name,
-    source: item.source ?? 'Unknown',
+    name,
+    source,
     type: item.type ?? 'G',
     rarity: item.rarity ?? 'none',
     weight: item.weight,
@@ -433,6 +455,8 @@ function normalizeItem(item: Record<string, unknown>): Record<string, unknown> {
     isWeapon: !!(item.weapon || item.dmg1),
     isArmor: !!(item.armor || item.ac),
     isSrd: !!(item.srd || item.srd52 || item.basicRules || item.basicRules2024),
+    fluffImageUrl,
+    fluffImageCredit,
   };
 }
 
@@ -755,6 +779,20 @@ async function importItems(
   const data = readJsonFile<{ item?: Array<Record<string, unknown>> }>(itemsFile);
   if (!data?.item?.length) return 0;
 
+  // Load fluff data for items (artwork)
+  const fluffMap = new Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>();
+  const fluffFile = join(dataDir, 'fluff-items.json');
+  const fluffData = readJsonFile<{ itemFluff?: Array<Record<string, unknown>> }>(fluffFile);
+  if (fluffData?.itemFluff) {
+    for (const fluff of fluffData.itemFluff) {
+      const key = `${String(fluff.name ?? '').toLowerCase()}||${String(fluff.source ?? '')}`;
+      fluffMap.set(key, {
+        entries: fluff.entries as unknown[] | undefined,
+        images: fluff.images as Record<string, unknown>[] | undefined,
+      });
+    }
+  }
+
   const items = data.item.filter((i) => i.source === source);
   const total = items.length;
   let processed = 0;
@@ -766,7 +804,7 @@ async function importItems(
       contentType: 'item' as ContentType,
       source,
       name: String(item.name ?? ''),
-      data: normalizeItem(item) as Record<string, unknown>,
+      data: normalizeItem(item, fluffMap) as Record<string, unknown>,
       isSrd: !!(item.srd || item.srd52 || item.basicRules || item.basicRules2024),
     }));
 
@@ -802,6 +840,20 @@ async function importBaseItems(
   const data = readJsonFile<{ baseitem?: Array<Record<string, unknown>> }>(baseItemsFile);
   if (!data?.baseitem?.length) return 0;
 
+  // Load fluff data for items (artwork) — reuse same fluff file
+  const fluffMap = new Map<string, { entries?: unknown[]; images?: Record<string, unknown>[] }>();
+  const fluffFile = join(dataDir, 'fluff-items.json');
+  const fluffData = readJsonFile<{ itemFluff?: Array<Record<string, unknown>> }>(fluffFile);
+  if (fluffData?.itemFluff) {
+    for (const fluff of fluffData.itemFluff) {
+      const key = `${String(fluff.name ?? '').toLowerCase()}||${String(fluff.source ?? '')}`;
+      fluffMap.set(key, {
+        entries: fluff.entries as unknown[] | undefined,
+        images: fluff.images as Record<string, unknown>[] | undefined,
+      });
+    }
+  }
+
   const items = data.baseitem.filter((i) => i.source === source);
   const total = items.length;
   let processed = 0;
@@ -813,7 +865,7 @@ async function importBaseItems(
       contentType: 'base_item' as ContentType,
       source,
       name: String(item.name ?? ''),
-      data: normalizeItem(item) as Record<string, unknown>,
+      data: normalizeItem(item, fluffMap) as Record<string, unknown>,
       isSrd: !!(item.srd || item.srd52 || item.basicRules || item.basicRules2024),
     }));
 
