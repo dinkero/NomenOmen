@@ -176,9 +176,9 @@ export function ItemStatBlock({ data, name }: ItemStatBlockProps) {
       {/* Fluff image — displayed after description */}
       {d.fluffImageUrl && (
         <div style={{
-          width: '100%',
+          width: '50%',
+          margin: '0.5rem auto 0',
           position: 'relative',
-          marginTop: '0.5rem',
         }}>
           <img
             src={d.fluffImageUrl}

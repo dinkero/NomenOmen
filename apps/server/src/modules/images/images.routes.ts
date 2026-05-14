@@ -20,7 +20,7 @@ import { env } from '../../config/index.js';
 const FIVETOOLS_CDN = 'https://5e.tools/img';
 
 /** Allowed path prefixes to prevent arbitrary URL proxying */
-const ALLOWED_PREFIXES = ['bestiary/tokens/', 'bestiary/'];
+const ALLOWED_PREFIXES = ['bestiary/tokens/', 'bestiary/', 'items/'];
 
 function isAllowedPath(imgPath: string): boolean {
   return ALLOWED_PREFIXES.some((p) => imgPath.startsWith(p));

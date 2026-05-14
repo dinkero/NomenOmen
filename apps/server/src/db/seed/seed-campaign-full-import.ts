@@ -425,14 +425,6 @@ async function importAllItems(campaignId: string, dataDir: string) {
         } as Record<string, unknown>,
       };
     }).filter(r => r.name);
-    console.log(`  DEBUG: ${matchCount} items matched with fluff images out of ${rows.length}`);
-    // Debug: show first matched row
-    const firstWithImg = rows.find(r => (r.data as Record<string, unknown>)['fluffImageUrl']);
-    if (firstWithImg) {
-      console.log(`  DEBUG: first match: ${firstWithImg.name} -> ${(firstWithImg.data as Record<string, unknown>)['fluffImageUrl']}`);
-    } else {
-      console.log(`  DEBUG: NO rows have fluffImageUrl set!`);
-    }
     await batchUpsert(rows);
     total += rows.length;
   }
