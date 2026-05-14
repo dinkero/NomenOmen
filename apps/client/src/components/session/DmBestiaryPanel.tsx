@@ -4,11 +4,16 @@
 // Uses the campaign content library (same data source as the campaign lobby)
 // so the bestiary looks identical in both views. Renders with lobby-content-*
 // CSS classes and the classic parchment StatBlockClassic component.
+//
+// ENHANCEMENT: The monster detail pane now includes a draggable token widget.
+// The DM can drag the token image directly onto the PixiJS MapCanvas to spawn
+// a token that inherits the monster's stats (name, HP, AC, image, size).
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { useContentBrowse } from '../../hooks/useContentLibrary';
 import { StatBlockClassic } from '../content/StatBlockClassic';
+import { TOKEN_DRAG_MIME, type TokenDragData } from './TokenBar';
 import type { CampaignContentResolved } from '@nomenomen/shared';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -24,16 +29,29 @@ const ALL_CRS = [
   '24', '25', '26', '27', '28', '29', '30',
 ];
 
+// ── Size helpers ──────────────────────────────────────────────────────────────
+
+const SIZE_TO_GRID: Record<string, number> = {
+  T: 1, S: 1, M: 1, L: 2, H: 3, G: 4,
+  Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4,
+};
+
+function sizeToGridDim(size: string): number {
+  return SIZE_TO_GRID[size] ?? 1;
+}
+
 // ── Props ─────────────────────────────────────────────────────────────────────
 
 interface DmBestiaryPanelProps {
   campaignId: string;
   onClose: () => void;
+  /** Called when DM clicks "+ Add to Map" button (places at map center). */
+  onAddToMap?: (monster: CampaignContentResolved) => void;
 }
 
 // ── Main panel ────────────────────────────────────────────────────────────────
 
-export function DmBestiaryPanel({ campaignId, onClose }: DmBestiaryPanelProps) {
+export function DmBestiaryPanel({ campaignId, onClose, onAddToMap }: DmBestiaryPanelProps) {
   const [search, setSearch] = useState('');
   const [crFilter, setCrFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -116,13 +134,13 @@ export function DmBestiaryPanel({ campaignId, onClose }: DmBestiaryPanelProps) {
           </div>
         </div>
 
-        {/* Stat block detail — same as lobby */}
+        {/* Stat block detail — same as lobby + draggable token */}
         <div
           className={`lobby-content-detail${selectedMonster ? '' : ' lobby-content-detail--empty'}`}
           style={{ background: selectedMonster ? '#fdf1dc' : 'transparent' }}
         >
           {selectedMonster ? (
-            <MonsterDetail monster={selectedMonster} />
+            <MonsterDetail monster={selectedMonster} onAddToMap={onAddToMap} />
           ) : (
             <p className="lobby-content-detail-empty">Select a creature to view its stat block</p>
           )}
@@ -177,13 +195,135 @@ function MonsterRow({ monster, isSelected, onClick }: {
   );
 }
 
-// ── Monster detail pane — fluff image + StatBlockClassic ──────────────────────
+// ── Monster detail pane — fluff image + StatBlockClassic + draggable token ────
 
-function MonsterDetail({ monster }: { monster: CampaignContentResolved }) {
+function MonsterDetail({ monster, onAddToMap }: {
+  monster: CampaignContentResolved;
+  onAddToMap?: (monster: CampaignContentResolved) => void;
+}) {
+  const d = monster.resolvedData;
+  const tokenUrl = d.tokenUrl ? String(d.tokenUrl) : null;
+  const fluffImageUrl = d.fluffImageUrl ? String(d.fluffImageUrl) : null;
+  const imageUrl = tokenUrl ?? fluffImageUrl;
+  const sizeStr = String(d.size ?? 'M');
+  const dim = sizeToGridDim(sizeStr);
+  const hp = Number(d.hp) || 0;
+  const ac = Number(d.ac) || 10;
+  const cr = String(d.cr ?? '0');
+  const hpFormula = d.hpFormula ? String(d.hpFormula) : null;
+
+  const handleDragStart = useCallback(
+    (e: React.DragEvent) => {
+      const data: TokenDragData & { hpAverage?: number; hpFormula?: string | null; ac?: number; cr?: string; monsterId?: string } = {
+        source: 'token-bar',
+        label: monster.name,
+        tokenType: 'npc',
+        width: dim,
+        height: dim,
+        imageUrl: imageUrl ?? undefined,
+        iconColor: '#922610',
+        // Extra bestiary fields — handled by MapPage's handleTokenDrop
+        hpAverage: hp,
+        hpFormula,
+        ac,
+        cr,
+        monsterId: monster.id,
+      };
+
+      e.dataTransfer.setData(TOKEN_DRAG_MIME, JSON.stringify(data));
+      e.dataTransfer.effectAllowed = 'copy';
+
+      // Custom drag ghost — circular token preview
+      const ghost = document.createElement('div');
+      if (imageUrl) {
+        ghost.style.cssText = `
+          width: 56px; height: 56px; border-radius: 50%;
+          border: 3px solid #e69a28;
+          overflow: hidden;
+          position: fixed; top: -200px; left: -200px;
+          pointer-events: none;
+          box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+        `;
+        const img = document.createElement('img');
+        img.src = imageUrl;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+        ghost.appendChild(img);
+      } else {
+        ghost.style.cssText = `
+          width: 56px; height: 56px; border-radius: 50%;
+          background: rgba(146, 38, 16, 0.15);
+          border: 3px solid #e69a28;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 22px; font-weight: bold; color: #922610;
+          font-family: 'Libre Baskerville', Georgia, serif;
+          position: fixed; top: -200px; left: -200px;
+          pointer-events: none;
+          box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+        `;
+        ghost.textContent = monster.name.charAt(0);
+      }
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 28, 28);
+      requestAnimationFrame(() => {
+        document.body.removeChild(ghost);
+      });
+    },
+    [monster, dim, imageUrl, hp, hpFormula, ac, cr],
+  );
+
   return (
-    <div style={{ width: '100%' }}>
+    <div style={{ width: '100%', position: 'relative' }}>
+      {/* ── Draggable token widget — fixed above the stat block ─────────── */}
+      <div className="bestiary-token-dock">
+        <div
+          className="bestiary-token-draggable"
+          draggable
+          onDragStart={handleDragStart}
+          title={`Drag ${monster.name} onto the map to create a token\nHP ${hp} · AC ${ac} · CR ${cr}`}
+          aria-label={`Drag ${monster.name} token onto the map`}
+          role="img"
+        >
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={`${monster.name} token`}
+              className="bestiary-token-img"
+              loading="lazy"
+              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+            />
+          ) : (
+            <span className="bestiary-token-initial">{monster.name.charAt(0)}</span>
+          )}
+          <div className="bestiary-token-drag-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-2.5 w-2.5">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </div>
+        </div>
+        <div className="bestiary-token-info">
+          <span className="bestiary-token-name">{monster.name}</span>
+          <span className="bestiary-token-stats">
+            HP {hp} · AC {ac} · CR {cr}
+          </span>
+          <span className="bestiary-token-hint">
+            ⇱ Drag onto map
+          </span>
+        </div>
+        {onAddToMap && (
+          <button
+            type="button"
+            className="bestiary-token-add-btn"
+            onClick={() => onAddToMap(monster)}
+            title="Place token at map center"
+            aria-label={`Add ${monster.name} to map at center`}
+          >
+            + Add to Map
+          </button>
+        )}
+      </div>
+
       {/* Fluff image — 5etools style: cropped from top if too tall */}
-      {monster.resolvedData.fluffImageUrl ? (
+      {fluffImageUrl ? (
         <div style={{
           width: '100%',
           maxHeight: 280,
@@ -192,7 +332,7 @@ function MonsterDetail({ monster }: { monster: CampaignContentResolved }) {
           borderBottom: '3px solid #e69a28',
         }}>
           <img
-            src={String(monster.resolvedData.fluffImageUrl)}
+            src={fluffImageUrl}
             alt={monster.name}
             loading="lazy"
             style={{
@@ -205,7 +345,7 @@ function MonsterDetail({ monster }: { monster: CampaignContentResolved }) {
             }}
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
           />
-          {monster.resolvedData.fluffImageCredit ? (
+          {d.fluffImageCredit ? (
             <span style={{
               position: 'absolute',
               bottom: 4,
@@ -217,7 +357,7 @@ function MonsterDetail({ monster }: { monster: CampaignContentResolved }) {
               padding: '0.1rem 0.4rem',
               borderRadius: 3,
             }}>
-              Art: {String(monster.resolvedData.fluffImageCredit)}
+              Art: {String(d.fluffImageCredit)}
             </span>
           ) : null}
         </div>

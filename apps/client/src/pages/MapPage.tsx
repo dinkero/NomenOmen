@@ -93,6 +93,7 @@ import type {
   UpdateCurrenciesInput,
   InitiativeEntryPayload,
   MapPingBroadcast,
+  CampaignContentResolved,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 import {
@@ -818,6 +819,16 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         width: number;
         height: number;
         characterId?: string;
+        /** Monster HP average — present when dragged from bestiary. */
+        hpAverage?: number;
+        /** Monster HP formula — present when dragged from bestiary. */
+        hpFormula?: string | null;
+        /** Monster AC — present when dragged from bestiary. */
+        ac?: number;
+        /** Monster CR — present when dragged from bestiary. */
+        cr?: string;
+        /** Content library ID — present when dragged from bestiary. */
+        monsterId?: string;
       },
       gridX: number,
       gridY: number,
@@ -854,9 +865,21 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       if (data.color) {
         input.color = data.color;
       }
-      createTokenMutation.mutate(input);
+      // If this is a bestiary token with HP, emit token:hp_update after creation
+      const bestiaryHp = data.hpAverage;
+      if (bestiaryHp && bestiaryHp > 0) {
+        createTokenMutation.mutate(input, {
+          onSuccess: (createdToken) => {
+            if (createdToken?.id) {
+              emitTokenHpUpdate({ [createdToken.id]: { current: bestiaryHp, max: bestiaryHp } });
+            }
+          },
+        });
+      } else {
+        createTokenMutation.mutate(input);
+      }
     },
-    [createTokenMutation],
+    [createTokenMutation, emitTokenHpUpdate],
   );
 
   /**

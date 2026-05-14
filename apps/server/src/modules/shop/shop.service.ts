@@ -13,6 +13,7 @@ import {
   characterItems,
   srdItems,
   characters,
+  campaignContent,
 } from '../../db/index.js';
 import { ForbiddenError, NotFoundError, BadRequestError } from '../../utils/errors.js';
 import type { ShopState, ShopStockItem } from '@nomenomen/shared';
@@ -138,6 +139,73 @@ export async function openShop(
   return toShopDto(updated);
 }
 
+// ── Add content library items to shop ──────────────────────────────────────
+
+export interface AddContentItemsInput {
+  /** Array of campaign_content IDs to add to the shop */
+  contentIds: string[];
+}
+
+/**
+ * DM adds items from the campaign content library to the shop.
+ * Resolves each contentId to its full data, builds a ShopStockItem with
+ * contentData embedded, and appends to the shop's stock array.
+ */
+export async function addContentItems(
+  userId: string,
+  campaignId: string,
+  input: AddContentItemsInput,
+): Promise<ShopState> {
+  await assertIsDm(userId, campaignId);
+  const db = getDb();
+
+  const current = await getOrCreateShop(campaignId);
+  const currentStock = [...current.stock];
+
+  for (const contentId of input.contentIds) {
+    const entry = await db.query.campaignContent.findFirst({
+      where: and(
+        eq(campaignContent.id, contentId),
+        eq(campaignContent.campaignId, campaignId),
+      ),
+    });
+    if (!entry) continue; // skip missing entries
+
+    // Merge data with overrides
+    const baseData = (entry.data ?? {}) as Record<string, unknown>;
+    const overrideData = (entry.overrideData ?? {}) as Record<string, unknown>;
+    const resolvedData: Record<string, unknown> = { ...baseData, ...overrideData };
+
+    // Determine price from content data — value is in copper pieces (5etools convention)
+    const valueCp = typeof resolvedData.value === 'number' ? resolvedData.value : 0;
+    const priceGp = Math.max(1, Math.floor(valueCp / 100)); // convert cp to gp, min 1
+
+    const stockItem: ShopStockItem = {
+      contentId: entry.id,
+      customName: entry.name,
+      price: priceGp,
+      quantity: null, // unlimited by default
+      description: typeof resolvedData.description === 'string' ? resolvedData.description : undefined,
+      contentData: resolvedData,
+      contentType: entry.contentType,
+      contentSource: entry.source,
+      allowedPlayerIds: null, // all players by default
+      priceOverride: null,
+    };
+
+    currentStock.push(stockItem);
+  }
+
+  const [updated] = await db
+    .update(campaignShops)
+    .set({ stock: currentStock, updatedAt: new Date() })
+    .where(eq(campaignShops.id, current.id))
+    .returning();
+
+  if (!updated) throw new Error('Failed to update shop');
+  return toShopDto(updated);
+}
+
 export interface BuyItemInput {
   shopId: string;
   itemIndex: number; // index in the stock array
@@ -173,6 +241,15 @@ export async function buyItem(
     throw new BadRequestError('Item is out of stock');
   }
 
+  // Check player restriction — if allowedPlayerIds is set, only those players can buy
+  if (
+    stockItem.allowedPlayerIds &&
+    stockItem.allowedPlayerIds.length > 0 &&
+    !stockItem.allowedPlayerIds.includes(userId)
+  ) {
+    throw new ForbiddenError('You are not allowed to purchase this item');
+  }
+
   // Verify character belongs to this user and is in this campaign
   const character = await db.query.characters.findFirst({
     where: and(eq(characters.id, input.characterId), eq(characters.userId, userId)),
@@ -188,8 +265,8 @@ export async function buyItem(
   });
   if (!membership) throw new ForbiddenError('You are not a member of this campaign');
 
-  // Transactional: deduct gold AND add item
-  const goldCost = stockItem.price;
+  // Use priceOverride if set, otherwise use price
+  const goldCost = stockItem.priceOverride ?? stockItem.price;
   const itemName = stockItem.customName ?? 'Unknown Item';
 
   // Get character's currencies
@@ -238,6 +315,9 @@ export async function buyItem(
     srdItemId = found?.id;
   }
 
+  // Build notes from content data description or explicit description
+  const notes = stockItem.description ?? null;
+
   await db.insert(characterItems).values({
     characterId: input.characterId,
     itemId: srdItemId ?? null,
@@ -245,7 +325,7 @@ export async function buyItem(
     quantity: 1,
     equipped: false,
     attuned: false,
-    notes: stockItem.description ?? null,
+    notes,
   });
 
   // Decrement quantity if not unlimited

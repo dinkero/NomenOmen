@@ -38,6 +38,16 @@ export function openShop(campaignId: string, open: boolean): Promise<ShopState> 
   });
 }
 
+export function addContentItems(
+  campaignId: string,
+  contentIds: string[],
+): Promise<ShopState> {
+  return apiFetch<ShopState>(`/campaigns/${campaignId}/shop/add-content`, {
+    method: 'POST',
+    body: JSON.stringify({ contentIds }),
+  });
+}
+
 export function buyItem(campaignId: string, input: BuyItemInput): Promise<BuyItemResult> {
   return apiFetch<BuyItemResult>(`/campaigns/${campaignId}/shop/buy`, {
     method: 'POST',

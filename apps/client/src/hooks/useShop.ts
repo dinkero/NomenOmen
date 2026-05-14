@@ -37,6 +37,16 @@ export function useOpenShop(campaignId: string) {
   });
 }
 
+export function useAddContentItems(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (contentIds: string[]) => shopService.addContentItems(campaignId, contentIds),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['shop', campaignId], data);
+    },
+  });
+}
+
 export function useBuyItem(campaignId: string) {
   const queryClient = useQueryClient();
   return useMutation({

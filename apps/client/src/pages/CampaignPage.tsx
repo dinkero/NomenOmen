@@ -871,12 +871,15 @@ export function CampaignPage() {
                         <option value="">CR</option>
                         {['0','1/8','1/4','1/2','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30'].map(cr => <option key={cr} value={cr}>{cr}</option>)}
                       </select>
-                      {importedSources.length > 1 && (
-                        <select value={bestiarySourceFilter} onChange={e => setBestiarySourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
-                          <option value="">All Books</option>
-                          {importedSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
-                        </select>
-                      )}
+                      {(() => {
+                        const monsterSources = importedSources.filter(s => (s.contentCounts as Record<string, number> | null)?.monster);
+                        return monsterSources.length > 1 ? (
+                          <select value={bestiarySourceFilter} onChange={e => setBestiarySourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
+                            <option value="">All Books</option>
+                            {monsterSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
+                          </select>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="lobby-content-items">
                       {bestiaryQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}
@@ -994,12 +997,15 @@ export function CampaignPage() {
                         <option value="">Rarity</option>
                         {['common','uncommon','rare','very rare','legendary','artifact'].map(r => <option key={r} value={r}>{r}</option>)}
                       </select>
-                      {importedSources.length > 1 && (
-                        <select value={itemSourceFilter} onChange={e => setItemSourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
-                          <option value="">All Books</option>
-                          {importedSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
-                        </select>
-                      )}
+                      {(() => {
+                        const itemSources = importedSources.filter(s => (s.contentCounts as Record<string, number> | null)?.item || (s.contentCounts as Record<string, number> | null)?.base_item);
+                        return itemSources.length > 1 ? (
+                          <select value={itemSourceFilter} onChange={e => setItemSourceFilter(e.target.value)} className="fantasy-input" style={{ fontSize: '0.75rem', padding: '0.35rem 0.4rem' }}>
+                            <option value="">All Books</option>
+                            {itemSources.map(s => <option key={s.source} value={s.source}>{s.sourceName}</option>)}
+                          </select>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="lobby-content-items">
                       {itemsQuery.isLoading && <div style={{ padding: '1rem', fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>Loading…</div>}

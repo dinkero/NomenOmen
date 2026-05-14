@@ -1379,6 +1379,15 @@ export function MapCanvas({
       const gx = Math.max(0, Math.min(grid.gx, map.gridWidth - (data.width ?? 1)));
       const gy = Math.max(0, Math.min(grid.gy, map.gridHeight - (data.height ?? 1)));
 
+      // Parse extra bestiary fields from the drag data (if present)
+      const extra = data as TokenDragData & {
+        hpAverage?: number;
+        hpFormula?: string | null;
+        ac?: number;
+        cr?: string;
+        monsterId?: string;
+      };
+
       onTokenDropRef.current?.(
         {
           presetId: data.presetId,
@@ -1389,6 +1398,12 @@ export function MapCanvas({
           width: data.width,
           height: data.height,
           characterId: data.characterId,
+          // Bestiary fields — only present when dragged from bestiary panel
+          hpAverage: extra.hpAverage,
+          hpFormula: extra.hpFormula,
+          ac: extra.ac,
+          cr: extra.cr,
+          monsterId: extra.monsterId,
         },
         gx,
         gy,

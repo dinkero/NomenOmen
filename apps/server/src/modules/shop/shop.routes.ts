@@ -19,10 +19,16 @@ const updateShopBodySchema = z.object({
     .array(
       z.object({
         itemId: z.string().uuid().optional(),
+        contentId: z.string().uuid().optional(),
         customName: z.string().max(255).optional(),
         price: z.number().int().nonnegative(),
         quantity: z.number().int().nonnegative().nullable(),
-        description: z.string().max(1000).optional(),
+        description: z.string().max(2000).optional(),
+        contentData: z.record(z.unknown()).optional(),
+        contentType: z.string().max(50).optional(),
+        contentSource: z.string().max(100).optional(),
+        allowedPlayerIds: z.array(z.string().uuid()).nullable().optional(),
+        priceOverride: z.number().int().nonnegative().nullable().optional(),
       }),
     )
     .optional(),
@@ -38,9 +44,14 @@ const buyItemBodySchema = z.object({
   characterId: z.string().uuid(),
 });
 
+const addContentItemsBodySchema = z.object({
+  contentIds: z.array(z.string().uuid()).min(1).max(50),
+});
+
 type UpdateShopBody = z.infer<typeof updateShopBodySchema>;
 type OpenShopBody = z.infer<typeof openShopBodySchema>;
 type BuyItemBody = z.infer<typeof buyItemBodySchema>;
+type AddContentItemsBody = z.infer<typeof addContentItemsBodySchema>;
 
 export default async function shopRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.authenticate);
@@ -111,6 +122,31 @@ export default async function shopRoutes(app: FastifyInstance) {
   );
 
   /**
+   * POST /api/v1/campaigns/:id/shop/add-content
+   * DM adds items from the campaign content library to the shop.
+   * Body: { contentIds: string[] }
+   * Broadcasts SHOP_UPDATED to campaign room.
+   */
+  app.post<{ Params: CampaignParams; Body: AddContentItemsBody }>(
+    '/:id/shop/add-content',
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const { id: campaignId } = request.params;
+      const body = addContentItemsBodySchema.parse(request.body);
+      const shop = await shopService.addContentItems(userId, campaignId, body);
+
+      try {
+        const io = getIO();
+        io.to(campaignRoom(campaignId)).emit(WS_EVENTS.SHOP_UPDATED, { campaignId, shop });
+      } catch {
+        // Socket.io may not be initialised in test environments
+      }
+
+      return reply.send(shop);
+    },
+  );
+
+  /**
    * POST /api/v1/campaigns/:id/shop/buy
    * Player buys an item. Deducts gold and adds item to inventory atomically.
    * Emits SHOP_PURCHASE_SUCCESS to the buyer's campaign room.
@@ -130,6 +166,8 @@ export default async function shopRoutes(app: FastifyInstance) {
           shopId: body.shopId,
           itemName: result.itemName,
           goldSpent: result.goldSpent,
+          buyerUserId: userId,
+          characterId: body.characterId,
         });
       } catch {
         // Socket.io may not be initialised in test environments

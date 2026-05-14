@@ -146,6 +146,16 @@ export interface MapCanvasProps {
       width: number;
       height: number;
       characterId?: string;
+      /** Monster HP average — present when dragged from bestiary. */
+      hpAverage?: number;
+      /** Monster HP formula — present when dragged from bestiary. */
+      hpFormula?: string | null;
+      /** Monster AC — present when dragged from bestiary. */
+      ac?: number;
+      /** Monster CR — present when dragged from bestiary. */
+      cr?: string;
+      /** Content library ID — present when dragged from bestiary. */
+      monsterId?: string;
     },
     gridX: number,
     gridY: number,
