@@ -2017,6 +2017,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             id: tempId,
             characterId: activeCharacterId,
             itemId: input.itemId ?? null,
+            srdItemName: null,
             customName: input.customName ?? null,
             quantity: input.quantity ?? 1,
             equipped: input.equipped ?? false,
