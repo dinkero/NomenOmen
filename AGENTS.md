@@ -174,6 +174,7 @@ After each logical unit (e.g. "DB schema done", "server routes done", "client co
 - Do NOT break existing Socket.IO event contracts without updating shared types
 - Do NOT import directly between `apps/client` and `apps/server` — use `packages/shared`
 - Do NOT commit `.env` files or secrets
+- **NEVER revert, undo, reset, or discard changes without explicit user approval.** This includes but is not limited to: `git revert`, `git reset`, `git checkout -- <file>`, `git restore`, `git clean`, `git stash drop`, deleting or overwriting files to restore previous versions, or any other operation that discards work. If a revert or rollback seems necessary, explain the situation and wait for the user to approve before proceeding.
 
 ---
 

@@ -6922,3 +6922,612 @@ main > * {
     max-height: 300px;
   }
 }
+
+/* ── DM Shop Manager Panel ──────────────────────────────────────────────── */
+
+/* Animated lantern toggle for open/close */
+.dm-shop-lantern-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-alt) 100%);
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.dm-shop-lantern-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at 30% 50%, rgba(61, 184, 122, 0.08) 0%, transparent 70%);
+  transition: opacity 0.4s;
+}
+
+.dm-shop-lantern-toggle[data-open="true"]::before {
+  opacity: 1;
+}
+
+.dm-shop-lantern-toggle:hover {
+  border-color: var(--color-border-glow);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.dm-shop-lantern-toggle[data-open="true"] {
+  border-color: rgba(61, 184, 122, 0.35);
+}
+
+.dm-shop-lantern {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 18px;
+  flex-shrink: 0;
+  transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-shop-lantern[data-open="false"] {
+  background: rgba(74, 85, 104, 0.15);
+  box-shadow: none;
+}
+
+.dm-shop-lantern[data-open="true"] {
+  background: rgba(61, 184, 122, 0.12);
+  box-shadow:
+    0 0 12px rgba(61, 184, 122, 0.2),
+    0 0 24px rgba(61, 184, 122, 0.08);
+}
+
+/* Shop name input */
+.dm-shop-name-input {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-radius: 8px;
+  padding: 10px 14px;
+  width: 100%;
+  transition: border-color 0.25s, box-shadow 0.25s;
+  outline: none;
+}
+
+.dm-shop-name-input:focus {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.1), 0 0 12px rgba(201, 168, 76, 0.08);
+}
+
+.dm-shop-name-input::placeholder {
+  color: var(--color-text-dim);
+  font-family: var(--font-display);
+}
+
+/* Section header with ornamental divider */
+.dm-shop-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.dm-shop-section-header::before,
+.dm-shop-section-header::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-border-glow), transparent);
+}
+
+.dm-shop-section-header::before {
+  background: linear-gradient(90deg, transparent, var(--color-border-glow));
+}
+
+.dm-shop-section-header::after {
+  background: linear-gradient(90deg, var(--color-border-glow), transparent);
+}
+
+.dm-shop-section-title {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* Stock item card — NOTE: NO overflow:hidden so visibility panel isn't clipped */
+.dm-shop-item-card {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: linear-gradient(165deg, var(--color-surface) 0%, rgba(14, 19, 32, 0.7) 100%);
+  padding: 12px;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-shop-item-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--rarity-color, var(--color-border-glow)), transparent);
+  opacity: 0.6;
+  border-radius: 10px 10px 0 0;
+}
+
+.dm-shop-item-card:hover {
+  border-color: var(--color-border-glow);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  transform: translateY(-1px);
+}
+
+/* Rarity glow strip on top of card */
+.dm-shop-rarity-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  opacity: 0.7;
+  border-radius: 10px 10px 0 0;
+}
+
+/* Item icon badge */
+.dm-shop-item-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.dm-shop-item-card:hover .dm-shop-item-icon {
+  transform: scale(1.08);
+}
+
+/* Inline property edit row */
+.dm-shop-prop-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dm-shop-prop-label {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  min-width: 32px;
+}
+
+.dm-shop-prop-input {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: 72px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.dm-shop-prop-input:focus {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.08);
+}
+
+.dm-shop-prop-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+/* Player visibility toggle */
+.dm-shop-visibility-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color 0.15s;
+  background: none;
+  border: none;
+  font-family: var(--font-ui);
+}
+
+.dm-shop-visibility-toggle:hover {
+  color: var(--color-text);
+}
+
+.dm-shop-visibility-chevron {
+  transition: transform 0.2s;
+  font-size: 8px;
+}
+
+.dm-shop-visibility-chevron[data-expanded="true"] {
+  transform: rotate(90deg);
+}
+
+.dm-shop-visibility-panel {
+  margin-top: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  padding: 8px;
+  animation: fade-in-up 0.2s ease-out both;
+}
+
+.dm-shop-visibility-checkbox {
+  accent-color: var(--color-gold);
+}
+
+/* Remove button */
+.dm-shop-remove-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  transition: all 0.15s;
+  opacity: 0;
+}
+
+.dm-shop-item-card:hover .dm-shop-remove-btn {
+  opacity: 1;
+}
+
+.dm-shop-remove-btn:hover {
+  background: rgba(224, 82, 82, 0.12);
+  color: var(--color-danger);
+  border-color: rgba(224, 82, 82, 0.3);
+}
+
+/* Add button (primary action) */
+.dm-shop-add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px dashed var(--color-border-glow);
+  background: transparent;
+  color: var(--color-gold);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: all 0.25s;
+  width: 100%;
+}
+
+.dm-shop-add-btn:hover {
+  border-color: var(--color-gold);
+  background: rgba(201, 168, 76, 0.06);
+  box-shadow: 0 0 16px rgba(201, 168, 76, 0.08);
+}
+
+/* Save bar */
+.dm-shop-save-bar {
+  display: flex;
+  gap: 8px;
+  animation: fade-in-up 0.3s ease-out both;
+}
+
+.dm-shop-save-btn {
+  flex: 1;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 168, 76, 0.4);
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.12) 0%, rgba(201, 168, 76, 0.06) 100%);
+  color: var(--color-gold);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.25s;
+  position: relative;
+  overflow: hidden;
+}
+
+.dm-shop-save-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(201, 168, 76, 0.08), transparent);
+  transition: left 0.4s ease;
+}
+
+.dm-shop-save-btn:hover::after {
+  left: 100%;
+}
+
+.dm-shop-save-btn:hover {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 20px rgba(201, 168, 76, 0.12);
+}
+
+.dm-shop-save-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.dm-shop-cancel-btn {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dm-shop-cancel-btn:hover {
+  border-color: var(--color-border-glow);
+  color: var(--color-text);
+}
+
+/* Success message */
+.dm-shop-success-msg {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--color-success);
+  animation: fade-in 0.3s ease-out both;
+}
+
+/* Empty state */
+.dm-shop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.dm-shop-empty-icon {
+  font-size: 32px;
+  opacity: 0.4;
+  animation: float-up 4s ease-in-out infinite;
+}
+
+.dm-shop-empty-text {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* Browse view — content item button */
+.dm-shop-browse-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dm-shop-browse-item:hover:not(:disabled) {
+  border-color: var(--color-border-glow);
+  background: var(--color-surface-alt);
+}
+
+.dm-shop-browse-item[data-selected="true"] {
+  border-color: var(--color-gold);
+  background: rgba(201, 168, 76, 0.06);
+  box-shadow: 0 0 12px rgba(201, 168, 76, 0.06);
+}
+
+.dm-shop-browse-item:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dm-shop-browse-checkbox {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-border-glow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 10px;
+  transition: all 0.2s;
+  color: transparent;
+}
+
+.dm-shop-browse-item[data-selected="true"] .dm-shop-browse-checkbox {
+  border-color: var(--color-gold);
+  background: rgba(201, 168, 76, 0.15);
+  color: var(--color-gold);
+}
+
+.dm-shop-browse-item:disabled .dm-shop-browse-checkbox {
+  border-color: var(--color-border);
+  background: var(--color-surface-alt);
+  color: var(--color-text-dim);
+}
+
+/* Browse add-selected bar */
+.dm-shop-browse-add-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: linear-gradient(to top, var(--color-surface) 60%, transparent);
+}
+
+.dm-shop-browse-add-btn {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 168, 76, 0.4);
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.15) 0%, rgba(201, 168, 76, 0.06) 100%);
+  color: var(--color-gold);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.25s;
+}
+
+.dm-shop-browse-add-btn:hover {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 16px rgba(201, 168, 76, 0.12);
+}
+
+/* Search input for browse */
+.dm-shop-search-input {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 12px 8px 32px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.dm-shop-search-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+}
+
+.dm-shop-search-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+/* Filter selects */
+.dm-shop-filter-select {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  outline: none;
+  transition: border-color 0.2s;
+  cursor: pointer;
+}
+
+.dm-shop-filter-select:focus {
+  border-color: var(--color-primary);
+}
+
+/* Back button in sub-views */
+.dm-shop-back-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.dm-shop-back-btn:hover {
+  color: var(--color-text);
+  background: var(--color-surface-alt);
+}
+
+/* Item count badge in section header */
+.dm-shop-count-badge {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--color-text-dim);
+  background: var(--color-surface-alt);
+  border-radius: 10px;
+  padding: 2px 8px;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* Loading spinner */
+.dm-shop-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-gold);
+  border-radius: 50%;
+  animation: rune-spin 0.8s linear infinite;
+}
+
+/* Price reset button */
+.dm-shop-price-reset {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: none;
+  background: rgba(201, 168, 76, 0.1);
+  color: var(--color-gold);
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.dm-shop-price-reset:hover {
+  background: rgba(201, 168, 76, 0.2);
+}
+
+/* Stagger animations for stock items */
+.dm-shop-item-enter {
+  animation: fade-in-up 0.35s ease-out both;
+}
