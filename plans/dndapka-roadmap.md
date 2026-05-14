@@ -421,13 +421,36 @@
 
 ## Sugerowana kolejność implementacji
 
-1. **ETAP 1** → Krytyczne błędy (bez tego apka jest niegrywalna)
-2. **ETAP 5.1** → Podstawowe dodawanie zaklęć (3/4 klas to casterzy)
-3. **ETAP 3** → Kreator postaci (żeby nowi gracze mogli tworzyć postacie)
-4. **ETAP 4** → Karta postaci (core gameplay)
-5. **ETAP 2** → Zgodność 5.5e (można robić równolegle z resztą)
-6. **ETAP 6** → Multiklasowanie (rozszerza opcje graczy)
-7. **ETAP 5** → Pełny system zaklęć
-8. **ETAP 7** → Mapa i tokeny (ulepszenia QoL)
-9. **ETAP 8** → DM Tools
-10. **ETAP 9-10** → Nice to have
+> **UWAGA: Zaktualizowano po wdrożeniu systemu 5etools Content Library (Fazy 0-6)**
+> Szczegóły: `plans/5etools-content-system.md`
+
+| ETAP | Status po wdrożeniu Content Library |
+|---|---|
+| **ETAP 1** | ✅ Zakończony |
+| **ETAP 2** (Zgodność 5.5e) | **Rozwiązany** — import sourcebooków XPHB/XDMG/XMM daje pełną zawartość 2024. Ręczny audyt niepotrzebny. |
+| **ETAP 3** (Kreator postaci) | **Odblokowany** — content pickery dla rasy/klasy/tła/ekwipunku/zaklęć |
+| **ETAP 4** (Karta postaci) | **Częściowo odblokowany** — dane featów, zaklęć i przedmiotów z content library |
+| **ETAP 5** (Zaklęcia) | **Odblokowany** — pełna baza zaklęć z filtrowaniem po klasie |
+| **ETAP 6** (Multiclassing) | **Dane gotowe** — tabele slotów, wymagania wstępne z 5etools |
+| **ETAP 7** (Mapa) | Bez zmian |
+| **ETAP 8** (DM Tools) | **Odblokowany** — pełny bestiariusz przez content library |
+
+### Nowa kolejność implementacji
+
+1. **ETAP 1** ✅ (zakończony)
+2. **Content Library Fazy 0-6** ✅ (zakończone — parser, schemat, serwer, realtime, UI, seed)
+3. **ETAP 3** — Kreator postaci (używa content pickerów)
+4. **ETAP 4** — Karta postaci (sloty zaklęć, zasoby, featy z content library)
+5. **ETAP 5** — Zaklęcia (pełny system z content library)
+6. **ETAP 6** — Multiclassing (dane klas z content library)
+7. **ETAP 7** — Mapa i tokeny
+8. **ETAP 8** — DM Tools (bestiariusz z content library)
+9. **ETAP 9-10** — Summony, nice-to-have
+
+---
+
+## Changelog
+
+| Data | Zmiana |
+|---|---|
+| 2026-05-14 | Wdrożono 5etools Content Library (Fazy 0-6): parsery, schemat DB, API serwera, realtime sync, UI biblioteki treści, seed SRD z 5etools, testowa kampania z 5 postaciami na 20 poziomie |

@@ -32,6 +32,7 @@ import mapsRoutes from './modules/maps/maps.routes.js';
 import srdRoutes from './modules/srd/srd.routes.js';
 import customContentRoutes from './modules/custom-content/custom-content.routes.js';
 import shopRoutes from './modules/shop/shop.routes.js';
+import contentLibraryRoutes from './modules/content-library/content-library.routes.js';
 
 /**
  * Build and return the Fastify application instance.
@@ -187,6 +188,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(customContentRoutes, { prefix: '/api/v1/custom-content' });
   // Milestone 5: Item shop system
   await app.register(shopRoutes, { prefix: '/api/v1/campaigns' });
+  // Phase 2: 5etools content library
+  await app.register(contentLibraryRoutes, { prefix: '/api/v1/campaigns' });
 
   // ── Serve React frontend (production build) ────────────────────────────────
   // In production, serve the compiled client from apps/client/dist/.

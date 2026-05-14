@@ -58,6 +58,7 @@ import { feats } from './data/feats.js';
 import { conditions } from './data/conditions.js';
 import { spells } from './data/spells.js';
 import { items } from './data/items.js';
+import { seedSrdFromFivetools } from './seed-srd-from-5etools.js';
 
 // ---------------------------------------------------------------------------
 // DB connection
@@ -382,6 +383,13 @@ async function main() {
     await seedConditions();
     await seedSpells();
     await seedItems();
+
+    // Phase 5: upgrade SRD data from 5etools if FIVETOOLS_DATA_DIR is set
+    try {
+      await seedSrdFromFivetools();
+    } catch (err) {
+      console.warn('\n⚠ 5etools SRD seed failed (non-critical):', err);
+    }
 
     console.log('\n✅ SRD seed complete!\n');
     console.log('Summary:');

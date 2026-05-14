@@ -20,6 +20,7 @@ import { CharacterImportPage } from '../pages/CharacterImportPage';
 import { SrdSpellBrowserPage } from '../pages/SrdSpellBrowserPage';
 import { SrdItemBrowserPage } from '../pages/SrdItemBrowserPage';
 import { CustomContentImportPage } from '../pages/CustomContentImportPage';
+import { ContentLibraryPage } from '../pages/ContentLibraryPage';
 
 /**
  * Wrapper that forces React to mount a fresh CampaignPage when the `id`
@@ -68,6 +69,8 @@ export const router = createBrowserRouter([
           { path: 'srd/items', element: <SrdItemBrowserPage /> },
           // Milestone 5 — Custom content import (DM only)
           { path: 'campaigns/:id/import-content', element: <CustomContentImportPage /> },
+          // Content Library — 5etools campaign content browser (Phase 5)
+          { path: 'campaigns/:id/content', element: <ContentLibraryPage /> },
         ],
       },
     ],

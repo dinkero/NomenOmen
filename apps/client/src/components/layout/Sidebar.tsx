@@ -2,7 +2,7 @@
 // Sidebar — fantasy-styled navigation sidebar
 // ---------------------------------------------------------------------------
 
-import { NavLink } from 'react-router';
+import { NavLink, useMatch } from 'react-router';
 
 const mainLinks = [
   { to: '/', label: 'Dashboard', icon: '⊕', end: true },
@@ -18,6 +18,10 @@ const navLinkCls = ({ isActive }: { isActive: boolean }) =>
   `nav-fantasy ${isActive ? 'active' : ''}`;
 
 export function Sidebar() {
+  // Detect current campaign from URL to show campaign-scoped links
+  const campaignMatch = useMatch('campaigns/:id/*') ?? useMatch('campaigns/:id');
+  const campaignId = campaignMatch?.params.id;
+
   return (
     <aside
       style={{
@@ -176,6 +180,28 @@ export function Sidebar() {
             {link.label}
           </NavLink>
         ))}
+
+        {/* Campaign-specific links — only shown when inside a campaign */}
+        {campaignId && (
+          <>
+            <p
+              style={{
+                padding: '0.5rem 0.75rem 0.375rem',
+                fontSize: '0.6rem',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.2em',
+                textTransform: 'uppercase',
+                color: 'var(--color-text-dim)',
+              }}
+            >
+              Campaign
+            </p>
+            <NavLink to={`/campaigns/${campaignId}/content`} className={navLinkCls}>
+              <span style={{ fontSize: '10px', opacity: 0.7 }}>📚</span>
+              Content Library
+            </NavLink>
+          </>
+        )}
       </div>
 
       {/* Bottom rune decoration */}

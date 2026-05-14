@@ -15,6 +15,7 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed/seed.ts",
     "db:seed-users": "tsx src/db/seed/seed-users.ts",
+    "db:seed-test": "tsx src/db/seed/seed-test-campaign.ts",
     "db:fix": "tsx src/db/migrations/apply-missing.ts"
   },
   "dependencies": {

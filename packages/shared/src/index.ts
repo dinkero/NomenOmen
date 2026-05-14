@@ -196,12 +196,27 @@ export type {
   ShopClosedPayload,
   ShopUpdatedPayload,
   ShopPurchaseSuccessPayload,
-  // Content Library (Phase 3)
+  // Content Library (Phase 3) — realtime payloads
   ContentImportStartedPayload,
   ContentImportProgressPayload,
   ContentImportCompletedPayload,
   ContentSourceRemovedPayload,
   ContentOverrideUpdatedPayload,
+  // Content Library (Phase 1) — domain types
+  ContentType,
+  CampaignContent,
+  CampaignContentResolved,
+  CampaignContentSource,
+  AvailableSource,
+  ContentImportRequest,
+  ContentImportProgress,
+  ContentBrowseQuery,
+  ContentListResponse,
+  ContentOverrideRequest,
+  AvailableSourcesResponse,
+  ImportedSourcesResponse,
+  ContentDetailResponse,
+  ContentImportResponse,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -382,6 +397,11 @@ export {
   contentImportCompletedPayloadSchema,
   contentSourceRemovedPayloadSchema,
   contentOverrideUpdatedPayloadSchema,
+  // Content Library request/browse schemas
+  contentTypeSchema,
+  contentImportRequestSchema,
+  contentBrowseQuerySchema,
+  contentOverrideRequestSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,
@@ -436,6 +456,10 @@ export type {
   CursorMovePayloadSchema,
   MapChangePayloadSchema,
   CampaignPlayersUpdatePayloadSchema,
+  // Content Library
+  ContentImportRequestSchema,
+  ContentBrowseQuerySchema,
+  ContentOverrideRequestSchema,
 } from './schemas/index.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
