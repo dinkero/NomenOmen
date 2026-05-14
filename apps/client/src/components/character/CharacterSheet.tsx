@@ -3051,7 +3051,7 @@ function InventoryPanel({
                     minWidth: 120,
                   }}
                 >
-                  {item.customName ?? item.itemId ?? '—'}
+                  {item.customName ?? item.srdItemName ?? '—'}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <button

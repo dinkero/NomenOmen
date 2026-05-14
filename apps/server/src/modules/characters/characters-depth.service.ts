@@ -193,17 +193,50 @@ function toFeatureDto(row: typeof characterFeatures.$inferSelect): CharacterFeat
   };
 }
 
-function toItemDto(row: typeof characterItems.$inferSelect): CharacterItem {
+function toItemDto(
+  row: typeof characterItems.$inferSelect,
+  srdItemName?: string | null,
+): CharacterItem {
   return {
     id: row.id,
     characterId: row.characterId,
     itemId: row.itemId ?? null,
+    srdItemName: srdItemName ?? null,
     customName: row.customName ?? null,
     quantity: row.quantity,
     equipped: row.equipped,
     attuned: row.attuned,
     notes: row.notes ?? null,
   };
+}
+
+/** Query character items with a LEFT JOIN to srd_items for name resolution. */
+async function queryItemsWithSrdName(
+  characterId: string,
+): Promise<CharacterItem[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      item: characterItems,
+      srdName: srdItems.name,
+    })
+    .from(characterItems)
+    .leftJoin(srdItems, eq(characterItems.itemId, srdItems.id))
+    .where(eq(characterItems.characterId, characterId));
+  return rows.map((r) => toItemDto(r.item, r.srdName));
+}
+
+/** Resolve a single item row with its SRD name. */
+async function resolveItemSrdName(
+  row: typeof characterItems.$inferSelect,
+): Promise<CharacterItem> {
+  if (!row.itemId) return toItemDto(row, null);
+  const db = getDb();
+  const srd = await db.query.srdItems.findFirst({
+    where: eq(srdItems.id, row.itemId),
+    columns: { name: true },
+  });
+  return toItemDto(row, srd?.name ?? null);
 }
 
 function toAttackDto(row: typeof characterAttacks.$inferSelect): CharacterAttack {
@@ -328,7 +361,7 @@ export async function getFullCharacter(
       where: eq(characterCurrencies.characterId, characterId),
     }),
     db.select().from(characterFeatures).where(eq(characterFeatures.characterId, characterId)),
-    db.select().from(characterItems).where(eq(characterItems.characterId, characterId)),
+    queryItemsWithSrdName(characterId),
     db.select().from(characterAttacks).where(eq(characterAttacks.characterId, characterId)),
     db
       .select()
@@ -353,7 +386,7 @@ export async function getFullCharacter(
     resources: resources.map(toResourceDto),
     currencies,
     features: features.map(toFeatureDto),
-    items: items.map(toItemDto),
+    items,
     attacks: attacks.map(toAttackDto),
     proficiencies: proficiencies.map(toProficiencyDto),
   };
@@ -1567,12 +1600,7 @@ export async function deleteFeature(
 
 export async function getItems(userId: string, characterId: string): Promise<CharacterItem[]> {
   await assertOwnership(characterId, userId);
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(characterItems)
-    .where(eq(characterItems.characterId, characterId));
-  return rows.map(toItemDto);
+  return queryItemsWithSrdName(characterId);
 }
 
 export async function addItem(
@@ -1609,7 +1637,7 @@ export async function addItem(
     .returning();
 
   if (!row) throw new Error('Failed to add item');
-  return toItemDto(row);
+  return resolveItemSrdName(row);
 }
 
 export async function updateItem(
@@ -1642,7 +1670,7 @@ export async function updateItem(
     .returning();
 
   if (!updated) throw new Error('Failed to update item');
-  return toItemDto(updated);
+  return resolveItemSrdName(updated);
 }
 
 export async function deleteItem(

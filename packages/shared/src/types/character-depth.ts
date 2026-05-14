@@ -114,6 +114,8 @@ export interface CharacterItem {
   characterId: string;
   /** null for custom items not in the SRD */
   itemId: string | null;
+  /** Resolved SRD item name (null if custom item) */
+  srdItemName: string | null;
   /** Overrides SRD item name when set */
   customName: string | null;
   quantity: number;

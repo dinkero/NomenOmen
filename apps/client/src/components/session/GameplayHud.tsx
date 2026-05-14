@@ -2197,7 +2197,7 @@ function InventoryTab({
       ) : (
         <div className="hud-item-list">
           {items.map((item) => {
-            const name = item.customName ?? item.itemId ?? 'Unknown';
+            const name = item.customName ?? item.srdItemName ?? 'Unknown';
             const isEditQty = editingQtyId === item.id;
             return (
               <div key={item.id} className="hud-item-row">
