@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import type { SessionInfo, OverlayPanelId } from './types';
 import type { GameMap } from '../../types';
@@ -326,6 +327,7 @@ export function SessionTopBar({
   }, [tokensOpen, gridOpen, bestiaryOpen, openPanels]);
 
   return (
+    <>
     <header ref={headerRef} className="session-topbar">
       {/* ── Left cluster ─────────────────────────────────────────────── */}
       <div className="session-topbar-left">
@@ -468,15 +470,6 @@ export function SessionTopBar({
             </button>
           )}
         </div>
-      )}
-
-      {/* Rest confirmation modal */}
-      {restConfirm && (
-        <RestConfirmModal
-          type={restConfirm}
-          onConfirm={handleRestConfirm}
-          onCancel={() => setRestConfirm(null)}
-        />
       )}
 
       {tokensOpen && (
@@ -626,5 +619,17 @@ export function SessionTopBar({
         </button>
       </div>
     </header>
+
+    {/* Rest confirmation modal — portaled to body to escape header's
+        backdrop-filter containing block which clips fixed children */}
+    {restConfirm && createPortal(
+      <RestConfirmModal
+        type={restConfirm}
+        onConfirm={handleRestConfirm}
+        onCancel={() => setRestConfirm(null)}
+      />,
+      document.body,
+    )}
+    </>
   );
 }

@@ -174,6 +174,11 @@ export type {
   ActionUsedPayload,
   TokenConditionEntry,
   ConditionExpirePayload,
+  ContentImportStartedPayload,
+  ContentImportProgressPayload,
+  ContentImportCompletedPayload,
+  ContentSourceRemovedPayload,
+  ContentOverrideUpdatedPayload,
 } from './realtime.js';
 
 // ── Custom content / Shop (Milestone 5) ────────────────────────────────────
@@ -228,3 +233,21 @@ export type {
   SrdMonsterListResponse,
   SrdMonsterResponse,
 } from './character-depth.js';
+
+// ── Content Library (5etools) ──────────────────────────────────────────────
+export type {
+  ContentType,
+  CampaignContent,
+  CampaignContentResolved,
+  CampaignContentSource,
+  AvailableSource,
+  ContentImportRequest,
+  ContentImportProgress,
+  ContentBrowseQuery,
+  ContentListResponse,
+  ContentOverrideRequest,
+  AvailableSourcesResponse,
+  ImportedSourcesResponse,
+  ContentDetailResponse,
+  ContentImportResponse,
+} from './content-library.js';

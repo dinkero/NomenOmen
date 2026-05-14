@@ -46,3 +46,7 @@ export { srdMonsters } from './srd-monsters.js';
 
 // ── Milestone 5 (Custom Content / Shop) ──────────────────────────────────
 export { campaignShops } from './campaign-shops.js';
+
+// ── Content Library (5etools) ──────────────────────────────────────────────
+export { campaignContent } from './campaign-content.js';
+export { campaignContentSources } from './campaign-content-sources.js';

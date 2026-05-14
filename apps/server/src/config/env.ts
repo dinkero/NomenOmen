@@ -38,6 +38,13 @@ const envSchema = z.object({
 
   /** Directory where uploaded files (map images, etc.) are stored */
   UPLOAD_DIR: z.string().default('uploads'),
+
+  /**
+   * Path to the 5etools data directory (e.g. './5etools-v2.28.0/data').
+   * When set, DMs can import source books directly from the file system.
+   * When absent, only upload-based import works.
+   */
+  FIVETOOLS_DATA_DIR: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

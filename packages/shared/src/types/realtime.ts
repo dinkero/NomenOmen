@@ -195,6 +195,18 @@ export const WS_EVENTS = {
   /** Server → all map-room clients: a timed condition has expired from a token. */
   CONDITION_EXPIRE: 'condition:expire',
 
+  // ── Content Library events ────────────────────────────────────────────────
+  /** Server → campaign room: DM has started importing content. */
+  CONTENT_IMPORT_STARTED: 'content:import_started',
+  /** Server → DM socket only: progress update during import. */
+  CONTENT_IMPORT_PROGRESS: 'content:import_progress',
+  /** Server → campaign room: import completed, content available. */
+  CONTENT_IMPORT_COMPLETED: 'content:import_completed',
+  /** Server → campaign room: a source book was removed from the campaign. */
+  CONTENT_SOURCE_REMOVED: 'content:source_removed',
+  /** Server → campaign room: DM has overridden a content entry. */
+  CONTENT_OVERRIDE_UPDATED: 'content:override_updated',
+
   // ── Error ────────────────────────────────────────────────────────────
   ERROR: 'error',
 } as const;
@@ -738,6 +750,44 @@ export interface WsErrorPayload {
   message: string;
 }
 
+// -- Content Library payloads -----------------------------------------------
+
+/** Server → campaign room: DM has started importing source books. */
+export interface ContentImportStartedPayload {
+  campaignId: string;
+  sources: string[];
+}
+
+/** Server → DM socket only: import progress update. */
+export interface ContentImportProgressPayload {
+  campaignId: string;
+  source: string;
+  contentType: string;
+  processed: number;
+  total: number;
+}
+
+/** Server → campaign room: import completed. */
+export interface ContentImportCompletedPayload {
+  campaignId: string;
+  source: string;
+  counts: Record<string, number>;
+}
+
+/** Server → campaign room: a source was removed from the campaign. */
+export interface ContentSourceRemovedPayload {
+  campaignId: string;
+  source: string;
+}
+
+/** Server → campaign room: a content override was created/updated/deleted. */
+export interface ContentOverrideUpdatedPayload {
+  campaignId: string;
+  contentId: string;
+  contentType: string;
+  name: string;
+}
+
 // ── Server → Client event map (for type-safe socket handlers) ──────────────
 
 export interface ServerToClientEvents {
@@ -778,6 +828,11 @@ export interface ServerToClientEvents {
   [WS_EVENTS.SHORT_REST_COMPLETED]: (payload: ShortRestCompletedPayload) => void;
   [WS_EVENTS.CONDITION_EXPIRE]: (payload: ConditionExpirePayload) => void;
   [WS_EVENTS.CUSTOM_CONTENT_SYNCED]: (payload: CustomContentSyncedPayload) => void;
+  [WS_EVENTS.CONTENT_IMPORT_STARTED]: (payload: ContentImportStartedPayload) => void;
+  [WS_EVENTS.CONTENT_IMPORT_PROGRESS]: (payload: ContentImportProgressPayload) => void;
+  [WS_EVENTS.CONTENT_IMPORT_COMPLETED]: (payload: ContentImportCompletedPayload) => void;
+  [WS_EVENTS.CONTENT_SOURCE_REMOVED]: (payload: ContentSourceRemovedPayload) => void;
+  [WS_EVENTS.CONTENT_OVERRIDE_UPDATED]: (payload: ContentOverrideUpdatedPayload) => void;
   [WS_EVENTS.SHOP_OPENED]: (payload: ShopOpenedPayload) => void;
   [WS_EVENTS.SHOP_CLOSED]: (payload: ShopClosedPayload) => void;
   [WS_EVENTS.SHOP_UPDATED]: (payload: ShopUpdatedPayload) => void;

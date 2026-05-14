@@ -11,6 +11,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./parsers/5etools": {
+      "types": "./dist/parsers/5etools/index.d.ts",
+      "import": "./dist/parsers/5etools/index.js",
+      "default": "./dist/parsers/5etools/index.js"
     }
   },
   "scripts": {

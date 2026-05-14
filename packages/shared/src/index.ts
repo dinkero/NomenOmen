@@ -196,6 +196,12 @@ export type {
   ShopClosedPayload,
   ShopUpdatedPayload,
   ShopPurchaseSuccessPayload,
+  // Content Library (Phase 3)
+  ContentImportStartedPayload,
+  ContentImportProgressPayload,
+  ContentImportCompletedPayload,
+  ContentSourceRemovedPayload,
+  ContentOverrideUpdatedPayload,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -370,6 +376,12 @@ export {
   sessionEndPayloadSchema,
   longRestPayloadSchema,
   shortRestPayloadSchema,
+  // Content Library (Phase 3)
+  contentImportStartedPayloadSchema,
+  contentImportProgressPayloadSchema,
+  contentImportCompletedPayloadSchema,
+  contentSourceRemovedPayloadSchema,
+  contentOverrideUpdatedPayloadSchema,
 } from './schemas/index.js';
 export type {
   RegisterSchema,

@@ -256,6 +256,11 @@ export {
   sessionEndPayloadSchema,
   longRestPayloadSchema,
   shortRestPayloadSchema,
+  contentImportStartedPayloadSchema,
+  contentImportProgressPayloadSchema,
+  contentImportCompletedPayloadSchema,
+  contentSourceRemovedPayloadSchema,
+  contentOverrideUpdatedPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,
@@ -269,3 +274,16 @@ export type {
   MapChangePayloadSchema,
   CampaignPlayersUpdatePayloadSchema,
 } from './realtime.schema.js';
+
+// ── Content Library (5etools) ─────────────────────────────────────────────
+export {
+  contentTypeSchema,
+  contentImportRequestSchema,
+  contentBrowseQuerySchema,
+  contentOverrideRequestSchema,
+} from './content-library.schema.js';
+export type {
+  ContentImportRequestSchema,
+  ContentBrowseQuerySchema,
+  ContentOverrideRequestSchema,
+} from './content-library.schema.js';

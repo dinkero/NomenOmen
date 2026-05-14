@@ -330,6 +330,39 @@ export const shortRestPayloadSchema = z.object({
   campaignId: z.string().uuid(),
 });
 
+// ── Content Library payload schemas ────────────────────────────────────────
+
+export const contentImportStartedPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  sources: z.array(z.string()),
+});
+
+export const contentImportProgressPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  source: z.string(),
+  contentType: z.string(),
+  processed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+
+export const contentImportCompletedPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  source: z.string(),
+  counts: z.record(z.number().int().nonnegative()),
+});
+
+export const contentSourceRemovedPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  source: z.string(),
+});
+
+export const contentOverrideUpdatedPayloadSchema = z.object({
+  campaignId: z.string().uuid(),
+  contentId: z.string().uuid(),
+  contentType: z.string(),
+  name: z.string(),
+});
+
 // ── Inferred types ─────────────────────────────────────────────────────────
 
 export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;

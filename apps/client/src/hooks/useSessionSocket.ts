@@ -73,6 +73,10 @@ import type {
   ShopClosedPayload,
   ShopUpdatedPayload,
   ShopPurchaseSuccessPayload,
+  ContentImportStartedPayload,
+  ContentImportCompletedPayload,
+  ContentSourceRemovedPayload,
+  ContentOverrideUpdatedPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -796,6 +800,58 @@ export function useSessionSocket({
       });
     };
 
+    // ── Content Library handlers ───────────────────────────────────────────
+    const handleContentImportStarted = (payload: ContentImportStartedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV content:import_started', {
+        campaignId: payload.campaignId,
+        sources: payload.sources,
+      });
+      const store = useSessionStore.getState();
+      store.addChatMessage({
+        id: `content-import-started-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `DM is importing content: ${payload.sources.join(', ')}…`,
+        timestamp: new Date().toISOString(),
+      });
+    };
+
+    const handleContentImportCompleted = (payload: ContentImportCompletedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV content:import_completed', {
+        campaignId: payload.campaignId,
+        source: payload.source,
+        counts: payload.counts,
+      });
+      const store = useSessionStore.getState();
+      store.addChatMessage({
+        id: `content-import-completed-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `New content available from "${payload.source}".`,
+        timestamp: new Date().toISOString(),
+      });
+    };
+
+    const handleContentSourceRemoved = (payload: ContentSourceRemovedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV content:source_removed', {
+        campaignId: payload.campaignId,
+        source: payload.source,
+      });
+    };
+
+    const handleContentOverrideUpdated = (payload: ContentOverrideUpdatedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV content:override_updated', {
+        campaignId: payload.campaignId,
+        contentId: payload.contentId,
+        contentType: payload.contentType,
+        name: payload.name,
+      });
+    };
+
     const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
       debugSessionSocket('RECV token:hp_broadcast', {
         mapId: payload.mapId,
@@ -852,6 +908,10 @@ export function useSessionSocket({
     socket.on('shop:closed', handleShopClosed);
     socket.on('shop:updated', handleShopUpdated);
     socket.on('shop:purchase_success', handleShopPurchaseSuccess);
+    socket.on('content:import_started', handleContentImportStarted);
+    socket.on('content:import_completed', handleContentImportCompleted);
+    socket.on('content:source_removed', handleContentSourceRemoved);
+    socket.on('content:override_updated', handleContentOverrideUpdated);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -917,6 +977,10 @@ export function useSessionSocket({
       socket.off('shop:closed', handleShopClosed);
       socket.off('shop:updated', handleShopUpdated);
       socket.off('shop:purchase_success', handleShopPurchaseSuccess);
+      socket.off('content:import_started', handleContentImportStarted);
+      socket.off('content:import_completed', handleContentImportCompleted);
+      socket.off('content:source_removed', handleContentSourceRemoved);
+      socket.off('content:override_updated', handleContentOverrideUpdated);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously
