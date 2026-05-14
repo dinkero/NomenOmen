@@ -37,7 +37,7 @@ if (!process.env['FIVETOOLS_DATA_DIR']) {
 
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import * as schema from '../schema/index.js';
 
 // ── DB connection ─────────────────────────────────────────────────────────────
@@ -201,7 +201,7 @@ async function batchUpsert(rows: Array<{
           schema.campaignContent.source,
         ],
         set: {
-          data: schema.campaignContent.data,
+          data: sql`excluded.data`,
           updatedAt: new Date(),
         },
       });
@@ -392,6 +392,7 @@ async function importAllItems(campaignId: string, dataDir: string) {
       });
     }
   }
+  console.log(`  Loaded ${fluffMap.size} item fluff entries (${[...fluffMap.values()].filter(f => f.images?.length).length} with images)`);
 
   // Magic/misc items
   const itemsData = readJson<{ item?: Record<string, unknown>[] }>(join(dataDir, 'items.json'));
@@ -401,6 +402,7 @@ async function importAllItems(campaignId: string, dataDir: string) {
       const fluff = fluffMap.get(fluffKey);
       const imageEntry = fluff?.images?.[0];
       const imagePath = imageEntry ? (imageEntry['href'] as Record<string, unknown>)?.['path'] as string | undefined : undefined;
+      if (imagePath) matchCount++;
 
       return {
         campaignId, contentType: 'item',
@@ -424,6 +426,14 @@ async function importAllItems(campaignId: string, dataDir: string) {
         } as Record<string, unknown>,
       };
     }).filter(r => r.name);
+    console.log(`  DEBUG: ${matchCount} items matched with fluff images out of ${rows.length}`);
+    // Debug: show first matched row
+    const firstWithImg = rows.find(r => (r.data as Record<string, unknown>)['fluffImageUrl']);
+    if (firstWithImg) {
+      console.log(`  DEBUG: first match: ${firstWithImg.name} -> ${(firstWithImg.data as Record<string, unknown>)['fluffImageUrl']}`);
+    } else {
+      console.log(`  DEBUG: NO rows have fluffImageUrl set!`);
+    }
     await batchUpsert(rows);
     total += rows.length;
   }
