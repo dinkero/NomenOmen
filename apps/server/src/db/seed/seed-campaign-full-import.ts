@@ -402,7 +402,6 @@ async function importAllItems(campaignId: string, dataDir: string) {
       const fluff = fluffMap.get(fluffKey);
       const imageEntry = fluff?.images?.[0];
       const imagePath = imageEntry ? (imageEntry['href'] as Record<string, unknown>)?.['path'] as string | undefined : undefined;
-      if (imagePath) matchCount++;
 
       return {
         campaignId, contentType: 'item',
