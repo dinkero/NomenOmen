@@ -1,0 +1,281 @@
+/* ---------------------------------------------------------------------------
+ * StatBlockClassic — Classic D&D 5e stat block (5etools parchment style)
+ * Replicates the iconic Monster Manual / 5etools stat block appearance:
+ *   - Tan/parchment background
+ *   - Red/maroon top & bottom gradient bars
+ *   - Red separators between sections
+ *   - Serif typography (Libre Baskerville / Georgia fallback)
+ *   - Compact, information-dense layout
+ * --------------------------------------------------------------------------- */
+
+@import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap');
+
+/* ── Container ─────────────────────────────────────────────────────────────── */
+
+.stat-block {
+  --sb-bg: #fdf1dc;
+  --sb-bg-alt: #f8e8c8;
+  --sb-red: #922610;
+  --sb-red-dark: #58170d;
+  --sb-text: #58170d;
+  --sb-text-body: #333;
+  --sb-border: #e69a28;
+  --sb-bar-gradient: linear-gradient(
+    to right,
+    #a73335 0%,
+    #e40712 12%,
+    #db5651 40%,
+    #d7a25a 60%,
+    #e8c87c 80%,
+    #d7a25a 100%
+  );
+
+  font-family: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--sb-text-body);
+  background: var(--sb-bg);
+  padding: 0;
+  position: relative;
+  max-width: 540px;
+}
+
+/* ── Top/Bottom gradient bars (the iconic red/gold) ────────────────────────── */
+
+.stat-block__bar {
+  height: 5px;
+  background: var(--sb-bar-gradient);
+}
+
+.stat-block__bar--top {
+  border-radius: 2px 2px 0 0;
+  margin-bottom: 0;
+}
+
+.stat-block__bar--bottom {
+  border-radius: 0 0 2px 2px;
+  margin-top: 0;
+}
+
+/* ── Header: name + meta ───────────────────────────────────────────────────── */
+
+.stat-block__header {
+  padding: 0.5rem 0.75rem 0.15rem;
+}
+
+.stat-block__name {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--sb-red-dark);
+  margin: 0;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.stat-block__meta {
+  font-style: italic;
+  font-size: 0.76rem;
+  color: var(--sb-text-body);
+  margin: 0.1rem 0 0;
+}
+
+/* ── Separator (red SVG-like gradient line) ────────────────────────────────── */
+
+.stat-block__separator {
+  height: 2px;
+  margin: 0.35rem 0.5rem;
+  background: var(--sb-bar-gradient);
+  opacity: 0.7;
+}
+
+/* ── Property blocks (AC, HP, Speed, etc.) ─────────────────────────────────── */
+
+.stat-block__property-block {
+  padding: 0 0.75rem;
+}
+
+.stat-block__property {
+  margin: 0.1rem 0;
+  line-height: 1.4;
+}
+
+.stat-block__property-name {
+  font-weight: 700;
+  color: var(--sb-text);
+}
+
+.stat-block__property-value {
+  color: var(--sb-text-body);
+}
+
+/* ── Ability score table ───────────────────────────────────────────────────── */
+
+.stat-block__abilities {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  padding: 0 0.75rem;
+  margin: 0;
+}
+
+.stat-block__abilities th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sb-red-dark);
+  padding: 0.15rem 0.35rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.stat-block__abilities td {
+  font-size: 0.76rem;
+  padding: 0 0.35rem 0.15rem;
+  color: var(--sb-text-body);
+}
+
+/* ── Sections (Traits, Actions, etc.) ──────────────────────────────────────── */
+
+.stat-block__section {
+  padding: 0 0.75rem 0.25rem;
+}
+
+.stat-block__section-title {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--sb-red-dark);
+  border-bottom: 1px solid var(--sb-red);
+  padding-bottom: 0.15rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.stat-block__trait {
+  margin: 0.25rem 0;
+  text-indent: -0.5rem;
+  padding-left: 0.5rem;
+}
+
+.stat-block__trait-name {
+  font-weight: 700;
+  font-style: italic;
+  color: var(--sb-text);
+}
+
+.stat-block__trait-text {
+  color: var(--sb-text-body);
+}
+
+/* ── Token image (floating top-right like 5etools) ─────────────────────────── */
+
+.stat-block__token {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 80px;
+  height: 80px;
+  z-index: 2;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--sb-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  background: var(--sb-bg-alt);
+}
+
+.stat-block__token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ── Tabs (Stat Block / Info) ──────────────────────────────────────────────── */
+
+.stat-block__tabs {
+  display: flex;
+  border-bottom: 2px solid var(--sb-border);
+  background: var(--sb-bg-alt);
+}
+
+.stat-block__tab {
+  flex: 1;
+  padding: 0.4rem 0.75rem;
+  border: none;
+  background: transparent;
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sb-text-body);
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  transition: color 0.15s, background 0.15s;
+  opacity: 0.6;
+}
+
+.stat-block__tab:hover {
+  opacity: 0.85;
+}
+
+.stat-block__tab--active {
+  opacity: 1;
+  color: var(--sb-red-dark);
+  background: var(--sb-bg);
+  border-bottom: 2px solid var(--sb-red);
+  margin-bottom: -2px;
+}
+
+/* ── Info panel (lore + artwork) ───────────────────────────────────────────── */
+
+.stat-block__info {
+  padding: 0.75rem;
+}
+
+.stat-block__info-image {
+  margin-bottom: 0.75rem;
+}
+
+.stat-block__info-image img {
+  width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+  border-radius: 4px;
+  border: 1px solid var(--sb-border);
+}
+
+.stat-block__info-credit {
+  font-size: 0.65rem;
+  font-style: italic;
+  color: var(--sb-text-body);
+  opacity: 0.7;
+  margin-top: 0.25rem;
+  text-align: right;
+}
+
+.stat-block__info-text {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--sb-text-body);
+}
+
+.stat-block__info-text p {
+  margin: 0 0 0.5rem;
+}
+
+.stat-block__info-text p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Night mode override (matches NomenOmen dark theme) ────────────────────── */
+
+.ve-night-mode .stat-block,
+[data-theme="dark"] .stat-block {
+  --sb-bg: #2a2520;
+  --sb-bg-alt: #332e28;
+  --sb-text-body: #d4c8ae;
+  --sb-text: #c4a46a;
+  --sb-red-dark: #c4a46a;
+  --sb-red: #8b6e3e;
+  background: var(--sb-bg);
+}

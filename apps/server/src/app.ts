@@ -33,6 +33,7 @@ import srdRoutes from './modules/srd/srd.routes.js';
 import customContentRoutes from './modules/custom-content/custom-content.routes.js';
 import shopRoutes from './modules/shop/shop.routes.js';
 import contentLibraryRoutes from './modules/content-library/content-library.routes.js';
+import imagesRoutes from './modules/images/images.routes.js';
 
 /**
  * Build and return the Fastify application instance.
@@ -100,8 +101,9 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   // ── Disable caching for all API responses ─────────────────────────────────
   // Prevents reverse proxies (nginx, load balancers) from caching API responses.
+  // Exception: image proxy routes set their own Cache-Control headers.
   app.addHook('onSend', (_request, reply, _payload, done) => {
-    if (_request.url.startsWith('/api/')) {
+    if (_request.url.startsWith('/api/') && !_request.url.startsWith('/api/v1/images/')) {
       reply.header('Cache-Control', 'no-store');
     }
     done();
@@ -190,6 +192,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(shopRoutes, { prefix: '/api/v1/campaigns' });
   // Phase 2: 5etools content library
   await app.register(contentLibraryRoutes, { prefix: '/api/v1/campaigns' });
+  // Image proxy/cache — serves 5etools images with local disk caching
+  await app.register(imagesRoutes, { prefix: '/api/v1/images' });
 
   // ── Serve React frontend (production build) ────────────────────────────────
   // In production, serve the compiled client from apps/client/dist/.

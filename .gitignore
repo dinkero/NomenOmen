@@ -32,8 +32,11 @@ pnpm-debug.log*
 # Testing
 coverage/
 
-# Uploads (user-uploaded map images, etc.)
+# Uploads (user-uploaded map images, etc.) + 5etools image cache
 uploads/
+
+# Downloaded 5etools bestiary tokens (use server proxy/cache instead)
+apps/client/public/images/bestiary/
 
 # Misc
 *.tsbuildinfo

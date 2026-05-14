@@ -16,6 +16,8 @@
     "db:seed": "tsx src/db/seed/seed.ts",
     "db:seed-users": "tsx src/db/seed/seed-users.ts",
     "db:seed-test": "tsx src/db/seed/seed-test-campaign.ts",
+    "db:seed-campaign-content": "tsx src/db/seed/seed-campaign-full-import.ts",
+    "db:download-images": "tsx src/db/seed/download-5etools-images.ts",
     "db:fix": "tsx src/db/migrations/apply-missing.ts"
   },
   "dependencies": {
