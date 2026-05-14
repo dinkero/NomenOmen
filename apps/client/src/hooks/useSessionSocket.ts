@@ -21,6 +21,7 @@
 
 import { useEffect, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../stores/authStore';
 import { useSessionStore } from '../stores/sessionStore';
 import { useDice3DStore } from '../stores/dice3dStore';
@@ -178,7 +179,12 @@ export function useSessionSocket({
   onMapPing,
 }: UseSessionSocketOptions) {
   const accessToken = useAuthStore((s) => s.accessToken);
+  const queryClient = useQueryClient();
   const socketRef = useRef<AppSocket | null>(null);
+  const queryClientRef = useRef(queryClient);
+  useEffect(() => {
+    queryClientRef.current = queryClient;
+  }, [queryClient]);
 
   // Stable refs for room IDs — avoid re-running the main effect on every ID change;
   // the secondary mapId-change effect handles room transitions.
@@ -731,6 +737,8 @@ export function useSessionSocket({
         content: `Long Rest — ${payload.characterCount} character${payload.characterCount !== 1 ? 's' : ''} fully restored (HP, spell slots, and class resources).`,
         timestamp: payload.restoredAt,
       });
+      // Invalidate character caches so the HUD reflects restored HP/slots/resources
+      queryClientRef.current.invalidateQueries({ queryKey: ['characters'] });
     };
 
     // ── rest:short_completed ───────────────────────────────────────────────
@@ -745,6 +753,8 @@ export function useSessionSocket({
         content: `Short Rest — short-rest resources restored for ${payload.characterCount} character${payload.characterCount !== 1 ? 's' : ''}.`,
         timestamp: payload.restoredAt,
       });
+      // Invalidate character caches so the HUD reflects restored resources
+      queryClientRef.current.invalidateQueries({ queryKey: ['characters'] });
     };
 
     // ── Shop handlers ──────────────────────────────────────────────────────
