@@ -69,6 +69,10 @@ import type {
   TokenHpEntry,
   SessionStartedPayload,
   SessionEndedPayload,
+  ShopOpenedPayload,
+  ShopClosedPayload,
+  ShopUpdatedPayload,
+  ShopPurchaseSuccessPayload,
 } from '@nomenomen/shared';
 import type { SessionChatMessage } from '../components/session/types';
 
@@ -739,6 +743,59 @@ export function useSessionSocket({
       });
     };
 
+    // ── Shop handlers ──────────────────────────────────────────────────────
+    const handleShopOpened = (payload: ShopOpenedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV shop:opened', { campaignId: payload.campaignId, shopName: payload.shop.name });
+      const store = useSessionStore.getState();
+      store.bumpShopSync();
+      store.addChatMessage({
+        id: `shop-opened-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `The shop "${payload.shop.name}" is now open for business.`,
+        timestamp: new Date().toISOString(),
+      });
+    };
+
+    const handleShopClosed = (payload: ShopClosedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV shop:closed', { campaignId: payload.campaignId, shopId: payload.shopId });
+      const store = useSessionStore.getState();
+      store.bumpShopSync();
+      store.addChatMessage({
+        id: `shop-closed-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: 'The shop has closed.',
+        timestamp: new Date().toISOString(),
+      });
+    };
+
+    const handleShopUpdated = (payload: ShopUpdatedPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV shop:updated', { campaignId: payload.campaignId, shopName: payload.shop.name });
+      useSessionStore.getState().bumpShopSync();
+    };
+
+    const handleShopPurchaseSuccess = (payload: ShopPurchaseSuccessPayload) => {
+      if (payload.campaignId !== campaignIdRef.current) return;
+      debugSessionSocket('RECV shop:purchase_success', {
+        campaignId: payload.campaignId,
+        itemName: payload.itemName,
+        goldSpent: payload.goldSpent,
+      });
+      const store = useSessionStore.getState();
+      store.bumpShopSync();
+      store.addChatMessage({
+        id: `shop-purchase-${Date.now()}`,
+        type: 'system',
+        author: 'System',
+        content: `Purchased ${payload.itemName} for ${payload.goldSpent} gp.`,
+        timestamp: new Date().toISOString(),
+      });
+    };
+
     const handleTokenHpBroadcast = (payload: TokenHpBroadcastPayload) => {
       debugSessionSocket('RECV token:hp_broadcast', {
         mapId: payload.mapId,
@@ -791,6 +848,10 @@ export function useSessionSocket({
     socket.on('session:ended', handleSessionEnded);
     socket.on('rest:long_completed', handleLongRestCompleted);
     socket.on('rest:short_completed', handleShortRestCompleted);
+    socket.on('shop:opened', handleShopOpened);
+    socket.on('shop:closed', handleShopClosed);
+    socket.on('shop:updated', handleShopUpdated);
+    socket.on('shop:purchase_success', handleShopPurchaseSuccess);
 
     // Initial join: if already connected, fire now; otherwise the 'connect'
     // handler above fires once the handshake completes.
@@ -852,6 +913,10 @@ export function useSessionSocket({
       socket.off('session:ended', handleSessionEnded);
       socket.off('rest:long_completed', handleLongRestCompleted);
       socket.off('rest:short_completed', handleShortRestCompleted);
+      socket.off('shop:opened', handleShopOpened);
+      socket.off('shop:closed', handleShopClosed);
+      socket.off('shop:updated', handleShopUpdated);
+      socket.off('shop:purchase_success', handleShopPurchaseSuccess);
 
       // Defer the leave-room emits by one microtask.  In React StrictMode the
       // re-mount (which sets isMountedRef.current = true) happens synchronously

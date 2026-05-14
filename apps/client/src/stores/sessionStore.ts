@@ -118,6 +118,14 @@ export interface SessionStoreState {
   /** ISO-8601 timestamp when the current session started, or null. */
   sessionStartedAt: string | null;
 
+  // ── Shop sync ─────────────────────────────────────────────────────────────
+  /**
+   * Monotonically increasing counter bumped on every shop:* socket event.
+   * Included in the useShop query key so TanStack Query auto-refetches when
+   * any shop mutation is broadcast via the socket layer.
+   */
+  shopSyncVersion: number;
+
   // ── Socket error ─────────────────────────────────────────────────────────
   /** Last socket error code, or null if none. */
   lastSocketError: string | null;
@@ -242,6 +250,9 @@ export interface SessionStoreState {
   /** Append a chat or dice-roll message (idempotent — ignores duplicate IDs). */
   addChatMessage: (msg: SessionChatMessage) => void;
 
+  /** Bump the shop sync version counter (triggers useShop query refetch). */
+  bumpShopSync: () => void;
+
   /** Record a socket error (clears automatically on next successful event). */
   setSocketError: (code: string | null) => void;
 
@@ -301,6 +312,7 @@ const initialState: Omit<
   | 'setCombatActive'
   | 'setTokenHpMap'
   | 'addChatMessage'
+  | 'bumpShopSync'
   | 'setSocketError'
   | 'setSessionActive'
   | 'clearChatHistory'
@@ -325,6 +337,7 @@ const initialState: Omit<
   combatActive: false,
   tokenHpMap: {},
   chatMessages: [],
+  shopSyncVersion: 0,
   sessionActive: false,
   sessionStartedAt: null,
   lastSocketError: null,
@@ -546,6 +559,8 @@ export const useSessionStore = create<SessionStoreState>()((set) => ({
       if (state.chatMessages.some((m) => m.id === msg.id)) return state;
       return { chatMessages: [...state.chatMessages, msg] };
     }),
+
+  bumpShopSync: () => set((state) => ({ shopSyncVersion: state.shopSyncVersion + 1 })),
 
   setSocketError: (code) => set({ lastSocketError: code }),
 

@@ -68,6 +68,8 @@ export interface GameplayHudProps {
   visionRange?: number;
   /** Called when the player/DM changes the vision range. Receives new value in feet. */
   onVisionChange?: (newFeet: number) => void;
+  /** Called when the player toggles heroic inspiration. */
+  onHeroicInspirationToggle?: () => void;
 }
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
@@ -452,6 +454,13 @@ function MicroBar({
         <span className="hud-stat-chip-value">{character.armorClass}</span>
         <span className="hud-stat-chip-label">AC</span>
       </div>
+
+      {/* Heroic Inspiration indicator */}
+      {character.heroicInspiration && (
+        <span className="hud-micro-inspiration" title="Heroic Inspiration active">
+          ★
+        </span>
+      )}
 
       <span className="hud-micro-chevron">
         <IconChevronDown size={9} />
@@ -885,27 +894,27 @@ function AdvDisadvToggle({
   mode: RollMode;
   onChange: (m: RollMode) => void;
 }) {
-  const cycle = () => {
-    if (mode === 'normal') onChange('advantage');
-    else if (mode === 'advantage') onChange('disadvantage');
-    else onChange('normal');
-  };
-
   return (
-    <button
-      type="button"
-      onClick={cycle}
-      className={`hud-adv-toggle hud-adv-toggle--${mode}`}
-      title={
-        mode === 'normal'
-          ? 'Normal roll (click for advantage)'
-          : mode === 'advantage'
-            ? 'Advantage — rolling 2d20kh1 (click for disadvantage)'
-            : 'Disadvantage — rolling 2d20kl1 (click to clear)'
-      }
-    >
-      {mode === 'normal' ? '±' : mode === 'advantage' ? '▲' : '▼'}
-    </button>
+    <div className="hud-adv-toggle-group">
+      <button
+        type="button"
+        onClick={() => onChange(mode === 'advantage' ? 'normal' : 'advantage')}
+        className={`hud-adv-btn ${mode === 'advantage' ? 'hud-adv-btn--active hud-adv-btn--adv' : ''}`}
+        title="Advantage — roll 2d20 keep highest"
+      >
+        <span className="hud-adv-btn-icon">▲</span>
+        <span className="hud-adv-btn-label">ADV</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange(mode === 'disadvantage' ? 'normal' : 'disadvantage')}
+        className={`hud-adv-btn ${mode === 'disadvantage' ? 'hud-adv-btn--active hud-adv-btn--disadv' : ''}`}
+        title="Disadvantage — roll 2d20 keep lowest"
+      >
+        <span className="hud-adv-btn-icon">▼</span>
+        <span className="hud-adv-btn-label">DIS</span>
+      </button>
+    </div>
   );
 }
 
@@ -1023,6 +1032,8 @@ function CombatTab({
   onSpellSlotChange,
   onResourceChange,
   isMutating,
+  heroicInspiration,
+  onHeroicInspirationToggle,
 }: {
   attacks: CharacterAttack[];
   abilityScores?: CharacterAbilityScores;
@@ -1033,6 +1044,8 @@ function CombatTab({
   onSpellSlotChange?: (slotLevel: number, newUsed: number) => void;
   onResourceChange?: (resourceId: string, newCurrent: number) => void;
   isMutating?: boolean;
+  heroicInspiration?: boolean;
+  onHeroicInspirationToggle?: () => void;
 }) {
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [economy, setEconomy] = useState<ActionEconomy>({
@@ -1045,6 +1058,22 @@ function CombatTab({
 
   return (
     <div className="hud-tab-content">
+      {/* Heroic Inspiration */}
+      {heroicInspiration !== undefined && (
+        <div className="hud-inspiration-block">
+          <button
+            type="button"
+            onClick={onHeroicInspirationToggle}
+            disabled={!onHeroicInspirationToggle}
+            className={`hud-inspiration-btn ${heroicInspiration ? 'hud-inspiration-btn--active' : ''}`}
+            title={heroicInspiration ? 'Heroic Inspiration — active (click to use)' : 'Heroic Inspiration — not active (click to gain)'}
+          >
+            <span className="hud-inspiration-star">{heroicInspiration ? '★' : '☆'}</span>
+            <span className="hud-inspiration-label">Heroic Inspiration</span>
+          </button>
+        </div>
+      )}
+
       {/* Action Economy */}
       <ActionEconomyTracker economy={economy} onChange={setEconomy} />
 
@@ -1969,6 +1998,7 @@ export function GameplayHud({
   onHpChange,
   visionRange,
   onVisionChange,
+  onHeroicInspirationToggle,
 }: GameplayHudProps) {
   const [collapsed, setCollapsed] = useState(!isDm);
   const [activeTab, setActiveTab] = useState<HudTab>('vitals');
@@ -2085,6 +2115,8 @@ export function GameplayHud({
                 onSpellSlotChange={onSpellSlotChange}
                 onResourceChange={onResourceChange}
                 isMutating={isMutating}
+                heroicInspiration={character.heroicInspiration}
+                onHeroicInspirationToggle={onHeroicInspirationToggle}
               />
             )}
             {activeTab === 'spells' && (

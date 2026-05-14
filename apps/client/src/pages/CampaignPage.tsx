@@ -2,7 +2,7 @@
 // CampaignPage — redesigned: fantasy-styled campaign detail page
 // ---------------------------------------------------------------------------
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CampaignDetailResponse } from '../types';
@@ -21,6 +21,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useCampaignLobby } from '../hooks/useCampaignLobby';
 import { useSessionStore } from '../stores/sessionStore';
 import { capitalize, formatDate } from '../utils/format';
+import { importCustomContent } from '../services/custom-content.service';
 
 // ── Rune loader ───────────────────────────────────────────────────────────────
 function RuneLoader({ label }: { label: string }) {
@@ -101,49 +102,133 @@ function SectionTitle({ icon, title, count }: { icon: string; title: string; cou
   );
 }
 
-// ── Create Map Form ───────────────────────────────────────────────────────────
-interface CreateMapFormProps {
+// ── Create Map Modal ─────────────────────────────────────────────────────────
+interface CreateMapModalProps {
   onSubmit: (name: string) => void;
   onCancel: () => void;
   isPending: boolean;
+  isError: boolean;
 }
-function CreateMapForm({ onSubmit, onCancel, isPending }: CreateMapFormProps) {
+function CreateMapModal({ onSubmit, onCancel, isPending, isError }: CreateMapModalProps) {
   const [name, setName] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Focus input on mount
+    const t = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    // Close on Escape
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isPending) onCancel();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [isPending, onCancel]);
+
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target === backdropRef.current && !isPending) onCancel();
+  };
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) onSubmit(name.trim());
-      }}
-      style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
+    <div
+      ref={backdropRef}
+      onClick={handleBackdropClick}
+      className="create-map-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create new map"
     >
-      <input
-        autoFocus
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Map name…"
-        maxLength={80}
-        required
-        className="fantasy-input"
-        style={{ flex: 1 }}
-      />
-      <button
-        type="submit"
-        disabled={isPending || !name.trim()}
-        className="btn-fantasy"
-        style={{ whiteSpace: 'nowrap' }}
-      >
-        {isPending ? 'Creating…' : 'Create'}
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        className="btn-fantasy-ghost"
-        style={{ whiteSpace: 'nowrap' }}
-      >
-        Cancel
-      </button>
-    </form>
+      <div className="create-map-modal">
+        {/* Header */}
+        <div className="create-map-modal__header">
+          <div className="create-map-modal__icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+              <line x1="9" y1="3" x2="9" y2="18" />
+              <line x1="15" y1="6" x2="15" y2="21" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="create-map-modal__title">New Map</h3>
+            <p className="create-map-modal__subtitle">Name your realm before entering</p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isPending}
+            className="create-map-modal__close"
+            aria-label="Close"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Divider */}
+        <div className="create-map-modal__divider" />
+
+        {/* Body */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) onSubmit(name.trim());
+          }}
+          className="create-map-modal__body"
+        >
+          <label className="create-map-modal__label" htmlFor="map-name-input">
+            Map Name
+          </label>
+          <input
+            ref={inputRef}
+            id="map-name-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. The Forgotten Dungeon…"
+            maxLength={80}
+            required
+            className="fantasy-input create-map-modal__input"
+            autoComplete="off"
+          />
+          {isError && (
+            <p className="create-map-modal__error">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              Failed to create map. Please try again.
+            </p>
+          )}
+
+          {/* Footer */}
+          <div className="create-map-modal__footer">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isPending}
+              className="btn-fantasy-ghost create-map-modal__btn-cancel"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isPending || !name.trim()}
+              className="btn-fantasy create-map-modal__btn-submit"
+            >
+              {isPending ? (
+                <span className="create-map-modal__spinner-wrap">
+                  <span className="create-map-modal__spinner" />
+                  Creating…
+                </span>
+              ) : (
+                'Create Map'
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -245,6 +330,13 @@ export function CampaignPage() {
     message: string;
     type: 'success' | 'info';
   } | null>(null);
+
+  // Import content state
+  const [importType, setImportType] = useState<'monster' | 'item'>('monster');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ type: string; count: number } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const charactersQuery = useCharacters();
   useCampaignLobby({ campaignId: id! });
@@ -358,6 +450,28 @@ export function CampaignPage() {
 
   const handleCharacterSelect = (characterId: string) => {
     assignCharacterMutation.mutate({ characterId: characterId || null });
+  };
+
+  const handleImport = async () => {
+    if (!importFile) return;
+    setImporting(true);
+    setImportError(null);
+    setImportResult(null);
+    try {
+      const text = await importFile.text();
+      const data = JSON.parse(text);
+      const result = await importCustomContent({
+        type: importType,
+        campaignId: campaign.id,
+        data,
+      });
+      setImportResult(result);
+      setImportFile(null);
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : 'Import failed');
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
@@ -839,53 +953,16 @@ export function CampaignPage() {
                 background: 'linear-gradient(90deg, var(--color-border-glow), transparent)',
               }}
             />
-            {!showCreateMap && (
-              <button
-                onClick={() => setShowCreateMap(true)}
-                className="btn-fantasy"
-                style={{ fontSize: '0.78rem', padding: '0.5rem 1.1rem' }}
-              >
-                + New Map
-              </button>
-            )}
           </div>
 
-          {/* Inline create form */}
+          {/* Create Map Modal */}
           {showCreateMap && (
-            <div
-              style={{
-                marginBottom: '1.25rem',
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 10,
-                padding: '1.25rem 1.5rem',
-              }}
-            >
-              <p
-                style={{
-                  fontFamily: 'var(--font-display)',
-                  fontSize: '0.78rem',
-                  letterSpacing: '0.1em',
-                  color: 'var(--color-text-dim)',
-                  marginBottom: '0.75rem',
-                  textTransform: 'uppercase',
-                }}
-              >
-                New Map
-              </p>
-              <CreateMapForm
-                onSubmit={handleCreateMap}
-                onCancel={() => setShowCreateMap(false)}
-                isPending={createMapMutation.isPending}
-              />
-              {createMapMutation.isError && (
-                <p
-                  style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--color-danger)' }}
-                >
-                  Failed to create map.
-                </p>
-              )}
-            </div>
+            <CreateMapModal
+              onSubmit={handleCreateMap}
+              onCancel={() => setShowCreateMap(false)}
+              isPending={createMapMutation.isPending}
+              isError={createMapMutation.isError}
+            />
           )}
 
           {/* Grid notice */}
@@ -931,169 +1008,85 @@ export function CampaignPage() {
             </p>
           )}
 
-          {/* Empty state */}
-          {!mapsQuery.isLoading && maps.length === 0 && !showCreateMap && (
-            <div
-              style={{
-                padding: '2.5rem',
-                textAlign: 'center',
-                border: '1px dashed rgba(124,92,191,0.2)',
-                borderRadius: 10,
-                background: 'rgba(124,92,191,0.02)',
-              }}
-            >
-              <div style={{ fontSize: '2rem', marginBottom: '0.75rem', opacity: 0.3 }}>🗺</div>
-              <p
-                style={{
-                  fontSize: '0.88rem',
-                  color: 'var(--color-text-muted)',
-                  fontFamily: 'var(--font-display)',
-                  letterSpacing: '0.05em',
-                  marginBottom: '1.25rem',
-                }}
-              >
-                No maps yet. Create your first realm.
-              </p>
+          {/* Empty state — shows add-map tile only */}
+          {!mapsQuery.isLoading && maps.length === 0 && (
+            <div className="maps-grid">
               <button
                 onClick={() => setShowCreateMap(true)}
-                className="btn-fantasy"
-                style={{ fontSize: '0.82rem' }}
+                className="map-add-tile"
+                aria-label="Create new map"
               >
-                Create Map
+                <div className="map-add-tile__inner">
+                  <div className="map-add-tile__icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                      <line x1="9" y1="3" x2="9" y2="18" />
+                      <line x1="15" y1="6" x2="15" y2="21" />
+                    </svg>
+                    <div className="map-add-tile__plus">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                        <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </div>
+                  </div>
+                  <p className="map-add-tile__label">New Map</p>
+                  <p className="map-add-tile__hint">Create your first realm</p>
+                </div>
               </button>
             </div>
           )}
 
-          {/* Maps grid */}
+          {/* Maps grid — with add-tile appended */}
           {maps.length > 0 && (
-            <div
-              style={{
-                display: 'grid',
-                gap: '1rem',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-              }}
-            >
+            <div className="maps-grid">
               {maps.map((map) => {
                 const isActive = activeMapId === map.id;
                 const isSetting = setActiveMapMutation.isPending;
                 return (
                   <div
                     key={map.id}
-                    style={{
-                      borderRadius: 10,
-                      overflow: 'hidden',
-                      background: 'var(--color-surface)',
-                      border: `1px solid ${isActive ? 'rgba(124,92,191,0.6)' : 'var(--color-border)'}`,
-                      boxShadow: isActive ? '0 0 20px rgba(124,92,191,0.15)' : 'none',
-                      transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
-                      position: 'relative',
-                    }}
-                    className="map-card"
+                    className={`map-card map-card--v2${isActive ? ' map-card--active' : ''}`}
                   >
+                    {/* Active badge */}
                     {isActive && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 8,
-                          right: 8,
-                          zIndex: 10,
-                          borderRadius: 999,
-                          background: 'var(--color-primary)',
-                          padding: '0.15rem 0.6rem',
-                          fontSize: '0.62rem',
-                          fontFamily: 'var(--font-display)',
-                          letterSpacing: '0.1em',
-                          color: '#fff',
-                          boxShadow: '0 0 10px rgba(124,92,191,0.5)',
-                        }}
-                      >
-                        ◉ Active
+                      <div className="map-card__active-badge">
+                        <span className="map-card__active-dot" />
+                        Active
                       </div>
                     )}
+
                     {/* Thumbnail */}
-                    <div
-                      style={{
-                        position: 'relative',
-                        height: 120,
-                        background: 'var(--color-surface-alt)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '2.5rem',
-                        color: 'var(--color-text-muted)',
-                        overflow: 'hidden',
-                      }}
-                    >
+                    <div className="map-card__thumb">
                       {map.imageUrl ? (
                         <img
                           src={map.imageUrl}
                           alt={map.name}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          className="map-card__thumb-img"
                         />
                       ) : (
-                        <span style={{ opacity: 0.3 }}>🗺</span>
+                        <div className="map-card__thumb-placeholder">
+                          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity="0.25">
+                            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                            <line x1="9" y1="3" x2="9" y2="18" />
+                            <line x1="15" y1="6" x2="15" y2="21" />
+                          </svg>
+                        </div>
                       )}
+
+                      {/* Upload overlay */}
                       {uploadingMapId === map.id ? (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '0.25rem',
-                            background: 'rgba(0,0,0,0.65)',
-                            color: '#fff',
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: '50%',
-                              border: '2px solid #fff',
-                              borderTopColor: 'transparent',
-                              animation: 'rune-spin 0.8s linear infinite',
-                            }}
-                          />
-                          <span
-                            style={{
-                              fontSize: '0.65rem',
-                              fontFamily: 'var(--font-display)',
-                              letterSpacing: '0.1em',
-                            }}
-                          >
-                            Uploading…
-                          </span>
+                        <div className="map-card__upload-spinner">
+                          <div className="map-card__spinner" />
+                          <span>Uploading…</span>
                         </div>
                       ) : (
-                        <label
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '0.25rem',
-                            background: 'rgba(0,0,0,0)',
-                            color: 'transparent',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                          }}
-                          className="map-upload-label"
-                        >
-                          <span style={{ fontSize: '1.25rem' }}>📷</span>
-                          <span
-                            style={{
-                              fontSize: '0.65rem',
-                              fontFamily: 'var(--font-display)',
-                              letterSpacing: '0.1em',
-                            }}
-                          >
-                            Upload Image
-                          </span>
+                        <label className="map-card__upload-overlay map-upload-label" title="Upload map image">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                          </svg>
+                          <span>Upload</span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
@@ -1108,101 +1101,307 @@ export function CampaignPage() {
                         </label>
                       )}
                     </div>
+
                     {/* Info */}
-                    <div style={{ padding: '0.875rem 1rem' }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          justifyContent: 'space-between',
-                          gap: '0.5rem',
-                          marginBottom: '0.75rem',
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <p
-                            style={{
-                              fontFamily: 'var(--font-display)',
-                              fontSize: '0.9rem',
-                              fontWeight: 600,
-                              letterSpacing: '0.05em',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {map.name}
-                          </p>
-                          <p
-                            style={{
-                              fontSize: '0.68rem',
-                              color: 'var(--color-text-dim)',
-                              fontFamily: 'var(--font-display)',
-                              letterSpacing: '0.05em',
-                              marginTop: '0.15rem',
-                            }}
-                          >
-                            {map.gridWidth}×{map.gridHeight} · {map.gridType}
+                    <div className="map-card__body">
+                      <div className="map-card__name-row">
+                        <div className="map-card__name-col">
+                          <p className="map-card__name">{map.name}</p>
+                          <p className="map-card__meta">
+                            {map.gridWidth}×{map.gridHeight}
+                            <span className="map-card__meta-dot">·</span>
+                            {map.gridType}
                           </p>
                         </div>
                         <button
                           onClick={() => handleDeleteMap(map.id, map.name)}
                           disabled={deleteMapMutation.isPending}
                           title="Delete map"
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--color-text-dim)',
-                            fontSize: '0.75rem',
-                            padding: '0.2rem',
-                            transition: 'color 0.2s ease',
-                            flexShrink: 0,
-                          }}
-                          className="delete-btn"
+                          className="map-card__delete delete-btn"
+                          aria-label={`Delete ${map.name}`}
                         >
-                          ✕
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                          </svg>
                         </button>
                       </div>
+
                       {isActive ? (
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '0.4rem',
-                            borderRadius: 6,
-                            border: '1px solid rgba(124,92,191,0.4)',
-                            padding: '0.45rem',
-                            fontSize: '0.75rem',
-                            fontFamily: 'var(--font-display)',
-                            letterSpacing: '0.08em',
-                            color: 'var(--color-primary-hover)',
-                          }}
-                        >
-                          ✓ &nbsp;Active Map
+                        <div className="map-card__active-indicator">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                          Active Map
                         </div>
                       ) : (
                         <button
                           onClick={() => setActiveMapMutation.mutate(map.id)}
                           disabled={isSetting}
-                          className="btn-fantasy-ghost"
-                          style={{
-                            width: '100%',
-                            fontSize: '0.75rem',
-                            padding: '0.45rem',
-                            justifyContent: 'center',
-                          }}
+                          className="btn-fantasy-ghost map-card__set-active-btn"
                         >
-                          {isSetting ? 'Setting…' : '▶ Set as Active'}
+                          {isSetting ? 'Setting…' : 'Set as Active'}
                         </button>
                       )}
                     </div>
                   </div>
                 );
               })}
+
+              {/* Add map tile — always visible in grid */}
+              <button
+                onClick={() => setShowCreateMap(true)}
+                className="map-add-tile"
+                aria-label="Create new map"
+              >
+                <div className="map-add-tile__inner">
+                  <div className="map-add-tile__icon">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                      <line x1="9" y1="3" x2="9" y2="18" />
+                      <line x1="15" y1="6" x2="15" y2="21" />
+                    </svg>
+                    <div className="map-add-tile__plus">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                        <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </div>
+                  </div>
+                  <p className="map-add-tile__label">New Map</p>
+                </div>
+              </button>
             </div>
           )}
+        </section>
+      )}
+
+      {/* ── Import Content (DM only) ──────────────────────────────────────── */}
+      {isDM && (
+        <section className="animate-reveal-up delay-250" style={{ marginBottom: '2.5rem' }}>
+          <SectionTitle icon="⬡" title="Import 5etools Content" />
+
+          <div
+            style={{
+              background: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface-alt) 100%)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 12,
+              padding: '1.5rem 2rem',
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Top glow line */}
+            <div
+              aria-hidden
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 1,
+                background: 'linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent)',
+              }}
+            />
+
+            {/* Type selector */}
+            <div style={{ marginBottom: '1.25rem' }}>
+              <label
+                style={{
+                  display: 'block',
+                  fontFamily: 'var(--font-display)',
+                  fontSize: '0.72rem',
+                  letterSpacing: '0.15em',
+                  textTransform: 'uppercase',
+                  color: 'var(--color-text-dim)',
+                  marginBottom: '0.5rem',
+                }}
+              >
+                Content Type
+              </label>
+              <select
+                value={importType}
+                onChange={(e) => setImportType(e.target.value as 'monster' | 'item')}
+                className="fantasy-input"
+                style={{
+                  width: '100%',
+                  maxWidth: '20rem',
+                  padding: '0.5rem 0.75rem',
+                  fontSize: '0.88rem',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="monster">Bestiary (Monsters)</option>
+                <option value="item">Shop Items</option>
+              </select>
+            </div>
+
+            {/* File upload area */}
+            <div style={{ marginBottom: '1.25rem' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.75rem',
+                  padding: '2rem',
+                  border: `2px dashed ${importFile ? 'var(--color-gold)' : 'rgba(124,92,191,0.25)'}`,
+                  borderRadius: 10,
+                  background: importFile ? 'rgba(201,168,76,0.04)' : 'rgba(124,92,191,0.02)',
+                  cursor: 'pointer',
+                  transition: 'border-color 0.2s ease, background 0.2s ease',
+                }}
+              >
+                {importFile ? (
+                  <>
+                    <span style={{ fontSize: '1.5rem', opacity: 0.6 }}>📄</span>
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: '0.85rem',
+                        color: 'var(--color-gold)',
+                        letterSpacing: '0.05em',
+                      }}
+                    >
+                      {importFile.name}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        color: 'var(--color-text-dim)',
+                        fontFamily: 'var(--font-display)',
+                        letterSpacing: '0.06em',
+                      }}
+                    >
+                      {(importFile.size / 1024).toFixed(1)} KB — Click to change
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: '0.85rem',
+                        color: 'var(--color-text-muted)',
+                        letterSpacing: '0.05em',
+                      }}
+                    >
+                      Drop a 5etools JSON file or click to browse
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        color: 'var(--color-text-dim)',
+                        fontFamily: 'var(--font-display)',
+                        letterSpacing: '0.06em',
+                      }}
+                    >
+                      Accepts .json files
+                    </span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setImportFile(file);
+                      setImportResult(null);
+                      setImportError(null);
+                    }
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+
+            {/* Import button */}
+            <button
+              onClick={handleImport}
+              disabled={!importFile || importing}
+              className="btn-fantasy"
+              style={{
+                fontSize: '0.82rem',
+                padding: '0.6rem 1.5rem',
+                opacity: !importFile || importing ? 0.5 : 1,
+              }}
+            >
+              {importing ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      border: '1.5px solid currentColor',
+                      borderTopColor: 'transparent',
+                      display: 'inline-block',
+                      animation: 'rune-spin 0.8s linear infinite',
+                    }}
+                  />
+                  Importing…
+                </span>
+              ) : (
+                'Import Content'
+              )}
+            </button>
+
+            {/* Result message */}
+            {importResult && (
+              <div
+                style={{
+                  marginTop: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  padding: '0.65rem 1rem',
+                  borderRadius: 8,
+                  background: 'rgba(61,184,122,0.08)',
+                  border: '1px solid rgba(61,184,122,0.3)',
+                  color: 'var(--color-success)',
+                  fontSize: '0.82rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                <span>✓</span>
+                <span>
+                  Imported {importResult.count} {importResult.type}
+                  {importResult.count !== 1 ? 's' : ''} successfully.
+                </span>
+              </div>
+            )}
+
+            {/* Error message */}
+            {importError && (
+              <div
+                style={{
+                  marginTop: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  padding: '0.65rem 1rem',
+                  borderRadius: 8,
+                  background: 'rgba(224,82,82,0.08)',
+                  border: '1px solid rgba(224,82,82,0.3)',
+                  color: 'var(--color-danger)',
+                  fontSize: '0.82rem',
+                  fontFamily: 'var(--font-display)',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                <span>✕</span>
+                <span>{importError}</span>
+              </div>
+            )}
+          </div>
         </section>
       )}
 

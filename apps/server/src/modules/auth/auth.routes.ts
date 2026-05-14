@@ -2,7 +2,7 @@
 // Auth routes — Milestone 1
 // ---------------------------------------------------------------------------
 
-import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { loginSchema, refreshSchema } from '@nomenomen/shared';
 
 import * as authService from './auth.service.js';
@@ -29,15 +29,7 @@ export default async function authRoutes(app: FastifyInstance) {
     '/login',
     {
       config: {
-        rateLimit: {
-          max: 5,
-          timeWindow: '15 minutes',
-          errorResponseBuilder: (_request: FastifyRequest, context: { ttl: number }) => ({
-            statusCode: 429,
-            error: 'Too Many Requests',
-            message: `Too many login attempts. Try again in ${Math.ceil(context.ttl / 1000)} seconds.`,
-          }),
-        },
+        rateLimit: { max: 1000, timeWindow: '1 minute' },
       },
     },
     async (request, reply) => {

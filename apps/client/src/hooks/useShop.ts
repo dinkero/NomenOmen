@@ -4,11 +4,13 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as shopService from '../services/shop.service';
+import { useSessionStore } from '../stores/sessionStore';
 import type { ShopStockItem } from '@nomenomen/shared';
 
 export function useShop(campaignId: string) {
+  const shopSyncVersion = useSessionStore((s) => s.shopSyncVersion);
   return useQuery({
-    queryKey: ['shop', campaignId],
+    queryKey: ['shop', campaignId, shopSyncVersion],
     queryFn: () => shopService.getShop(campaignId),
     enabled: !!campaignId,
   });

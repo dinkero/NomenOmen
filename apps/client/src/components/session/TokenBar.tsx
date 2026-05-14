@@ -71,6 +71,8 @@ export interface TokenBarProps {
   tokens: CanvasToken[];
   /** Called to remove a token from the map (for player "already placed" actions). */
   onRemoveToken: (tokenId: string) => void;
+  /** Called to place a player character token at the map center (click-to-place). */
+  onPlacePlayer?: (player: CampaignPlayer) => void;
   /** Whether a token creation is currently in-flight. */
   isCreating?: boolean;
 }
@@ -87,7 +89,7 @@ const TAB_LABELS: { id: BarTab; label: string }[] = [
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
+export function TokenBar({ players, tokens, onRemoveToken, onPlacePlayer, isCreating }: TokenBarProps) {
   const [activeTab, setActiveTab] = useState<BarTab>('creatures');
   const [search, setSearch] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -282,6 +284,8 @@ export function TokenBar({ players, tokens, onRemoveToken }: TokenBarProps) {
                       player={player}
                       tokens={tokens}
                       onRemoveToken={onRemoveToken}
+                      onPlacePlayer={onPlacePlayer}
+                      isCreating={isCreating}
                     />
                   ))
                 )}
@@ -397,11 +401,13 @@ interface PlayerTokenItemProps {
   player: CampaignPlayer;
   tokens: CanvasToken[];
   onRemoveToken: (tokenId: string) => void;
+  onPlacePlayer?: (player: CampaignPlayer) => void;
+  isCreating?: boolean;
 }
 
 const PLAYER_COLOR = '#5b8dd9';
 
-function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps) {
+function PlayerTokenItem({ player, tokens, onRemoveToken, onPlacePlayer, isCreating }: PlayerTokenItemProps) {
   const hasCharacter = Boolean(player.characterId);
   const existingToken = hasCharacter
     ? tokens.find((t) => t.characterId === player.characterId)
@@ -468,6 +474,14 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
 
   const isDraggable = hasCharacter && !existingToken;
 
+  const handleClick = useCallback(() => {
+    if (existingToken) {
+      onRemoveToken(existingToken.id);
+    } else if (hasCharacter && onPlacePlayer) {
+      onPlacePlayer(player);
+    }
+  }, [existingToken, hasCharacter, onRemoveToken, onPlacePlayer, player]);
+
   return (
     <div
       draggable={isDraggable}
@@ -476,8 +490,8 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
         !hasCharacter
           ? `${displayName} — No character assigned`
           : existingToken
-            ? `${displayName} — Already on map at (${existingToken.x}, ${existingToken.y}). Right-click to remove.`
-            : `${displayName} — Drag onto the map to place`
+            ? `${displayName} — On map at (${existingToken.x}, ${existingToken.y}). Click to remove.`
+            : `${displayName} — Drag onto map, or click to place at center`
       }
       className={`group flex flex-shrink-0 flex-col items-center gap-1 ${
         isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
@@ -537,6 +551,21 @@ function PlayerTokenItem({ player, tokens, onRemoveToken }: PlayerTokenItemProps
       >
         {displayName}
       </span>
+
+      {/* Place / Remove action button */}
+      {hasCharacter && (
+        <button
+          onClick={handleClick}
+          disabled={!existingToken && isCreating}
+          className={`rounded px-1.5 py-0.5 text-[9px] font-semibold transition-all ${
+            existingToken
+              ? 'border border-red-700/50 text-red-400 hover:bg-red-900/20'
+              : 'border border-[var(--color-primary)]/50 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 disabled:opacity-40 disabled:cursor-not-allowed'
+          }`}
+        >
+          {existingToken ? '✕' : '+'}
+        </button>
+      )}
     </div>
   );
 }

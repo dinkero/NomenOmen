@@ -143,6 +143,7 @@ export type OverlayPanelId =
   | 'maps' // Map switcher (DM only)
   | 'tokens' // Token spawner/manager (DM only)
   | 'grid' // Grid settings (DM only)
+  | 'bestiary' // Bestiary/monster browser (DM only)
   | 'shop'; // Item shop (all users — DM manages, players buy)
 
 // ── Session context shared across sub-components ─────────────────────────────

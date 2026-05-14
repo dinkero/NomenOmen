@@ -82,6 +82,7 @@ import { MapCanvas } from '../components/map/MapCanvas';
 import type { CanvasToken } from '../components/map/types';
 import type {
   MapToken,
+  CampaignPlayer,
   CreateTokenInput,
   UpdateTokenInput,
   TokenType,
@@ -859,6 +860,44 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   );
 
   /**
+   * Called by the TokenBar "Place" button when the DM clicks to place a
+   * player character token at a default grid position (center of the map).
+   * Passes the player's portrait URL so the token renders with their image.
+   */
+  const handlePlacePlayer = useCallback(
+    (player: CampaignPlayer) => {
+      if (!player.characterId) return;
+
+      const gridWidth = data?.map?.gridWidth ?? 30;
+      const gridHeight = data?.map?.gridHeight ?? 30;
+      const centerX = Math.floor(gridWidth / 2);
+      const centerY = Math.floor(gridHeight / 2);
+
+      const input: CreateTokenInput = {
+        characterId: player.characterId,
+        tokenType: 'character',
+        label: player.characterName ?? player.username ?? 'Player',
+        x: centerX,
+        y: centerY,
+        width: 1,
+        height: 1,
+      };
+
+      // Include portrait URL if available
+      if (player.portraitUrl) {
+        input.imageUrl = player.portraitUrl;
+      }
+
+      if (import.meta.env.DEV) {
+        console.debug('[MapPage] handlePlacePlayer', { player: player.username, input });
+      }
+
+      createTokenMutation.mutate(input);
+    },
+    [createTokenMutation, data?.map?.gridWidth, data?.map?.gridHeight],
+  );
+
+  /**
    * Called by DmTokenEditPanel when the DM edits token properties.
    *
    * Flow:
@@ -912,8 +951,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const [activeTool, setActiveTool] = useState<DmTool>('select');
   // Players also need a limited tool mode (ping only)
   const [playerActiveTool, setPlayerActiveTool] = useState<'select' | 'ping'>('select');
-  // DM bestiary panel
-  const [showBestiary, setShowBestiary] = useState(false);
+  // DM bestiary panel open state is now driven by openPanels ('bestiary')
 
   // 'P' key toggles player ping mode (non-DM only)
   useEffect(() => {
@@ -1500,14 +1538,16 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     setOpenPanels((prev) => {
       const next = new Set(prev);
 
-      // Tokens and Grid are mutually exclusive in the top bar tool cluster.
-      if (id === 'tokens' || id === 'grid') {
-        const other = id === 'tokens' ? 'grid' : 'tokens';
+      // Tokens, Grid, and Bestiary are mutually exclusive in the top bar tool cluster.
+      const topBarTrays: OverlayPanelId[] = ['tokens', 'grid', 'bestiary'];
+      if (topBarTrays.includes(id)) {
         if (next.has(id)) {
           next.delete(id);
         } else {
           next.add(id);
-          next.delete(other);
+          for (const other of topBarTrays) {
+            if (other !== id) next.delete(other);
+          }
         }
         return next;
       }
@@ -2144,6 +2184,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
               players={campaignQuery.data?.players ?? []}
               tokens={tokens}
               onRemoveToken={(tokenId) => deleteTokenMutation.mutate(tokenId)}
+              onPlacePlayer={handlePlacePlayer}
               isCreating={createTokenMutation.isPending}
             />
           }
@@ -2168,6 +2209,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             tokenCount: tokens.length,
             gridEditing: gridPanelOpen,
           }}
+          onLongRestAll={emitLongRest}
+          onShortRestAll={emitShortRest}
+          bestiaryPanel={
+            <DmBestiaryPanel
+              onClose={() => handleClosePanel('bestiary')}
+            />
+          }
         />
       ) : null}
 
@@ -2213,9 +2261,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
           <DmToolbar
             activeTool={activeTool}
             onToolChange={handleToolChange}
-            onLongRestAll={emitLongRest}
-            onShortRestAll={emitShortRest}
-            onOpenBestiary={() => setShowBestiary((v) => !v)}
           />
 
           {/* Token edit panel — appears when a token is selected */}
@@ -2231,15 +2276,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             tokenHp={selectedToken ? tokenHpMap[selectedToken.id] : undefined}
             onUpdateTokenHp={handleUpdateTokenHp}
           />
-
-          {/* Bestiary panel — opened by DmToolbar bestiary button */}
-          {showBestiary && (
-            <div className="dm-bestiary-overlay">
-              <DmBestiaryPanel
-                onClose={() => setShowBestiary(false)}
-              />
-            </div>
-          )}
 
           {/* Fog tool panel — opens when the ☁ Fog tool is active */}
           {activeTool === 'fog' && (

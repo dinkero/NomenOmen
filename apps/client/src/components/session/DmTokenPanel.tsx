@@ -84,7 +84,7 @@ export function DmTokenPanel({
     (player: CampaignPlayer) => {
       // Guard: should only be called when characterId is set (button is disabled otherwise)
       if (!player.characterId) return;
-      onCreateToken({
+      const input: CreateTokenInput = {
         characterId: player.characterId,
         tokenType: 'character',
         label: player.characterName ?? player.username ?? 'Player',
@@ -92,7 +92,12 @@ export function DmTokenPanel({
         y: 5,
         width: 1,
         height: 1,
-      });
+      };
+      // Include portrait URL so the token renders with the player's image
+      if (player.portraitUrl) {
+        input.imageUrl = player.portraitUrl;
+      }
+      onCreateToken(input);
     },
     [onCreateToken],
   );

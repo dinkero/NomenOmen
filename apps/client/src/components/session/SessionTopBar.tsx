@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   type CSSProperties,
   type ReactNode,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { useNavigate } from 'react-router';
 import type { SessionInfo, OverlayPanelId } from './types';
@@ -46,6 +47,12 @@ interface SessionTopBarProps {
   onSessionStart?: () => void;
   /** DM callback: end the game session. */
   onSessionEnd?: () => void;
+  /** DM callback: trigger Long Rest for all characters. */
+  onLongRestAll?: () => void;
+  /** DM callback: trigger Short Rest for all characters. */
+  onShortRestAll?: () => void;
+  /** Bestiary panel content — rendered in a tray below the top bar. */
+  bestiaryPanel?: ReactNode;
 }
 
 function MapIcon() {
@@ -141,6 +148,100 @@ function GridIconTop() {
   );
 }
 
+/** Moon icon for Long Rest */
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
+}
+
+/** Campfire icon for Short Rest */
+function CampfireIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <path d="M12 2C10 5 8 7 8 10a4 4 0 0 0 8 0c0-3-2-5-4-8z" />
+      <path d="M4 20h16" />
+      <path d="M8 20l2-6" />
+      <path d="M16 20l-2-6" />
+      <path d="M12 14v6" />
+    </svg>
+  );
+}
+
+/** Skull icon for Bestiary */
+function BestiaryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+      <circle cx="12" cy="10" r="5" />
+      <path d="M9 15v3h6v-3" />
+      <path d="M10 10h.01M14 10h.01" />
+      <path d="M10 13s.5 1 2 1 2-1 2-1" />
+    </svg>
+  );
+}
+
+// ── Rest Confirm Modal ────────────────────────────────────────────────────────
+
+type RestType = 'long' | 'short';
+
+interface RestConfirmProps {
+  type: RestType;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+function RestConfirmModal({ type, onConfirm, onCancel }: RestConfirmProps) {
+  const isLong = type === 'long';
+  return (
+    <div className="dm-rest-modal-overlay">
+      <div className="dm-rest-modal">
+        <div className="dm-rest-modal-icon" style={{ color: isLong ? '#818cf8' : '#f97316' }}>
+          {isLong ? <MoonIcon /> : <CampfireIcon />}
+        </div>
+        <h3 className="dm-rest-modal-title">
+          {isLong ? 'Long Rest (All)' : 'Short Rest (All)'}
+        </h3>
+        <div className="dm-rest-modal-effects">
+          {isLong ? (
+            <ul>
+              <li>HP fully restored to maximum</li>
+              <li>All spell slots restored</li>
+              <li>All class resources recharged</li>
+              <li>Long-rest features recharged</li>
+              <li>Death saving throws reset</li>
+            </ul>
+          ) : (
+            <ul>
+              <li>Short-rest resources recharged</li>
+              <li>Warlock pact slots restored</li>
+              <li>Short-rest features recharged</li>
+              <li>HP recovery requires spending hit dice</li>
+            </ul>
+          )}
+        </div>
+        <p className="dm-rest-modal-note">
+          This applies to all player characters in the campaign.
+        </p>
+        <div className="dm-rest-modal-actions">
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="dm-rest-modal-confirm"
+            style={{ background: isLong ? 'rgba(129,140,248,0.2)' : 'rgba(249,115,22,0.2)', borderColor: isLong ? '#818cf8' : '#f97316', color: isLong ? '#818cf8' : '#f97316' }}
+          >
+            Confirm {isLong ? 'Long' : 'Short'} Rest
+          </button>
+          <button type="button" onClick={onCancel} className="dm-rest-modal-cancel">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SessionTopBar({
   session,
   maps,
@@ -155,6 +256,9 @@ export function SessionTopBar({
   sessionStartedAt,
   onSessionStart,
   onSessionEnd,
+  onLongRestAll,
+  onShortRestAll,
+  bestiaryPanel,
 }: SessionTopBarProps) {
   const navigate = useNavigate();
   const [pulse, setPulse] = useState(false);
@@ -163,11 +267,21 @@ export function SessionTopBar({
   const headerRef = useRef<HTMLElement | null>(null);
   const tokenBtnRef = useRef<HTMLButtonElement | null>(null);
   const gridBtnRef = useRef<HTMLButtonElement | null>(null);
+  const bestiaryBtnRef = useRef<HTMLButtonElement | null>(null);
   const [tokenTrayLeft, setTokenTrayLeft] = useState<number | null>(null);
   const [gridTrayLeft, setGridTrayLeft] = useState<number | null>(null);
+  const [bestiaryTrayLeft, setBestiaryTrayLeft] = useState<number | null>(null);
+  const [restConfirm, setRestConfirm] = useState<RestType | null>(null);
+
+  const handleRestConfirm = () => {
+    if (restConfirm === 'long') onLongRestAll?.();
+    else if (restConfirm === 'short') onShortRestAll?.();
+    setRestConfirm(null);
+  };
 
   const tokensOpen = !!(session.isDm && openPanels?.has('tokens') && tokenPanel);
   const gridOpen = !!(session.isDm && openPanels?.has('grid') && gridPanel);
+  const bestiaryOpen = !!(session.isDm && openPanels?.has('bestiary') && bestiaryPanel);
 
   // Subtle online pulse every 4s
   useEffect(() => {
@@ -193,20 +307,23 @@ export function SessionTopBar({
       if (!headerRect) {
         setTokenTrayLeft(null);
         setGridTrayLeft(null);
+        setBestiaryTrayLeft(null);
         return;
       }
 
       const tokenRect = tokenBtnRef.current?.getBoundingClientRect();
       const gridRect = gridBtnRef.current?.getBoundingClientRect();
+      const bestiaryRect = bestiaryBtnRef.current?.getBoundingClientRect();
 
       setTokenTrayLeft(tokenRect ? tokenRect.left + tokenRect.width / 2 - headerRect.left : null);
       setGridTrayLeft(gridRect ? gridRect.left + gridRect.width / 2 - headerRect.left : null);
+      setBestiaryTrayLeft(bestiaryRect ? bestiaryRect.left + bestiaryRect.width / 2 - headerRect.left : null);
     };
 
     updateTrayAnchors();
     window.addEventListener('resize', updateTrayAnchors);
     return () => window.removeEventListener('resize', updateTrayAnchors);
-  }, [tokensOpen, gridOpen, openPanels]);
+  }, [tokensOpen, gridOpen, bestiaryOpen, openPanels]);
 
   return (
     <header ref={headerRef} className="session-topbar">
@@ -307,7 +424,59 @@ export function SessionTopBar({
             <GridIconTop />
             <span className="hidden sm:inline">Grid</span>
           </button>
+
+          {/* ── DM action buttons (bestiary, rests) ─────────────── */}
+          {bestiaryPanel && onTogglePanel && (
+            <button
+              ref={bestiaryBtnRef}
+              onClick={() => onTogglePanel('bestiary')}
+              title={`${bestiaryOpen ? 'Close' : 'Open'} Bestiary`}
+              aria-pressed={bestiaryOpen}
+              className={`session-topbar-tool-btn ${bestiaryOpen ? 'session-topbar-tool-btn--active' : ''}`}
+              style={
+                bestiaryOpen
+                  ? ({ '--tool-color': '#e05252' } as CSSProperties)
+                  : ({ '--tool-color': '#e05252' } as CSSProperties)
+              }
+            >
+              <BestiaryIcon />
+              <span className="hidden sm:inline">Bestiary</span>
+            </button>
+          )}
+
+          {onShortRestAll && (
+            <button
+              onClick={() => setRestConfirm('short')}
+              title="Short Rest — restore short-rest resources for all characters"
+              className="session-topbar-tool-btn"
+              style={{ '--tool-color': '#f97316' } as CSSProperties}
+            >
+              <CampfireIcon />
+              <span className="hidden sm:inline">Short Rest</span>
+            </button>
+          )}
+
+          {onLongRestAll && (
+            <button
+              onClick={() => setRestConfirm('long')}
+              title="Long Rest — fully restore all characters"
+              className="session-topbar-tool-btn"
+              style={{ '--tool-color': '#818cf8' } as CSSProperties}
+            >
+              <MoonIcon />
+              <span className="hidden sm:inline">Long Rest</span>
+            </button>
+          )}
         </div>
+      )}
+
+      {/* Rest confirmation modal */}
+      {restConfirm && (
+        <RestConfirmModal
+          type={restConfirm}
+          onConfirm={handleRestConfirm}
+          onCancel={() => setRestConfirm(null)}
+        />
       )}
 
       {tokensOpen && (
@@ -328,6 +497,17 @@ export function SessionTopBar({
             style={gridTrayLeft !== null ? { left: `${gridTrayLeft}px` } : undefined}
           >
             {gridPanel}
+          </div>
+        </div>
+      )}
+
+      {bestiaryOpen && (
+        <div className="session-topbar-bestiary-tray">
+          <div
+            className="session-topbar-bestiary-tray-anchor"
+            style={bestiaryTrayLeft !== null ? { left: `${bestiaryTrayLeft}px` } : undefined}
+          >
+            {bestiaryPanel}
           </div>
         </div>
       )}
