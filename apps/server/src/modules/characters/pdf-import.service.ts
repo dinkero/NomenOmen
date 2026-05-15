@@ -196,14 +196,67 @@ function extractIntField(text: string, pattern: RegExp): number | null {
 }
 
 function extractAbilityScores(text: string): ParsedCharacterPreview['abilityScores'] {
-  return {
-    strength: extractIntField(text, /strength[\s:]+(\d+)/i),
-    dexterity: extractIntField(text, /dexterity[\s:]+(\d+)/i),
-    constitution: extractIntField(text, /constitution[\s:]+(\d+)/i),
-    intelligence: extractIntField(text, /intelligence[\s:]+(\d+)/i),
-    wisdom: extractIntField(text, /wisdom[\s:]+(\d+)/i),
-    charisma: extractIntField(text, /charisma[\s:]+(\d+)/i),
+  // Try full names first, then abbreviations (STR 18, DEX 14, etc.)
+  const byName = (name: string, abbr: string): number | null => {
+    return (
+      extractIntField(text, new RegExp(`${name}[\\s:]+?(\\d+)`, 'i')) ??
+      extractIntField(text, new RegExp(`${abbr}[\\s:]+?(\\d+)`, 'i'))
+    );
   };
+
+  return {
+    strength: byName('strength', 'str'),
+    dexterity: byName('dexterity', 'dex'),
+    constitution: byName('constitution', 'con'),
+    intelligence: byName('intelligence', 'int'),
+    wisdom: byName('wisdom', 'wis'),
+    charisma: byName('charisma', 'cha'),
+  };
+}
+
+/**
+ * Extract speed from raw text.
+ */
+function extractSpeed(text: string): number | null {
+  // "Speed: 30 ft" or "Speed 30" or "30 ft."
+  const match = text.match(/speed[\s:]+?(\d+)\s*(?:ft|feet)?/i);
+  return match?.[1] ? parseInt(match[1], 10) : null;
+}
+
+/**
+ * Extract saving throw proficiencies from raw text.
+ */
+function extractSaveProficiencies(text: string): ParsedCharacterPreview['saveProficiencies'] {
+  // Look for patterns like "Saving Throws: STR +5, CON +3"
+  const savesMatch = text.match(
+    /saving\s+throws?[\s:]+([^\n]+)/i,
+  );
+  const savesLine = savesMatch?.[1]?.toLowerCase() ?? '';
+
+  return {
+    strength: /\bstr\b/.test(savesLine) || /\bstrength\b/.test(savesLine),
+    dexterity: /\bdex\b/.test(savesLine) || /\bdexterity\b/.test(savesLine),
+    constitution: /\bcon\b/.test(savesLine) || /\bconstitution\b/.test(savesLine),
+    intelligence: /\bint\b/.test(savesLine) || /\bintelligence\b/.test(savesLine),
+    wisdom: /\bwis\b/.test(savesLine) || /\bwisdom\b/.test(savesLine),
+    charisma: /\bcha\b/.test(savesLine) || /\bcharisma\b/.test(savesLine),
+  };
+}
+
+/**
+ * Extract proficiency bonus from raw text.
+ */
+function extractProficiencyBonus(text: string): number | null {
+  const match = text.match(/proficiency\s+bonus[\s:]+?\+?(\d+)/i);
+  return match?.[1] ? parseInt(match[1], 10) : null;
+}
+
+/**
+ * Extract initiative bonus from raw text.
+ */
+function extractInitiativeBonus(text: string): number | null {
+  const match = text.match(/initiative[\s:]+?([+-]?\d+)/i);
+  return match?.[1] ? parseInt(match[1], 10) : null;
 }
 
 /**
@@ -279,6 +332,13 @@ export function parseCharacterSheetText(text: string, fileName: string): ParsedC
     warnings.push(`Could not extract ability scores: ${missingAbilities.join(', ')}`);
   }
 
+  const speed = extractSpeed(text);
+  if (!speed) warnings.push('Could not extract speed from PDF');
+
+  const saveProficiencies = extractSaveProficiencies(text);
+  const proficiencyBonus = extractProficiencyBonus(text);
+  const initiativeBonus = extractInitiativeBonus(text);
+
   const preview: ParsedCharacterPreview = {
     name,
     race,
@@ -289,18 +349,11 @@ export function parseCharacterSheetText(text: string, fileName: string): ParsedC
     experiencePoints,
     hitPointsMax,
     armorClass,
-    speed: null,
-    proficiencyBonus: null,
-    initiativeBonus: null,
+    speed,
+    proficiencyBonus,
+    initiativeBonus,
     abilityScores,
-    saveProficiencies: {
-      strength: false,
-      dexterity: false,
-      constitution: false,
-      intelligence: false,
-      wisdom: false,
-      charisma: false,
-    },
+    saveProficiencies,
     skillProficiencies: [],
     spells: [],
     features: [],
@@ -323,6 +376,77 @@ export function parseCharacterSheetText(text: string, fileName: string): ParsedC
   }
 
   return preview;
+}
+
+/**
+ * D&D Beyond skill field mapping.
+ * D&D Beyond PDF fields use patterns like "Skill Prof Acrobatics" for proficiency
+ * checkmarks and "Skill Mod Acrobatics" for the modifier value.
+ * Proficiency is indicated by a bullet "•" in the prof field.
+ */
+const DNDBEYOND_SKILL_MAP: Record<string, string> = {
+  Acrobatics: 'Acrobatics',
+  'Animal Handling': 'Animal_Handling',
+  'AnimalHandling': 'Animal_Handling',
+  Arcana: 'Arcana',
+  Athletics: 'Athletics',
+  Deception: 'Deception',
+  History: 'History',
+  Insight: 'Insight',
+  Intimidation: 'Intimidation',
+  Investigation: 'Investigation',
+  Medicine: 'Medicine',
+  Nature: 'Nature',
+  Perception: 'Perception',
+  Performance: 'Performance',
+  Persuasion: 'Persuasion',
+  Religion: 'Religion',
+  'Sleight of Hand': 'Sleight_of_Hand',
+  'SleightofHand': 'Sleight_of_Hand',
+  Stealth: 'Stealth',
+  Survival: 'Survival',
+};
+
+/**
+ * Extract skill proficiencies from D&D Beyond AcroForm fields.
+ * D&D Beyond PDFs typically store skills as:
+ * - "SkillName Prof" = "•" when proficient
+ * - "SkillName" = modifier value (e.g. "+3")
+ * Various naming conventions are tried.
+ */
+function extractSkillsFromFields(fields: Map<string, string>): ParsedSkillProficiency[] {
+  const skills: ParsedSkillProficiency[] = [];
+
+  for (const [displayName, canonical] of Object.entries(DNDBEYOND_SKILL_MAP)) {
+    // Try common D&D Beyond field patterns for proficiency markers
+    const profPatterns = [
+      `${displayName}Prof`,
+      `${displayName} Prof`,
+      `Skill Prof ${displayName}`,
+      `Prof ${displayName}`,
+    ];
+
+    let proficient = false;
+    let expertise = false;
+
+    for (const pattern of profPatterns) {
+      const val = fields.get(pattern)?.trim();
+      if (val === '•' || val === '●' || val === 'x' || val === 'X' || val === '✓') {
+        proficient = true;
+      }
+      // Check for expertise marker (double bullet or E)
+      if (val === '••' || val === 'E' || val === '✦') {
+        proficient = true;
+        expertise = true;
+      }
+    }
+
+    if (proficient) {
+      skills.push({ skillName: canonical, proficient: true, expertise });
+    }
+  }
+
+  return skills;
 }
 
 // ── Job lifecycle ──────────────────────────────────────────────────────────
@@ -606,7 +730,7 @@ export async function createImportJobFromFields(
         charisma: cha,
       },
       saveProficiencies,
-      skillProficiencies: [], // D&D Beyond PDF skill extraction not yet implemented
+      skillProficiencies: extractSkillsFromFields(fields),
       spells,
       features,
       items,

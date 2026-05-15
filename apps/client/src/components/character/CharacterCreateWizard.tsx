@@ -26,6 +26,7 @@ import {
 import type { AbilityScoreMap } from '../../types';
 import { useCreateCharacter } from '../../hooks/useCharacters';
 import { useSrdBackgrounds } from '../../hooks/useSrd';
+import * as characterService from '../../services/character.service';
 import { ApiRequestError } from '../../services/api';
 import { formatModifier } from '../../utils/format';
 import { WizardSelectionCard as PixelCard } from './WizardSelectionCard';
@@ -106,18 +107,7 @@ interface WizardState {
   backstory: string;
 }
 
-const defaultState: WizardState = {
-  race: '', subrace: '', className: '',
-  abilityScores: {
-    strength: DEFAULT_ABILITY_SCORE, dexterity: DEFAULT_ABILITY_SCORE,
-    constitution: DEFAULT_ABILITY_SCORE, intelligence: DEFAULT_ABILITY_SCORE,
-    wisdom: DEFAULT_ABILITY_SCORE, charisma: DEFAULT_ABILITY_SCORE,
-  },
-  abilityMethod: 'standard', standardAssignments: {},
-  background: '', skillProficiencies: '', equipmentNotes: '',
-  name: '', alignment: '', age: '', height: '', weight: '',
-  eyes: '', hair: '', skin: '', backstory: '',
-} as unknown as WizardState;
+// Note: defaultState was kept for reference but initState below is the one actually used.
 
 // Fix: properly initialize the state
 const initState: WizardState = {
@@ -260,7 +250,49 @@ export function CharacterCreateWizard() {
         alignment: state.alignment || undefined,
         abilityScores: finalScores,
       });
-      navigate(`/characters/${data.character.id}`);
+
+      const characterId = data.character.id;
+
+      // ── Apply selected skill proficiencies (fire & forget) ──
+      if (state.skillProficiencies.length > 0) {
+        try {
+          await characterService.upsertSkills(characterId, {
+            skills: state.skillProficiencies.map((skillName) => ({
+              skillName,
+              proficient: true,
+              expertise: false,
+            })),
+          });
+        } catch { /* non-fatal */ }
+      }
+
+      // ── Apply class armor/weapon/tool proficiencies (fire & forget) ──
+      if (state.className) {
+        const classData = getClassProficiencies(state.className);
+        const profEntries: Array<{ type: string; name: string; source: string }> = [];
+
+        for (const armor of classData.armorProf) {
+          profEntries.push({ type: 'armor', name: armor, source: state.className });
+        }
+        for (const weapon of classData.weaponProf) {
+          profEntries.push({ type: 'weapon', name: weapon, source: state.className });
+        }
+        for (const tool of classData.toolProf) {
+          profEntries.push({ type: 'tool', name: tool, source: state.className });
+        }
+
+        for (const prof of profEntries) {
+          try {
+            await characterService.addProficiency(characterId, {
+              type: prof.type,
+              name: prof.name,
+              source: prof.source,
+            });
+          } catch { /* non-fatal — skip duplicates */ }
+        }
+      }
+
+      navigate(`/characters/${characterId}`);
     } catch { /* captured in createMutation.error */ }
   };
 

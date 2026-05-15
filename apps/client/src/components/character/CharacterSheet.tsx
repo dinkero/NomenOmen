@@ -13,6 +13,10 @@ import {
   CURRENCY_ABBREVIATIONS,
   abilityModifier,
   skillBonus,
+  getClassProficiencies,
+  spellSaveDC,
+  spellAttackBonus,
+  passiveScore,
 } from '@nomenomen/shared';
 import type {
   Character,
@@ -1558,8 +1562,50 @@ function SkillsPanel({
     upsertSkillsMutation.mutate({ skills: updatedSkills } as UpsertSkillsInput);
   };
 
+  // Compute passive perception
+  const perceptionEntry = skillMap['Perception'];
+  const perceptionProficient = perceptionEntry?.proficient ?? false;
+  const perceptionExpertise = perceptionEntry?.expertise ?? false;
+  const perceptionBase = abilityModifier(scores['wisdom'] ?? 10);
+  const perceptionBonus = perceptionExpertise
+    ? perceptionBase + proficiencyBonus * 2
+    : perceptionProficient
+      ? perceptionBase + proficiencyBonus
+      : perceptionBase;
+  const passivePerception = passiveScore(perceptionBonus);
+
   return (
     <PanelSection title="Skills" icon="◈">
+      {/* Passive Perception */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.75rem',
+        marginBottom: '0.75rem',
+        padding: '0.5rem 0.75rem',
+        background: 'var(--color-bg)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 6,
+      }}>
+        <span style={{
+          fontSize: '0.62rem',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '0.12em',
+          textTransform: 'uppercase',
+          color: 'var(--color-text-dim)',
+        }}>
+          Passive Perception
+        </span>
+        <span style={{
+          fontSize: '0.95rem',
+          fontWeight: 700,
+          fontFamily: 'var(--font-display)',
+          color: 'var(--color-gold)',
+        }}>
+          {passivePerception}
+        </span>
+      </div>
+
       <p
         style={{
           marginBottom: '0.5rem',
@@ -2421,8 +2467,66 @@ function SpellsPanel({
     .map(Number)
     .sort((a, b) => a - b);
 
+  // ── Compute spellcasting stats ──
+  const primaryClass = classes.find((c) => c.isPrimary) ?? classes[0];
+  const classData = primaryClass ? getClassProficiencies(primaryClass.className) : null;
+  const scAbility = classData?.spellProgression !== 'none'
+    ? (() => {
+        // Determine spellcasting ability from class data
+        const SPELLCASTING_ABILITIES: Record<string, string> = {
+          Bard: 'charisma', Cleric: 'wisdom', Druid: 'wisdom', Paladin: 'charisma',
+          Ranger: 'wisdom', Sorcerer: 'charisma', Warlock: 'charisma', Wizard: 'intelligence',
+          Artificer: 'intelligence',
+        };
+        return SPELLCASTING_ABILITIES[primaryClass?.className ?? ''];
+      })()
+    : undefined;
+  const scAbilityScore = scAbility
+    ? abilityScores[scAbility as keyof typeof abilityScores] as number
+    : undefined;
+
   return (
     <div>
+      {/* Spellcasting info bar */}
+      {scAbility && scAbilityScore !== undefined && (
+        <div style={{
+          display: 'flex',
+          gap: '1.5rem',
+          marginBottom: '1rem',
+          padding: '0.75rem 1rem',
+          background: 'var(--color-bg)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 6,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}>
+          <div>
+            <div style={{ fontSize: '0.58rem', fontFamily: 'var(--font-display)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-text-dim)', marginBottom: 2 }}>
+              Spellcasting Ability
+            </div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text)', fontFamily: 'var(--font-display)', textTransform: 'capitalize' }}>
+              {scAbility.slice(0, 3).toUpperCase()}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.58rem', fontFamily: 'var(--font-display)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-text-dim)', marginBottom: 2 }}>
+              Spell Save DC
+            </div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-gold)', fontFamily: 'var(--font-display)' }}>
+              {spellSaveDC(scAbilityScore, proficiencyBonus)}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.58rem', fontFamily: 'var(--font-display)', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-text-dim)', marginBottom: 2 }}>
+              Spell Attack
+            </div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-primary-hover)', fontFamily: 'var(--font-display)' }}>
+              +{spellAttackBonus(scAbilityScore, proficiencyBonus)}
+            </div>
+          </div>
+        </div>
+      )}
+
       {spellSlots.length > 0 && (
         <PanelSection title="Spell Slots" icon="✦">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>

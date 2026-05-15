@@ -3,15 +3,27 @@
  * Handles all entry types recursively and strips {@tag} markup.
  */
 export function entriesToText(entries: unknown[], depth = 0): string {
+  // Guard against null/undefined/non-array input
+  if (!entries || !Array.isArray(entries)) return '';
+
   const parts: string[] = [];
 
   for (const entry of entries) {
+    if (entry === null || entry === undefined) {
+      continue;
+    }
+
+    if (typeof entry === 'number' || typeof entry === 'boolean') {
+      parts.push(String(entry));
+      continue;
+    }
+
     if (typeof entry === 'string') {
       parts.push(stripTags(entry));
       continue;
     }
 
-    if (typeof entry !== 'object' || entry === null) {
+    if (typeof entry !== 'object') {
       continue;
     }
 
@@ -220,6 +232,23 @@ export function entriesToText(entries: unknown[], depth = 0): string {
         // Skip complex visual structures
         break;
 
+      case 'abilityGeneric': {
+        const name = e['name'] as string | undefined;
+        const text = e['text'] as string | undefined;
+        const textParts: string[] = [];
+        if (name) textParts.push(name);
+        if (text) textParts.push(stripTags(text));
+        const subEntries = (e['entries'] as unknown[] | undefined) ?? [];
+        if (subEntries.length > 0) textParts.push(entriesToText(subEntries, depth + 1));
+        if (textParts.length > 0) parts.push(textParts.join(': '));
+        break;
+      }
+
+      case 'statblock':
+      case 'statblockInline':
+        // Skip stat blocks (they reference other entities)
+        break;
+
       default: {
         // Fallback: try to extract any text or entries we can
         if (e['entries'] && Array.isArray(e['entries'])) {
@@ -248,14 +277,18 @@ export function entriesToText(entries: unknown[], depth = 0): string {
  *   {@item Longsword} → "Longsword"
  */
 export function stripTags(text: string): string {
+  if (!text || typeof text !== 'string') return '';
   // Process tags iteratively until no more remain (handles nesting)
   let result = text;
   let prev = '';
-  while (prev !== result) {
+  let iterations = 0;
+  const maxIterations = 20; // prevent infinite loops with malformed tags
+  while (prev !== result && iterations < maxIterations) {
     prev = result;
     result = result.replace(/\{@(\w+)\s*([^}]*)\}/g, (_match, tag: string, content: string) => {
       return resolveTag(tag.toLowerCase(), content.trim());
     });
+    iterations++;
   }
   return result;
 }

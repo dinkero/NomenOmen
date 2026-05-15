@@ -180,10 +180,12 @@ function parseTraitList(
   traits?: Array<FivetoolsMonsterTrait | FivetoolsMonsterAction>
 ): Array<{ name: string; text: string }> | undefined {
   if (!traits || traits.length === 0) return undefined;
-  const result = traits.map((t) => ({
-    name: t.name,
-    text: entriesToText(t.entries as unknown[]),
-  }));
+  const result = traits
+    .filter((t) => t && t.name)
+    .map((t) => ({
+      name: t.name ?? 'Unknown',
+      text: entriesToText((t.entries ?? []) as unknown[]),
+    }));
   return result.length > 0 ? result : undefined;
 }
 

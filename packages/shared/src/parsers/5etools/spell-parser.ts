@@ -62,15 +62,21 @@ function parseCastingTime(time?: Array<{ number: number; unit: string }>): strin
 function parseRange(range?: { type: string; distance?: { type: string; amount?: number } }): string {
   if (!range) return 'Unknown';
 
-  const type = range.type.toLowerCase();
+  const type = range.type?.toLowerCase() ?? '';
 
   switch (type) {
     case 'self':
+      // "Self" with no distance is just "Self"
+      // With distance, it describes a radius/area emanating from self
       if (range.distance) {
         const dist = range.distance;
-        const distType = dist.type.toLowerCase();
-        const shape = distType === 'feet' ? `${dist.amount ?? 0}-foot` : `${dist.amount ?? ''} ${dist.type}`;
-        return `Self (${shape} ${distType === 'cube' ? 'cube' : distType === 'cone' ? 'cone' : distType === 'sphere' ? 'sphere' : distType === 'hemisphere' ? 'hemisphere' : distType === 'line' ? 'line' : 'radius'})`;
+        const amount = dist.amount ?? 0;
+        const distType = dist.type?.toLowerCase() ?? '';
+        // 5etools uses distance.type to describe the unit (feet/miles) for point distances,
+        // but for self-area, distance is just the size. Format: "Self (X-foot radius)"
+        if (distType === 'feet') return `Self (${amount}-foot radius)`;
+        if (distType === 'miles') return `Self (${amount}-mile radius)`;
+        return `Self (${amount} ${dist.type})`;
       }
       return 'Self';
     case 'touch':
@@ -84,7 +90,7 @@ function parseRange(range?: { type: string; distance?: { type: string; amount?: 
     case 'point': {
       const dist = range.distance;
       if (!dist) return 'Unknown';
-      const distType = dist.type.toLowerCase();
+      const distType = dist.type?.toLowerCase() ?? '';
       if (distType === 'feet') return `${dist.amount ?? 0} feet`;
       if (distType === 'miles') return dist.amount === 1 ? '1 mile' : `${dist.amount ?? 0} miles`;
       return `${dist.amount ?? 0} ${dist.type}`;
@@ -96,18 +102,25 @@ function parseRange(range?: { type: string; distance?: { type: string; amount?: 
     case 'hemisphere':
     case 'cylinder': {
       const dist = range.distance;
-      if (!dist) return type.charAt(0).toUpperCase() + type.slice(1);
-      return `${dist.amount ?? 0}-foot ${type}`;
+      if (!dist) return `Self (${type})`;
+      return `Self (${dist.amount ?? 0}-foot ${type})`;
+    }
+    case 'radius': {
+      const dist = range.distance;
+      if (!dist) return 'Self (radius)';
+      const distType = dist.type?.toLowerCase() ?? 'feet';
+      if (distType === 'feet') return `Self (${dist.amount ?? 0}-foot radius)`;
+      return `Self (${dist.amount ?? 0} ${dist.type} radius)`;
     }
     default: {
       const dist = range.distance;
       if (dist) {
-        const distType = dist.type.toLowerCase();
+        const distType = dist.type?.toLowerCase() ?? '';
         if (distType === 'feet') return `${dist.amount ?? 0} feet`;
         if (distType === 'miles') return dist.amount === 1 ? '1 mile' : `${dist.amount ?? 0} miles`;
         return `${dist.amount ?? 0} ${dist.type}`;
       }
-      return type.charAt(0).toUpperCase() + type.slice(1);
+      return type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unknown';
     }
   }
 }

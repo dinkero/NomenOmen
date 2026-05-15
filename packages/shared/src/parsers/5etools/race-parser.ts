@@ -110,8 +110,19 @@ function parseTraits(entries?: unknown[]): Array<{ name: string; text: string }>
 }
 
 export function parseRace(race: FivetoolsRace): NormalizedRace {
+  if (!race || typeof race !== 'object') {
+    return {
+      name: 'Unknown',
+      source: 'Unknown',
+      size: 'Medium',
+      speed: 30,
+      traits: [],
+      isSrd: false,
+    };
+  }
+
   return {
-    name: race.name,
+    name: race.name ?? 'Unknown',
     source: race.source ?? 'Unknown',
     size: parseSize(race.size),
     speed: parseSpeed(race.speed),

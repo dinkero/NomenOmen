@@ -24,27 +24,42 @@ interface JobIdParams {
 }
 
 /**
+ * Load pdfjs-dist dynamically. It's a transitive dependency of pdf-parse v2.
+ * We need it directly for form field / annotation extraction, which pdf-parse
+ * v2's public API does not expose.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function loadPdfjs(): Promise<any> {
+  // Use createRequire to resolve the transitive dependency regardless of TS module resolution
+  const { createRequire } = await import('module');
+  const require = createRequire(import.meta.url);
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('pdfjs-dist/legacy/build/pdf.mjs');
+}
+
+/**
  * Extract form field values from a D&D Beyond PDF using pdfjs-dist annotations.
  * D&D Beyond PDFs are AcroForm-based — the character data lives in form fields,
  * not in the raw text stream. Returns a map of fieldName → fieldValue.
  */
 async function extractPdfFormFields(buffer: Buffer): Promise<Map<string, string>> {
-  const parser = new PDFParse({ data: buffer });
+  const pdfjsLib = await loadPdfjs();
+
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (parser as any).load();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const doc = (parser as any).doc as { numPages: number; getPage: (n: number) => Promise<{ getAnnotations: () => Promise<Array<{ subtype: string; fieldName?: string; fieldValue?: string }>> }> };
+  const doc: any = await loadingTask.promise;
   const fields = new Map<string, string>();
 
   for (let i = 1; i <= doc.numPages; i++) {
     try {
       const page = await doc.getPage(i);
       const annotations = await page.getAnnotations();
-      for (const ann of annotations) {
-        if (ann.subtype === 'Widget' && ann.fieldName && ann.fieldValue?.trim()) {
-          // Only keep the first occurrence (page 1 has primary values)
-          if (!fields.has(ann.fieldName)) {
-            fields.set(ann.fieldName, ann.fieldValue.trim());
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const ann of annotations as any[]) {
+        if (ann.subtype === 'Widget' && ann.fieldName && ann.fieldValue != null) {
+          const val = String(ann.fieldValue).trim();
+          if (val && !fields.has(ann.fieldName)) {
+            fields.set(ann.fieldName, val);
           }
         }
       }
@@ -53,31 +68,22 @@ async function extractPdfFormFields(buffer: Buffer): Promise<Map<string, string>
     }
   }
 
-  await parser.destroy();
+  doc.destroy();
   return fields;
 }
 
 /**
- * Also extract raw text as a fallback for PDFs that don't use form fields.
+ * Extract raw text from a PDF as a fallback for PDFs that don't use form fields.
+ * Uses pdf-parse v2's getText() public API.
  */
 async function extractPdfText(buffer: Buffer): Promise<string> {
-  const parser = new PDFParse({ data: buffer });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (parser as any).load();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const numPages: number = ((parser as any).doc as { numPages: number }).numPages;
-  let text = '';
-  for (let i = 1; i <= numPages; i++) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = await (parser as any).getText({ pageNumber: i });
-      if (result?.text) text += result.text + '\n';
-    } catch {
-      // Skip pages that fail to parse
-    }
+  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  try {
+    const result = await parser.getText({ pageJoiner: '\n' });
+    return result.text ?? '';
+  } finally {
+    await parser.destroy();
   }
-  await parser.destroy();
-  return text;
 }
 
 export default async function pdfImportRoutes(app: FastifyInstance) {
