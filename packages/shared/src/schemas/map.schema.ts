@@ -101,6 +101,8 @@ export const updateTokenSchema = z.object({
   visible: z.boolean().optional(),
   zIndex: z.number().int().min(0).optional(),
   conditions: z.array(z.string().max(100)).max(20).optional(),
+  visionRange: z.number().int().min(0).max(300).optional(),
+  auras: z.array(tokenAuraSchema).max(5).optional(),
 });
 
 export const createFogRegionSchema = z.object({

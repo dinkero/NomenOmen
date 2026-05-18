@@ -74,6 +74,10 @@ import {
   useUpdateItem,
   useDeleteItem,
   useUpdateCurrencies,
+  useAddSpell,
+  useCreateAttack,
+  useCreateFeature,
+  useCreateResource,
 } from '../hooks/useCharacters';
 import { getFullCharacter } from '../services/character.service';
 import { useSrdSpells } from '../hooks/useSrd';
@@ -91,6 +95,10 @@ import type {
   AddItemInput,
   UpdateItemInput,
   UpdateCurrenciesInput,
+  AddSpellInput,
+  CreateAttackInput,
+  CreateFeatureInput,
+  CreateResourceInput,
   InitiativeEntryPayload,
   MapPingBroadcast,
   CampaignContentResolved,
@@ -1775,6 +1783,10 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
   const updateItemMutation = useUpdateItem(activeCharacterId ?? '');
   const deleteItemMutation = useDeleteItem(activeCharacterId ?? '');
   const updateCurrenciesMutation = useUpdateCurrencies(activeCharacterId ?? '');
+  const addSpellMutation = useAddSpell(activeCharacterId ?? '');
+  const createAttackMutation = useCreateAttack(activeCharacterId ?? '');
+  const createFeatureMutation = useCreateFeature(activeCharacterId ?? '');
+  const createResourceMutation = useCreateResource(activeCharacterId ?? '');
 
   /** Optimistic helper — immediately patches the cached CharacterFullDetailResponse. */
   const patchCharacterCache = useCallback(
@@ -2123,7 +2135,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     addItemMutation.isPending ||
     updateItemMutation.isPending ||
     deleteItemMutation.isPending ||
-    updateCurrenciesMutation.isPending;
+    updateCurrenciesMutation.isPending ||
+    addSpellMutation.isPending ||
+    createAttackMutation.isPending ||
+    createFeatureMutation.isPending ||
+    createResourceMutation.isPending;
 
   // Fetch all SRD spells (high limit, cached forever) so the HUD can resolve
   // spell names from the CharacterSpell.spellId foreign keys.
@@ -2135,6 +2151,73 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       srdSpellMap[spell.id] = spell;
     }
   }
+
+  // ── Bulk import handlers (5e.tools JSON paste) ───────────────────────────
+
+  const handleImportSpells = useCallback(
+    async (inputs: AddSpellInput[]) => {
+      if (!activeCharacterId || !canEditCharacter) return;
+      // Resolve spell names to SRD UUIDs
+      const srdByName = new Map<string, string>();
+      if (srdSpellsQuery.data?.spells) {
+        for (const spell of srdSpellsQuery.data.spells) {
+          srdByName.set(spell.name.toLowerCase(), spell.id);
+        }
+      }
+      for (const input of inputs) {
+        const uuid = srdByName.get(input.spellId.toLowerCase());
+        if (uuid) {
+          await addSpellMutation.mutateAsync({ ...input, spellId: uuid });
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['characters', activeCharacterId, 'full'] });
+    },
+    [activeCharacterId, canEditCharacter, addSpellMutation, srdSpellsQuery.data, queryClient],
+  );
+
+  const handleImportItems = useCallback(
+    async (inputs: AddItemInput[]) => {
+      if (!activeCharacterId || !canEditCharacter) return;
+      for (const input of inputs) {
+        await addItemMutation.mutateAsync(input);
+      }
+      queryClient.invalidateQueries({ queryKey: ['characters', activeCharacterId, 'full'] });
+    },
+    [activeCharacterId, canEditCharacter, addItemMutation, queryClient],
+  );
+
+  const handleImportAttacks = useCallback(
+    async (inputs: CreateAttackInput[]) => {
+      if (!activeCharacterId || !canEditCharacter) return;
+      for (const input of inputs) {
+        await createAttackMutation.mutateAsync(input);
+      }
+      queryClient.invalidateQueries({ queryKey: ['characters', activeCharacterId, 'full'] });
+    },
+    [activeCharacterId, canEditCharacter, createAttackMutation, queryClient],
+  );
+
+  const handleImportFeatures = useCallback(
+    async (inputs: CreateFeatureInput[]) => {
+      if (!activeCharacterId || !canEditCharacter) return;
+      for (const input of inputs) {
+        await createFeatureMutation.mutateAsync(input);
+      }
+      queryClient.invalidateQueries({ queryKey: ['characters', activeCharacterId, 'full'] });
+    },
+    [activeCharacterId, canEditCharacter, createFeatureMutation, queryClient],
+  );
+
+  const handleImportResources = useCallback(
+    async (inputs: CreateResourceInput[]) => {
+      if (!activeCharacterId || !canEditCharacter) return;
+      for (const input of inputs) {
+        await createResourceMutation.mutateAsync(input);
+      }
+      queryClient.invalidateQueries({ queryKey: ['characters', activeCharacterId, 'full'] });
+    },
+    [activeCharacterId, canEditCharacter, createResourceMutation, queryClient],
+  );
 
   // When a party member row is clicked (party panel), load their character sheet.
   // Must be defined before early returns to maintain hook call order.
@@ -2575,6 +2658,11 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         } : undefined}
         onUpdateTokenHp={session.isDm ? handleUpdateTokenHp : undefined}
         isSaving={updateTokenMutation.isPending}
+        onImportSpells={canEditCharacter ? handleImportSpells : undefined}
+        onImportItems={canEditCharacter ? handleImportItems : undefined}
+        onImportAttacks={canEditCharacter ? handleImportAttacks : undefined}
+        onImportFeatures={canEditCharacter ? handleImportFeatures : undefined}
+        onImportResources={canEditCharacter ? handleImportResources : undefined}
       />
 
       {/* ── Shop button — bottom-right (z-20) — all users ────────────────── */}

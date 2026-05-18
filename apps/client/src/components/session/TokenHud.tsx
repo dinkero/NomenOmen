@@ -30,9 +30,15 @@ import type {
   UpdateCurrenciesInput,
   AddItemInput,
   UpdateItemInput,
+  CreateAttackInput,
+  CreateFeatureInput,
+  CreateResourceInput,
+  AddSpellInput,
   SrdSpell,
 } from '../../types';
 import type { UpdateTokenInput, TokenHpEntry, TokenAura } from '@nomenomen/shared';
+import { ImportJsonButton, ImportJsonModal } from './ImportJsonModal';
+import type { ImportTarget } from './ImportJsonModal';
 import { useContentDetail } from '../../hooks/useContentLibrary';
 import { StatBlockClassic } from '../content/StatBlockClassic';
 import type { CanvasToken } from '../map/types';
@@ -128,6 +134,12 @@ export interface TokenHudProps {
   onDeleteToken?: (tokenId: string) => void;
   onUpdateTokenHp?: (tokenId: string, hp: TokenHpEntry) => void;
   isSaving?: boolean;
+  // ── Bulk import callbacks (5e.tools JSON paste) ──
+  onImportSpells?: (items: AddSpellInput[]) => Promise<void> | void;
+  onImportItems?: (items: AddItemInput[]) => Promise<void> | void;
+  onImportAttacks?: (items: CreateAttackInput[]) => Promise<void> | void;
+  onImportFeatures?: (items: CreateFeatureInput[]) => Promise<void> | void;
+  onImportResources?: (items: CreateResourceInput[]) => Promise<void> | void;
 }
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
@@ -731,12 +743,12 @@ const ACTION_TYPE_COLORS: Record<ActionType, string> = { action: 'var(--color-pr
 
 // ── Combat Tab ────────────────────────────────────────────────────────────────
 
-function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots, resources, spells, srdSpellMap, features, classes, onRollDice, onSpellSlotChange, onResourceChange, onCastSpell, onFeatureUse, isMutating, heroicInspiration, onHeroicInspirationToggle }: {
+function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots, resources, spells, srdSpellMap, features, classes, onRollDice, onSpellSlotChange, onResourceChange, onCastSpell, onFeatureUse, isMutating, heroicInspiration, onHeroicInspirationToggle, onOpenImport }: {
   attacks: CharacterAttack[]; abilityScores?: CharacterAbilityScores; proficiencyBonus: number; spellSlots: CharacterSpellSlot[];
   resources: CharacterResource[]; spells: CharacterSpell[]; srdSpellMap: Record<string, SrdSpell>; features: CharacterFeature[];
   classes?: CharacterClass[]; onRollDice?: (n: string, l: string) => void; onSpellSlotChange?: (l: number, u: number) => void;
   onResourceChange?: (id: string, c: number) => void; onCastSpell?: (id: string, l: number) => void; onFeatureUse?: (id: string) => void;
-  isMutating?: boolean; heroicInspiration?: boolean; onHeroicInspirationToggle?: () => void;
+  isMutating?: boolean; heroicInspiration?: boolean; onHeroicInspirationToggle?: () => void; onOpenImport?: (target: ImportTarget) => void;
 }) {
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [economy, setEconomy] = useState<ActionEconomy>({ action: false, bonusAction: false, reaction: false });
@@ -806,7 +818,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
         </div>
       )}
       {attacks.length > 0 && (
-        <><Divider /><SectionLabel>Attacks</SectionLabel><div className="hud-attacks">
+        <><Divider /><div className="hud-section-with-import"><SectionLabel>Attacks</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('attack')} title="Import attacks from 5e.tools JSON" />}</div><div className="hud-attacks">
           {attacks.slice(0, 8).map((atk) => {
             const canRoll = !!(onRollDice && abilityScores);
             const toHit = canRoll ? attackToHitNotation(atk, abilityScores!, prof, rollMode) : null;
@@ -866,7 +878,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
       )}
       {activeSlots.length > 0 && (<><Divider /><SectionLabel>Spell Slots</SectionLabel><SpellSlotPips slots={activeSlots} onSpellSlotChange={onSpellSlotChange} isMutating={isMutating} /></>)}
       {resources.length > 0 && (
-        <><Divider /><SectionLabel>Resources</SectionLabel><div className="hud-resources">
+        <><Divider /><div className="hud-section-with-import"><SectionLabel>Resources</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('resource')} title="Import resources from 5e.tools JSON" />}</div><div className="hud-resources">
           {resources.map((res) => (
             <div key={res.id} className="hud-resource-row"><span className="hud-resource-name">{res.name}</span><div className="hud-pips">
               {Array.from({ length: Math.min(res.max, 12) }).map((_, i) => {
@@ -880,7 +892,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
         </div></>
       )}
       {combatFeatures.length > 0 && (
-        <><Divider /><SectionLabel>Abilities</SectionLabel><div className="hud-features">
+        <><Divider /><div className="hud-section-with-import"><SectionLabel>Abilities</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('feature')} title="Import features from 5e.tools JSON" />}</div><div className="hud-features">
           {(['action', 'bonus_action', 'reaction', 'passive'] as ActionType[]).map((type) => {
             const group = combatFeatures.filter((f) => f.actionType === type); if (group.length === 0) return null;
             return (
@@ -910,10 +922,11 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
 
 // ── Spells Tab ────────────────────────────────────────────────────────────────
 
-function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onSpellSlotChange, onRollDice, abilityScores, spellcastingAbility, proficiencyBonus, isMutating }: {
+function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onSpellSlotChange, onRollDice, abilityScores, spellcastingAbility, proficiencyBonus, isMutating, onOpenImport }: {
   spells: CharacterSpell[]; srdSpellMap: Record<string, SrdSpell>; spellSlots: CharacterSpellSlot[];
   onCastSpell?: (id: string, l: number) => void; onSpellSlotChange?: (l: number, u: number) => void;
   onRollDice?: (n: string, l: string) => void; abilityScores?: CharacterAbilityScores; spellcastingAbility?: string; proficiencyBonus?: number; isMutating?: boolean;
+  onOpenImport?: (target: ImportTarget) => void;
 }) {
   const [pickerSpellId, setPickerSpellId] = useState<string | null>(null);
   const [concentrationSpellId, setConcentrationSpellId] = useState<string | null>(null);
@@ -948,6 +961,7 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onSpellSlotCh
 
   return (
     <div className="hud-tab-content">
+      {onOpenImport && <div className="hud-section-with-import" style={{ marginBottom: 4 }}><SectionLabel>Spellbook</SectionLabel><ImportJsonButton onClick={() => onOpenImport('spell')} title="Import spells from 5e.tools JSON" /></div>}
       {(spellAtk !== null || saveDC !== null) && abilityScores && (
         <div className="hud-spell-stats">
           {spellAtk !== null && <div className="hud-spell-stat"><span className="hud-spell-stat-value">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span><span className="hud-spell-stat-label">Atk</span></div>}
@@ -1070,10 +1084,11 @@ const CURRENCY_DENOM = [
 ] as const;
 type CurrencyKey = (typeof CURRENCY_DENOM)[number]['key'];
 
-function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdateItem, onDeleteItem, isMutating, srdItemMap }: {
+function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdateItem, onDeleteItem, isMutating, srdItemMap, onOpenImport }: {
   items: CharacterItem[]; currencies?: CharacterCurrencies; onCurrencyChange?: (i: UpdateCurrenciesInput) => void;
   onAddItem?: (i: AddItemInput) => void; onUpdateItem?: (id: string, i: UpdateItemInput) => void;
   onDeleteItem?: (id: string) => void; isMutating?: boolean; srdItemMap?: Record<string, SrdItemInfo>;
+  onOpenImport?: (target: ImportTarget) => void;
 }) {
   const [editCurrency, setEditCurrency] = useState(false);
   const [draft, setDraft] = useState<Record<CurrencyKey, number>>({ copper: currencies?.copper ?? 0, silver: currencies?.silver ?? 0, electrum: currencies?.electrum ?? 0, gold: currencies?.gold ?? 0, platinum: currencies?.platinum ?? 0 });
@@ -1104,6 +1119,7 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
       <div className="hud-items-header">
         <SectionLabel>Items ({items.length})</SectionLabel>
         <div className="flex items-center gap-2">
+          {onOpenImport && <ImportJsonButton onClick={() => onOpenImport('item')} title="Import items from 5e.tools JSON" />}
           <span className="hud-items-sub">{items.filter((i) => i.equipped).length} equipped</span>
           {items.some((i) => i.attuned) && <span className="hud-badge hud-badge--violet" title={`Attuned ${items.filter((i) => i.attuned).length}/3`}>Att {items.filter((i) => i.attuned).length}/3</span>}
         </div>
@@ -1481,9 +1497,12 @@ export function TokenHud({
   onCastSpell, onFeatureUse, onShortRest, onLongRest, isMutating = false,
   onCurrencyChange, onAddItem, onUpdateItem, onDeleteItem, visionRange, onVisionChange,
   onHeroicInspirationToggle, onUpdateToken, onDeleteToken, onUpdateTokenHp, isSaving,
+  onImportSpells, onImportItems, onImportAttacks, onImportFeatures, onImportResources,
 }: TokenHudProps) {
   const [collapsed, setCollapsed] = useState(!isDm);
   const [activeTab, setActiveTab] = useState<HudTab>('vitals');
+  const [importModal, setImportModal] = useState<ImportTarget | null>(null);
+  const hasAnyImport = !!(onImportSpells || onImportItems || onImportAttacks || onImportFeatures || onImportResources);
 
   const isNpcToken = !!token && !character && token.tokenType !== 'character';
   const isCharacterMode = !!character;
@@ -1605,16 +1624,16 @@ export function TokenHud({
               <VitalsTab character={character} onRollDice={onRollDice} onRollInitiative={onRollInitiative} onHpChange={onHpChange} onShortRest={onShortRest} onLongRest={onLongRest} isMutating={isMutating} visionRange={visionRange} onVisionChange={onVisionChange} />
             )}
             {resolvedTab === 'combat' && character && (
-              <CombatTab attacks={attacks} abilityScores={abilityScores} proficiencyBonus={character.proficiencyBonus ?? 2} spellSlots={spellSlots} resources={resources} spells={spells} srdSpellMap={srdSpellMap} features={features} classes={classes} onRollDice={onRollDice} onSpellSlotChange={onSpellSlotChange} onResourceChange={onResourceChange} onCastSpell={onCastSpell} onFeatureUse={onFeatureUse} isMutating={isMutating} heroicInspiration={character.heroicInspiration} onHeroicInspirationToggle={onHeroicInspirationToggle} />
+              <CombatTab attacks={attacks} abilityScores={abilityScores} proficiencyBonus={character.proficiencyBonus ?? 2} spellSlots={spellSlots} resources={resources} spells={spells} srdSpellMap={srdSpellMap} features={features} classes={classes} onRollDice={onRollDice} onSpellSlotChange={onSpellSlotChange} onResourceChange={onResourceChange} onCastSpell={onCastSpell} onFeatureUse={onFeatureUse} isMutating={isMutating} heroicInspiration={character.heroicInspiration} onHeroicInspirationToggle={onHeroicInspirationToggle} onOpenImport={hasAnyImport ? setImportModal : undefined} />
             )}
             {resolvedTab === 'spells' && character && (
-              <SpellsTab spells={spells} srdSpellMap={srdSpellMap} spellSlots={spellSlots} onCastSpell={onCastSpell} onSpellSlotChange={onSpellSlotChange} onRollDice={onRollDice} abilityScores={abilityScores} spellcastingAbility={spellcastingAbility} proficiencyBonus={character.proficiencyBonus ?? 2} isMutating={isMutating} />
+              <SpellsTab spells={spells} srdSpellMap={srdSpellMap} spellSlots={spellSlots} onCastSpell={onCastSpell} onSpellSlotChange={onSpellSlotChange} onRollDice={onRollDice} abilityScores={abilityScores} spellcastingAbility={spellcastingAbility} proficiencyBonus={character.proficiencyBonus ?? 2} isMutating={isMutating} onOpenImport={hasAnyImport ? setImportModal : undefined} />
             )}
             {resolvedTab === 'skills' && character && abilityScores && (
               <SkillsTab abilityScores={abilityScores} skills={skills} proficiencyBonus={character.proficiencyBonus ?? 2} onRollDice={onRollDice} />
             )}
             {resolvedTab === 'inventory' && character && (
-              <InventoryTab items={items} currencies={currencies} onCurrencyChange={onCurrencyChange} onAddItem={onAddItem} onUpdateItem={onUpdateItem} onDeleteItem={onDeleteItem} isMutating={isMutating} srdItemMap={srdItemMap} />
+              <InventoryTab items={items} currencies={currencies} onCurrencyChange={onCurrencyChange} onAddItem={onAddItem} onUpdateItem={onUpdateItem} onDeleteItem={onDeleteItem} isMutating={isMutating} srdItemMap={srdItemMap} onOpenImport={hasAnyImport ? setImportModal : undefined} />
             )}
             {resolvedTab === 'bestiary' && token?.bestiaryId && campaignId && (
               <BestiaryTab campaignId={campaignId} bestiaryId={token.bestiaryId} />
@@ -1624,6 +1643,19 @@ export function TokenHud({
             )}
           </div>
         </div>
+      )}
+
+      {/* Import JSON modal */}
+      {importModal && (
+        <ImportJsonModal
+          target={importModal}
+          onClose={() => setImportModal(null)}
+          onImportSpells={onImportSpells}
+          onImportItems={onImportItems}
+          onImportAttacks={onImportAttacks}
+          onImportFeatures={onImportFeatures}
+          onImportResources={onImportResources}
+        />
       )}
     </div>
   );
