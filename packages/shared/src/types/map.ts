@@ -116,6 +116,8 @@ export interface MapToken {
   visionRange: number;
   /** Visual aura rings shown around this token (effect areas, spell radii, etc.). */
   auras?: TokenAura[];
+  /** Content library monster ID — links this token to its bestiary entry. */
+  bestiaryId: string | null;
   createdAt: string; // ISO-8601
   updatedAt: string; // ISO-8601
 }
@@ -230,6 +232,8 @@ export interface CreateTokenInput {
   height?: number;
   rotation?: number;
   visible?: boolean;
+  /** Content library monster ID — links this token to its bestiary entry. */
+  bestiaryId?: string;
 }
 
 export interface UpdateTokenInput {

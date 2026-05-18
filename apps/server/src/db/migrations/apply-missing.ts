@@ -133,6 +133,7 @@ async function main() {
     { table: 'map_tokens', column: 'color', migration: '0006_token_color.sql' },
     { table: 'maps', column: 'grid_opacity', migration: '0007_grid_opacity.sql' },
     { table: 'map_tokens', column: 'vision_range', migration: '0008_token_vision_range.sql' },
+    { table: 'map_tokens', column: 'bestiary_id', migration: '0017_token_bestiary_id.sql' },
   ];
 
   for (const { table, column, migration } of columnChecks) {

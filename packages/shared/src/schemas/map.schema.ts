@@ -86,6 +86,7 @@ export const createTokenSchema = z.object({
   height: z.number().int().min(1).max(10).default(1),
   rotation: z.number().min(0).max(360).default(0),
   visible: z.boolean().default(true),
+  bestiaryId: z.string().uuid().optional(),
 });
 
 export const updateTokenSchema = z.object({
@@ -228,6 +229,7 @@ export const mapTokenEntitySchema = z.object({
   conditions: z.array(z.string()),
   visionRange: z.number().int().min(0).default(30),
   auras: z.array(tokenAuraSchema).optional().default([]),
+  bestiaryId: z.string().uuid().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

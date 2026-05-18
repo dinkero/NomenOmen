@@ -170,6 +170,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     conditions: (row.conditions ?? []) as string[],
     visionRange: row.visionRange ?? 30,
     auras: (row.auras ?? []) as TokenAura[],
+    bestiaryId: row.bestiaryId ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -632,6 +633,7 @@ export function registerSocketHandlers(io: NomenOmenIO, socket: NomenOmenSocket)
           visible: data.token.visible ?? true,
           zIndex: data.token.zIndex ?? 0,
           conditions: data.token.conditions ?? [],
+          bestiaryId: data.token.bestiaryId ?? null,
         })
         .returning();
 

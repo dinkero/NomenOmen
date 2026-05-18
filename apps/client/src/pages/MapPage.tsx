@@ -792,11 +792,41 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     [tokens],
   );
 
-  const handleTokenSelect = useCallback((id: string | null) => {
-    setSelectedTokenId(id);
-    // Clicking a token deselects any selected wall
-    setSelectedWallId(null);
-  }, []);
+  const handleTokenSelect = useCallback(
+    (id: string | null) => {
+      setSelectedTokenId(id);
+      // Clicking a token deselects any selected wall
+      setSelectedWallId(null);
+
+      // Synchronously update activeCharacterId in the same React batch so that
+      // TokenHud's key (which includes activeCharacterId) only changes once,
+      // preventing a spurious intermediate remount that would reset aurasExpanded.
+      //
+      // Without this, the useEffect([selectedTokenId]) that calls
+      // setActiveCharacterId runs one tick later, causing two renders:
+      //   1. key = "char1-npcId"  (intermediate — wrong character still loaded)
+      //   2. key = "none-npcId"   (correct — remounts TokenHud, resets state)
+      // If the user clicks "Auras" between these two renders, the remount in
+      // render 2 collapses the aura section.
+      if (!isDm) return; // players don't drive activeCharacterId from here
+      if (id === null) return; // deselect: keep existing character shown
+      const clickedToken = tokens.find((t) => t.id === id);
+      if (!clickedToken) return;
+      const charId = clickedToken.characterId ?? null;
+      if (charId) {
+        setActiveCharacterId(charId);
+        setOpenPanels((prev) => {
+          const next = new Set(prev);
+          next.add('sheet');
+          return next;
+        });
+      } else {
+        // NPC token — clear any previously inspected character
+        setActiveCharacterId(null);
+      }
+    },
+    [isDm, tokens],
+  );
 
   /**
    * Called by MapCanvas when the DM drops a token from the Token Bar.
@@ -864,6 +894,9 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
       }
       if (data.color) {
         input.color = data.color;
+      }
+      if (data.monsterId) {
+        input.bestiaryId = data.monsterId;
       }
       // If this is a bestiary token with HP, emit token:hp_update after creation
       const bestiaryHp = data.hpAverage;
@@ -954,6 +987,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         height: dim,
       };
       if (imageUrl) input.imageUrl = imageUrl;
+      input.bestiaryId = monster.id;
 
       if (import.meta.env.DEV) {
         console.debug('[MapPage] handleBestiaryAddToMap', { monster: monster.name, input });
@@ -1671,21 +1705,21 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDm, myCharacterId]);
 
-  // React to canvas token selection changes.
+  // React to canvas token selection changes (PLAYER ONLY).
   //
-  // `selectedTokenId` is set by `handleTokenSelect` (PixiJS TokenLayer click).
-  // We drive `activeCharacterId` and optionally open the sheet panel here so
-  // the effect has access to the already-initialised `setActiveCharacterId`.
+  // DM logic is handled synchronously inside handleTokenSelect so that both
+  // setSelectedTokenId and setActiveCharacterId are batched into a single React
+  // render, preventing the TokenHud key from going through a spurious
+  // intermediate value (which would remount the component and reset aurasExpanded).
   //
-  // DM: any token with a characterId → load that character, open sheet panel
-  // Player: own token → revert to own character; other character token → load it
+  // Players: own token → revert to own character; other character token → view sheet
   useEffect(() => {
+    if (isDm) return; // DM handled in handleTokenSelect
+
     if (selectedTokenId === null) {
-      // Deselect: players revert to their own character, DM clears selection
-      if (!isDm && myCharacterId) {
+      // Deselect: players revert to their own character
+      if (myCharacterId) {
         setActiveCharacterId(myCharacterId);
-      } else if (isDm) {
-        // DM: keep current selection on deselect (don't clear sheet)
       }
       return;
     }
@@ -1695,28 +1729,16 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
 
     const charId = clickedToken.characterId ?? null;
 
-    if (isDm) {
-      // DM: load character sheet if token has one, open sheet panel
-      if (charId) {
-        setActiveCharacterId(charId);
-        setOpenPanels((prev) => {
-          const next = new Set(prev);
-          next.add('sheet');
-          return next;
-        });
-      }
-    } else {
-      // Player: own token → reset to own character; other character token → view their sheet
-      if (selectedTokenId === playerTokenId) {
-        setActiveCharacterId(myCharacterId);
-      } else if (charId) {
-        setActiveCharacterId(charId);
-        setOpenPanels((prev) => {
-          const next = new Set(prev);
-          next.add('sheet');
-          return next;
-        });
-      }
+    // Player: own token → reset to own character; other character token → view their sheet
+    if (selectedTokenId === playerTokenId) {
+      setActiveCharacterId(myCharacterId);
+    } else if (charId) {
+      setActiveCharacterId(charId);
+      setOpenPanels((prev) => {
+        const next = new Set(prev);
+        next.add('sheet');
+        return next;
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTokenId]);
@@ -2517,6 +2539,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         srdSpellMap={srdSpellMap}
         token={selectedToken}
         tokenHp={selectedToken ? tokenHpMap[selectedToken.id] : undefined}
+        campaignId={campaignId}
         isDm={session.isDm}
         isOwnToken={selectedTokenId === playerTokenId}
         isLoading={characterQuery.isLoading && !!activeCharacterId}

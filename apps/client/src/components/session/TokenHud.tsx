@@ -33,6 +33,8 @@ import type {
   SrdSpell,
 } from '../../types';
 import type { UpdateTokenInput, TokenHpEntry, TokenAura } from '@nomenomen/shared';
+import { useContentDetail } from '../../hooks/useContentLibrary';
+import { StatBlockClassic } from '../content/StatBlockClassic';
 import type { CanvasToken } from '../map/types';
 import {
   ABILITY_NAMES,
@@ -96,6 +98,7 @@ export interface TokenHudProps {
   tokenHp?: TokenHpEntry;
 
   // Context
+  campaignId?: string;
   isDm?: boolean;
   isOwnToken?: boolean;
   isLoading?: boolean;
@@ -129,7 +132,7 @@ export interface TokenHudProps {
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
 
-type HudTab = 'vitals' | 'combat' | 'spells' | 'skills' | 'inventory' | 'token';
+type HudTab = 'vitals' | 'combat' | 'spells' | 'skills' | 'inventory' | 'token' | 'bestiary';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -1376,6 +1379,45 @@ function TokenTab({ token, onUpdateToken, onDeleteToken, onUpdateTokenHp, tokenH
   );
 }
 
+// ── Bestiary Tab ──────────────────────────────────────────────────────────────
+
+function BestiaryTab({ campaignId, bestiaryId }: { campaignId: string; bestiaryId: string }) {
+  const { data, isLoading, error } = useContentDetail(campaignId, 'monster', bestiaryId);
+
+  if (isLoading) {
+    return (
+      <div className="hud-tab-content">
+        <p className="hud-empty" style={{ color: 'var(--color-text-muted)' }}>Loading stat block…</p>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="hud-tab-content">
+        <p className="hud-empty">Could not load bestiary entry</p>
+      </div>
+    );
+  }
+
+  const monster = data.content;
+  if (!monster) {
+    return (
+      <div className="hud-tab-content">
+        <p className="hud-empty">Bestiary entry not found</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="hud-tab-content hud-tab-content--bestiary">
+      <div className="hud-bestiary-block">
+        <StatBlockClassic data={monster.resolvedData} name={monster.name} />
+      </div>
+    </div>
+  );
+}
+
 // ── NPC Player View (limited info) ────────────────────────────────────────────
 
 function NpcPlayerView({ token, tokenHp, onClose }: { token: CanvasToken; tokenHp?: TokenHpEntry; onClose?: () => void }) {
@@ -1434,7 +1476,7 @@ function NpcPlayerView({ token, tokenHp, onClose }: { token: CanvasToken; tokenH
 export function TokenHud({
   character, abilityScores, classes, attacks = [], spellSlots = [], resources = [], spells = [],
   items = [], currencies, skills = [], features = [], srdSpellMap = {}, srdItemMap,
-  token, tokenHp, isDm = false, isOwnToken, isLoading = false,
+  token, tokenHp, campaignId, isDm = false, isOwnToken, isLoading = false,
   onClose, onRollDice, onRollInitiative, onHpChange, onSpellSlotChange, onResourceChange,
   onCastSpell, onFeatureUse, onShortRest, onLongRest, isMutating = false,
   onCurrencyChange, onAddItem, onUpdateItem, onDeleteItem, visionRange, onVisionChange,
@@ -1470,12 +1512,14 @@ export function TokenHud({
   const hasSpells = spells.some((s) => s.prepared || s.known || s.alwaysPrepared) || spellSlots.some((s) => s.total > 0);
   const hasInventory = items.length > 0 || currencies !== undefined || !!onAddItem;
   const hasTokenTab = isDm && !!token;
+  const hasBestiaryTab = !!token?.bestiaryId && !!campaignId;
 
   // For NPC-only mode (DM viewing NPC with no character data),
   // default to token tab and only show token tab
   const npcOnlyMode = isDm && !character && !!token;
 
   const tabs: TabConfig[] = npcOnlyMode ? [
+    { id: 'bestiary', label: 'Bestiary', show: hasBestiaryTab },
     { id: 'token', label: 'Token', show: true },
   ] : [
     { id: 'vitals', label: 'Vitals', show: isCharacterMode },
@@ -1483,11 +1527,14 @@ export function TokenHud({
     { id: 'spells', label: 'Spells', show: isCharacterMode && hasSpells },
     { id: 'skills', label: 'Skills', show: isCharacterMode && !!abilityScores },
     { id: 'inventory', label: 'Bag', show: isCharacterMode && hasInventory },
+    { id: 'bestiary', label: 'Bestiary', show: hasBestiaryTab },
     { id: 'token', label: 'Token', show: hasTokenTab },
   ];
 
-  // Default NPC-only to token tab
-  const effectiveTab = npcOnlyMode ? 'token' : activeTab;
+  // Default NPC-only: prefer bestiary tab if available, else token tab
+  const effectiveTab = npcOnlyMode && activeTab === 'vitals'
+    ? (hasBestiaryTab ? 'bestiary' : 'token')
+    : activeTab;
   // If current tab is hidden, fall back to first visible
   const resolvedTab = tabs.find((t) => t.id === effectiveTab && t.show) ? effectiveTab : (tabs.find((t) => t.show)?.id ?? 'vitals');
 
@@ -1568,6 +1615,9 @@ export function TokenHud({
             )}
             {resolvedTab === 'inventory' && character && (
               <InventoryTab items={items} currencies={currencies} onCurrencyChange={onCurrencyChange} onAddItem={onAddItem} onUpdateItem={onUpdateItem} onDeleteItem={onDeleteItem} isMutating={isMutating} srdItemMap={srdItemMap} />
+            )}
+            {resolvedTab === 'bestiary' && token?.bestiaryId && campaignId && (
+              <BestiaryTab campaignId={campaignId} bestiaryId={token.bestiaryId} />
             )}
             {resolvedTab === 'token' && token && (
               <TokenTab token={token} onUpdateToken={onUpdateToken} onDeleteToken={onDeleteToken} onUpdateTokenHp={onUpdateTokenHp} tokenHp={tokenHp} isSaving={isSaving} onClose={onClose} />

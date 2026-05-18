@@ -104,6 +104,7 @@ function toTokenDto(row: typeof mapTokens.$inferSelect): MapToken {
     conditions: (row.conditions ?? []) as string[],
     visionRange: row.visionRange ?? 30,
     auras: (row.auras ?? []) as TokenAura[],
+    bestiaryId: row.bestiaryId ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -455,6 +456,7 @@ export async function createToken(
       height: input.height ?? 1,
       rotation: input.rotation ?? 0,
       visible: input.visible ?? true,
+      bestiaryId: input.bestiaryId ?? null,
     })
     .returning();
 
