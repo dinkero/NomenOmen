@@ -8,7 +8,7 @@
 //   4. Confirm → character created (with spells/items/features/attacks) → redirect to sheet
 // ---------------------------------------------------------------------------
 
-import { useState, useRef } from 'react';
+import { useState, useRef, type ReactNode } from 'react';
 import { useNavigate, Link } from 'react-router';
 import * as characterService from '../services/character.service';
 import type { PdfImportPreview } from '../services/character.service';
@@ -46,6 +46,37 @@ function FieldInput({
         onChange={(e) => onChange(e.target.value)}
         className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-sm outline-none focus:border-[var(--color-primary)]"
       />
+    </div>
+  );
+}
+
+function CollapsibleSection({
+  title,
+  count,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-medium transition hover:bg-[var(--color-surface-alt)]"
+      >
+        <span>
+          {title}
+          {count != null && (
+            <span className="ml-1.5 text-xs text-[var(--color-text-muted)]">({count})</span>
+          )}
+        </span>
+        <span className="text-xs text-[var(--color-text-muted)]">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && <div className="border-t border-[var(--color-border)] px-3 py-2">{children}</div>}
     </div>
   );
 }
@@ -260,14 +291,20 @@ export function CharacterImportPage() {
               {(preview.spells?.length ?? 0) > 0 && (
                 <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.spells!.length} spells</span>
               )}
-              {(preview.items?.length ?? 0) > 0 && (
-                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.items!.length} items</span>
-              )}
               {(preview.attacks?.length ?? 0) > 0 && (
                 <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.attacks!.length} attacks</span>
               )}
-              {(preview.features?.length ?? 0) > 0 && (
-                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.features!.length} feature blocks</span>
+              {(preview.parsedFeatures?.length ?? preview.features?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.parsedFeatures?.length ?? preview.features!.length} features</span>
+              )}
+              {(preview.items?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.items!.length} items</span>
+              )}
+              {(preview.skillProficiencies?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.skillProficiencies!.length} skills</span>
+              )}
+              {(preview.resources?.length ?? 0) > 0 && (
+                <span className="text-[var(--color-text-muted)] text-xs">✦ {preview.resources!.length} resources</span>
               )}
             </div>
             {preview.warnings.length > 0 && (
@@ -312,6 +349,206 @@ export function CharacterImportPage() {
               ))}
             </div>
           </div>
+
+          {/* ── Extracted data summary sections ── */}
+
+          {/* Save Proficiencies */}
+          {preview.saveProficiencies && (
+            <CollapsibleSection title="Saving Throw Proficiencies" count={
+              Object.values(preview.saveProficiencies).filter(Boolean).length
+            }>
+              <div className="flex flex-wrap gap-2">
+                {(Object.entries(preview.saveProficiencies) as [string, boolean][])
+                  .filter(([, v]) => v)
+                  .map(([k]) => (
+                    <span key={k} className="rounded bg-[var(--color-surface-alt)] px-2 py-0.5 text-xs capitalize">
+                      {k}
+                    </span>
+                  ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Skill Proficiencies */}
+          {(preview.skillProficiencies?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Skill Proficiencies" count={preview.skillProficiencies!.length}>
+              <div className="flex flex-wrap gap-2">
+                {preview.skillProficiencies!.map((sk) => (
+                  <span key={sk.skillName} className="rounded bg-[var(--color-surface-alt)] px-2 py-0.5 text-xs">
+                    {sk.skillName.replace(/_/g, ' ')}
+                    {sk.expertise && <span className="ml-1 text-[var(--color-primary)]">(E)</span>}
+                  </span>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Spells */}
+          {(preview.spells?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Spells" count={preview.spells!.length}>
+              <div className="space-y-1">
+                {/* Group by level */}
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+                  .filter((lvl) => preview.spells!.some((s) => s.level === lvl))
+                  .map((lvl) => (
+                    <div key={lvl}>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mt-1">
+                        {lvl === 0 ? 'Cantrips' : `Level ${lvl}`}
+                        {preview.spellSlots?.find((s) => s.level === lvl) &&
+                          ` (${preview.spellSlots.find((s) => s.level === lvl)!.total} slots)`}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {preview.spells!
+                          .filter((s) => s.level === lvl)
+                          .map((s) => (
+                            <span
+                              key={s.name}
+                              className={`rounded px-2 py-0.5 text-xs ${
+                                s.prepared || s.alwaysPrepared
+                                  ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary)]'
+                                  : 'bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]'
+                              }`}
+                              title={[
+                                s.school,
+                                s.concentration && 'Concentration',
+                                s.ritual && 'Ritual',
+                                s.alwaysPrepared && 'Always Prepared',
+                              ]
+                                .filter(Boolean)
+                                .join(' | ')}
+                            >
+                              {s.name}
+                              {s.concentration && <span className="ml-0.5 opacity-60">C</span>}
+                              {s.ritual && <span className="ml-0.5 opacity-60">R</span>}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Attacks */}
+          {(preview.attacks?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Attacks" count={preview.attacks!.length}>
+              <div className="space-y-1">
+                {preview.attacks!.map((a, i) => (
+                  <div key={i} className="flex items-center gap-3 rounded bg-[var(--color-surface-alt)] px-2 py-1 text-xs">
+                    <span className="font-medium">{a.name}</span>
+                    <span className="text-[var(--color-text-muted)]">{a.attackBonus} to hit</span>
+                    <span>{a.damage} {a.damageType ?? ''}</span>
+                    {a.range && <span className="text-[var(--color-text-muted)]">({a.range})</span>}
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Features */}
+          {(preview.parsedFeatures?.length ?? preview.features?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Features" count={preview.parsedFeatures?.length ?? preview.features?.length ?? 0}>
+              <div className="space-y-1">
+                {(preview.parsedFeatures ?? []).map((f, i) => (
+                  <div key={i} className="rounded bg-[var(--color-surface-alt)] px-2 py-1 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{f.name}</span>
+                      {f.source && (
+                        <span className="rounded bg-[var(--color-bg)] px-1 py-0.5 text-[10px] text-[var(--color-text-muted)] capitalize">
+                          {f.source}
+                        </span>
+                      )}
+                      {f.actionType && f.actionType !== 'passive' && (
+                        <span className="rounded bg-[var(--color-bg)] px-1 py-0.5 text-[10px] text-[var(--color-text-muted)]">
+                          {f.actionType.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                      {f.usesMax != null && (
+                        <span className="text-[var(--color-text-muted)]">
+                          ({f.usesMax} uses / {f.recharge?.replace(/_/g, ' ') ?? 'N/A'})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {!preview.parsedFeatures?.length && preview.features?.map((f, i) => (
+                  <div key={i} className="rounded bg-[var(--color-surface-alt)] px-2 py-1 text-xs whitespace-pre-line">
+                    {f.slice(0, 200)}{f.length > 200 ? '…' : ''}
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Items */}
+          {(preview.items?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Inventory" count={preview.items!.length}>
+              <div className="space-y-1">
+                {preview.items!.map((item, i) => (
+                  <div key={i} className="flex items-center gap-2 rounded bg-[var(--color-surface-alt)] px-2 py-1 text-xs">
+                    <span className="font-medium">{item.name}</span>
+                    {item.quantity > 1 && <span className="text-[var(--color-text-muted)]">x{item.quantity}</span>}
+                    {item.type && <span className="text-[var(--color-text-muted)]">{item.type}</span>}
+                    {item.equipped && <span className="text-green-400 text-[10px]">Equipped</span>}
+                    {item.attuned && <span className="text-purple-400 text-[10px]">Attuned</span>}
+                    {item.rarity && <span className="text-[10px] capitalize text-[var(--color-text-muted)]">{item.rarity}</span>}
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Resources */}
+          {(preview.resources?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Resources" count={preview.resources!.length}>
+              <div className="space-y-1">
+                {preview.resources!.map((r, i) => (
+                  <div key={i} className="flex items-center gap-2 rounded bg-[var(--color-surface-alt)] px-2 py-1 text-xs">
+                    <span className="font-medium">{r.name}</span>
+                    <span className="text-[var(--color-text-muted)]">{r.current}/{r.max}</span>
+                    <span className="text-[10px] text-[var(--color-text-muted)]">{r.recharge.replace(/_/g, ' ')}</span>
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Proficiencies */}
+          {(preview.proficiencies?.length ?? 0) > 0 && (
+            <CollapsibleSection title="Proficiencies" count={preview.proficiencies!.length}>
+              <div className="space-y-0.5">
+                {preview.proficiencies!.map((p, i) => (
+                  <p key={i} className="text-xs">{p}</p>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* Currencies */}
+          {preview.currencies && (preview.currencies.cp > 0 || preview.currencies.sp > 0 || preview.currencies.ep > 0 || preview.currencies.gp > 0 || preview.currencies.pp > 0) && (
+            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Currencies</p>
+              <div className="flex gap-4 text-xs">
+                {preview.currencies.cp > 0 && <span>{preview.currencies.cp} CP</span>}
+                {preview.currencies.sp > 0 && <span>{preview.currencies.sp} SP</span>}
+                {preview.currencies.ep > 0 && <span>{preview.currencies.ep} EP</span>}
+                {preview.currencies.gp > 0 && <span>{preview.currencies.gp} GP</span>}
+                {preview.currencies.pp > 0 && <span>{preview.currencies.pp} PP</span>}
+              </div>
+            </div>
+          )}
+
+          {/* Defenses */}
+          {(preview.defenses?.length ?? 0) > 0 && (
+            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Defenses</p>
+              <div className="flex flex-wrap gap-2">
+                {preview.defenses!.map((d, i) => (
+                  <span key={i} className="rounded bg-[var(--color-surface-alt)] px-2 py-0.5 text-xs">{d}</span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex gap-3">

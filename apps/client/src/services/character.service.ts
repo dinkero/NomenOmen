@@ -84,6 +84,8 @@ export interface PdfImportPreview {
   level: number | null;
   hitPointsMax: number | null;
   armorClass: number | null;
+  speed: number | null;
+  speedMap?: { walk?: number; swim?: number; fly?: number; climb?: number };
   abilityScores: {
     strength: number | null;
     dexterity: number | null;
@@ -92,18 +94,70 @@ export interface PdfImportPreview {
     wisdom: number | null;
     charisma: number | null;
   };
-  /** Extracted spells (D&D Beyond PDFs only) */
-  spells?: Array<{ name: string; level: number; prepared?: boolean }>;
+  saveProficiencies?: {
+    strength: boolean;
+    dexterity: boolean;
+    constitution: boolean;
+    intelligence: boolean;
+    wisdom: boolean;
+    charisma: boolean;
+  };
+  /** Extracted skill proficiencies */
+  skillProficiencies?: Array<{ skillName: string; proficient: boolean; expertise: boolean }>;
+  /** Extracted spells */
+  spells?: Array<{
+    name: string;
+    level: number;
+    prepared?: boolean;
+    alwaysPrepared?: boolean;
+    school?: string;
+    concentration?: boolean;
+    ritual?: boolean;
+  }>;
+  /** Spell slots per level */
+  spellSlots?: Array<{ level: number; total: number; used: number }>;
+  /** Spellcasting ability */
+  spellcastingAbility?: string;
   /** Extracted equipment items */
-  items?: Array<{ name: string; quantity: number }>;
+  items?: Array<{
+    name: string;
+    quantity: number;
+    type?: string;
+    equipped?: boolean;
+    attuned?: boolean;
+    rarity?: string;
+  }>;
   /** Extracted weapon attacks */
-  attacks?: Array<{ name: string; attackBonus: string; damage: string }>;
+  attacks?: Array<{
+    name: string;
+    attackBonus: string;
+    damage: string;
+    damageType?: string;
+    category?: string;
+    ability?: string;
+    range?: string;
+  }>;
   /** Extracted feature/trait text blocks */
   features?: string[];
+  /** Structured feature data */
+  parsedFeatures?: Array<{
+    name: string;
+    description?: string;
+    actionType?: string;
+    source?: string;
+    usesMax?: number;
+    recharge?: string;
+  }>;
   /** Proficiency strings */
   proficiencies?: string[];
   /** Currency amounts */
   currencies?: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  /** Extracted resources (Bardic Inspiration, etc.) */
+  resources?: Array<{ name: string; max: number; current: number; recharge: string }>;
+  /** Extracted defenses */
+  defenses?: string[];
+  /** Jack of All Trades */
+  jackOfAllTrades?: boolean;
   parseConfidence: number;
   warnings: string[];
 }

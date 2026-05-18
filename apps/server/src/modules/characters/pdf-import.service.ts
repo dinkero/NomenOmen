@@ -25,24 +25,61 @@ export interface ParsedSpell {
   source?: string;
   level: number; // 0 = cantrip
   prepared?: boolean;
+  alwaysPrepared?: boolean;
+  school?: string;
+  castingTime?: string;
+  range?: string;
+  components?: string;
+  duration?: string;
+  concentration?: boolean;
+  ritual?: boolean;
+  description?: string;
 }
 
 export interface ParsedItem {
   name: string;
   quantity: number;
+  type?: string;
+  subType?: string;
+  equipped?: boolean;
+  attuned?: boolean;
+  weight?: number;
+  rarity?: string;
+  description?: string;
 }
 
 export interface ParsedAttack {
   name: string;
   attackBonus: string;
   damage: string;
+  damageType?: string;
   notes?: string;
+  /** HeroDiary attack category → map to our attackType */
+  category?: 'Melee' | 'Ranged';
+  ability?: string;
+  proficient?: boolean;
+  magicBonus?: number;
+  range?: string;
 }
 
 export interface ParsedSkillProficiency {
   skillName: string;
   proficient: boolean;
   expertise: boolean;
+}
+
+export interface ParsedResource {
+  name: string;
+  max: number;
+  current: number;
+  recharge: 'short_rest' | 'long_rest' | 'dawn' | 'none';
+  source?: string;
+}
+
+export interface ParsedSpellSlot {
+  level: number;
+  total: number;
+  used: number;
 }
 
 export interface ParsedCharacterPreview {
@@ -56,10 +93,16 @@ export interface ParsedCharacterPreview {
   hitPointsMax: number | null;
   armorClass: number | null;
   speed: number | null;
+  /** Full speed map (walk, swim, fly, climb) */
+  speedMap?: { walk?: number; swim?: number; fly?: number; climb?: number };
   proficiencyBonus: number | null;
   initiativeBonus: number | null;
   /** Pact magic / spell slots extracted from spellSlotHeader fields */
   pactSlots?: Array<{ level: number; total: number }>;
+  /** Standard spell slots per level */
+  spellSlots?: ParsedSpellSlot[];
+  /** Spellcasting ability (Charisma, Intelligence, Wisdom, etc.) */
+  spellcastingAbility?: string;
   abilityScores: {
     strength: number | null;
     dexterity: number | null;
@@ -80,8 +123,17 @@ export interface ParsedCharacterPreview {
   skillProficiencies: ParsedSkillProficiency[];
   /** Extracted spells from the spellbook page */
   spells: ParsedSpell[];
-  /** Extracted features/traits text blocks */
+  /** Extracted features/traits */
   features: string[];
+  /** Structured feature data from HeroDiary (name, description, actionType, source) */
+  parsedFeatures?: Array<{
+    name: string;
+    description?: string;
+    actionType?: 'action' | 'bonus_action' | 'reaction' | 'passive';
+    source?: string;
+    usesMax?: number;
+    recharge?: 'short_rest' | 'long_rest' | 'dawn' | 'none';
+  }>;
   /** Extracted equipment items */
   items: ParsedItem[];
   /** Extracted weapon attacks */
@@ -90,6 +142,12 @@ export interface ParsedCharacterPreview {
   proficiencies: string[];
   /** Currency amounts */
   currencies: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  /** Extracted resources (Bardic Inspiration, etc.) */
+  resources?: ParsedResource[];
+  /** Extracted defenses / immunities / resistances */
+  defenses?: string[];
+  /** Jack of All Trades flag */
+  jackOfAllTrades?: boolean;
   /** Confidence score 0-1 indicating how well the PDF was parsed */
   parseConfidence: number;
   /** Human-readable warnings about fields that could not be extracted */
@@ -758,9 +816,54 @@ export async function createImportJobFromFields(
   return { ...job };
 }
 
+// ── TipTap/ProseMirror rich text flattening ─────────────────────────────────
+// HeroDiary uses TipTap JSON (ProseMirror schema) for all descriptions.
+// We flatten it to plain text for display and storage.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function flattenTipTapDoc(doc: any): string {
+  if (!doc) return '';
+  if (typeof doc === 'string') return doc;
+
+  // Handle simple text nodes
+  if (doc.type === 'text') return doc.text ?? '';
+
+  // Recursively flatten content
+  const children: string[] = [];
+  if (Array.isArray(doc.content)) {
+    for (const child of doc.content) {
+      children.push(flattenTipTapDoc(child));
+    }
+  }
+
+  switch (doc.type) {
+    case 'doc':
+      return children.join('\n').trim();
+    case 'paragraph':
+      return children.join('');
+    case 'bulletList':
+    case 'orderedList':
+      return children.map((c) => `  • ${c}`).join('\n');
+    case 'listItem':
+      return children.join('');
+    case 'table':
+      return children.join('\n');
+    case 'tableRow':
+      return children.join(' | ');
+    case 'tableHeader':
+    case 'tableCell':
+      return children.join('');
+    case 'hardBreak':
+      return '\n';
+    default:
+      return children.join('');
+  }
+}
+
 /**
  * Create an import job from a HeroDiary JSON export.
- * HeroDiary exports contain a rich JSON structure with full character data.
+ * HeroDiary exports contain a rich JSON structure with full character data,
+ * including spells under c.spellCasting.spells, features under c.features,
+ * attacks under c.attacks, and resources under c.resources.
  */
 export async function createImportJobFromHeroDiaryJson(
   userId: string,
@@ -790,17 +893,18 @@ export async function createImportJobFromHeroDiaryJson(
 
     // ── Core fields ─────────────────────────────────────────────────────
     const name: string | null = c.name ?? null;
-    const race: string | null = c.species ?? null;
+    const race: string | null = c.species ?? c.race ?? null;
     const background: string | null = c.background ?? null;
     const alignment: string | null = c.alignment ?? null;
 
-    // Classes
-    const classes: Array<{ name: string; level: number }> = c.classes?.classes ?? [];
+    // Classes — HeroDiary stores classes under c.classes.classes[]
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const classes: Array<{ name: string; level: number; hitDice?: string }> = c.classes?.classes ?? [];
     const primaryClass = classes[0];
     const className: string | null = primaryClass?.name ?? null;
     const level: number | null = primaryClass?.level ?? null;
 
-    // Ability scores
+    // Ability scores — stored under c.abilities.values[]
     const abilities: Array<{
       name: string;
       score: number;
@@ -831,19 +935,64 @@ export async function createImportJobFromHeroDiaryJson(
     };
 
     // AC, HP, speed
-    // HeroDiary stores totalHitPoints as the base max HP, but may be 0 if
-    // all HP is managed dynamically — fall back to currentHitPoints in that case.
-    const ac: number | null = c.armorClass > 0 ? c.armorClass : null;
+    // HeroDiary may store armorClass as 0 when it's calculated dynamically from equipment
+    // modifiers. In that case we should try to calculate from armor items.
+    let ac: number | null = c.armorClass > 0 ? c.armorClass : null;
+
+    // If AC is 0, try to compute from item modifiers
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (ac === null && Array.isArray(c.inventory?.items)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const item of c.inventory.items as any[]) {
+        if (item.equipped && Array.isArray(item.modifiers)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          for (const mod of item.modifiers as any[]) {
+            if (mod.target === 'Armor' && mod.type === 'Base') {
+              const dexMod = dex !== null ? Math.floor((dex - 10) / 2) : 0;
+              // Light armor: base + dex mod
+              if (item.subType?.includes('Light')) {
+                ac = (mod.value ?? 0) + dexMod;
+              } else if (item.subType?.includes('Medium')) {
+                ac = (mod.value ?? 0) + Math.min(dexMod, 2);
+              } else {
+                ac = mod.value ?? 0;
+              }
+            }
+          }
+        }
+      }
+    }
+
     const rawTotalHp = c.health?.totalHitPoints ?? 0;
     const rawCurrentHp = c.health?.currentHitPoints ?? 0;
     const maxHp: number | null = (rawTotalHp > 0 ? rawTotalHp : rawCurrentHp) || null;
     const speedWalk: number | null = c.speed?.walk > 0 ? c.speed.walk : null;
 
+    // Full speed map
+    const speedMap: { walk?: number; swim?: number; fly?: number; climb?: number } = {};
+    if (c.speed?.walk > 0) speedMap.walk = c.speed.walk;
+    if (c.speed?.swim > 0) speedMap.swim = c.speed.swim;
+    if (c.speed?.fly > 0) speedMap.fly = c.speed.fly;
+    if (c.speed?.climb > 0) speedMap.climb = c.speed.climb;
+
+    // Jack of All Trades
+    const jackOfAllTrades: boolean = c.abilities?.jackOfAllTrades === true;
+
     // ── Items ──────────────────────────────────────────────────────────
-    const rawItems: Array<{ name: string; quantity?: number }> = c.inventory?.items ?? [];
+    // HeroDiary items have rich data: type, subType, equipped, attuned,
+    // weight, rarity, description (TipTap doc), modifiers, etc.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawItems: any[] = c.inventory?.items ?? [];
     const items: ParsedItem[] = rawItems.map((i) => ({
-      name: i.name,
+      name: i.name ?? 'Unknown Item',
       quantity: i.quantity ?? 1,
+      type: i.type ?? undefined,
+      subType: i.subType ?? undefined,
+      equipped: i.equipped ?? false,
+      attuned: i.attuned ?? false,
+      weight: i.weight ?? undefined,
+      rarity: i.rarity !== 'none' ? i.rarity : undefined,
+      description: i.description ? flattenTipTapDoc(i.description) : undefined,
     }));
 
     // ── Currencies ────────────────────────────────────────────────────
@@ -866,7 +1015,6 @@ export async function createImportJobFromHeroDiaryJson(
 
     // ── Skill proficiencies ───────────────────────────────────────────
     // HeroDiary stores skills under each ability block.
-    // Map HeroDiary skill names to canonical D&D 5e skill names.
     const HERO_DIARY_SKILL_MAP: Record<string, string> = {
       Acrobatics: 'Acrobatics',
       'Animal Handling': 'Animal_Handling',
@@ -903,34 +1051,189 @@ export async function createImportJobFromHeroDiaryJson(
       }
     }
 
-    // ── Features & actions ────────────────────────────────────────────
-    // HeroDiary actions array contains bonus actions and reactions too.
+    // ── Attacks ─────────────────────────────────────────────────────────
+    // HeroDiary stores attacks under c.attacks[] with full details:
+    // name, category (Melee/Ranged), range, ability, proficient,
+    // damage (dice), damageType, magicalModifier, etc.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawAttacks: any[] = c.attacks ?? [];
+    const attacks: ParsedAttack[] = rawAttacks.map((a) => {
+      const atkAbility = a.ability ?? 'Strength';
+      const abilityScore = getAbility(atkAbility);
+      const abilityMod = abilityScore !== null ? Math.floor((abilityScore - 10) / 2) : 0;
+      const profBonus = level !== null ? Math.floor((level - 1) / 4) + 2 : 2;
+      const magicMod = (a.magicalModifier ?? 0) + (a.customAttackModifier ?? 0);
+      const totalAtkBonus = abilityMod + (a.proficient ? profBonus : 0) + magicMod;
+
+      return {
+        name: a.name ?? 'Unknown Attack',
+        attackBonus: (totalAtkBonus >= 0 ? '+' : '') + totalAtkBonus,
+        damage: a.damage ?? '1d4',
+        damageType: a.damageType ?? undefined,
+        category: a.category === 'Ranged' ? 'Ranged' as const : 'Melee' as const,
+        ability: atkAbility,
+        proficient: a.proficient ?? true,
+        magicBonus: a.magicalModifier ?? 0,
+        range: a.range ?? undefined,
+        notes: a.description ? flattenTipTapDoc(a.description) : undefined,
+      };
+    });
+
+    // ── Features ──────────────────────────────────────────────────────
+    // HeroDiary stores features under c.features[] with rich data:
+    // name, description (TipTap doc), actionCategory, featureCategory, tracking, etc.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawFeatures: any[] = c.features ?? [];
     const features: string[] = [];
-    const rawActions: Array<{ name: string; description?: string; type?: string }> =
-      c.actions ?? [];
-    const rawResources: Array<{ name: string }> = c.resources ?? [];
+    const parsedFeatures: ParsedCharacterPreview['parsedFeatures'] = [];
 
-    // Group actions by type for readability
-    const actionsStr = rawActions
-      .map((a) => `* ${a.name}${a.description ? '\n' + a.description : ''}`)
-      .join('\n\n');
-    if (actionsStr) features.push(actionsStr);
+    // Map HeroDiary actionCategory to our actionType enum
+    const mapActionCategory = (cat: string): 'action' | 'bonus_action' | 'reaction' | 'passive' | undefined => {
+      switch (cat) {
+        case 'Action': return 'action';
+        case 'Bonus Action': return 'bonus_action';
+        case 'Reaction': return 'reaction';
+        case 'None': return 'passive';
+        default: return undefined;
+      }
+    };
 
-    if (rawResources.length > 0) {
-      features.push(
-        '=== CLASS RESOURCES ===\n' + rawResources.map((r) => `• ${r.name}`).join('\n'),
-      );
+    // Map HeroDiary featureCategory to our source string
+    const mapFeatureSource = (cat: string): string => {
+      switch (cat) {
+        case 'Species Trait': return 'race';
+        case 'Class Feature': return 'class';
+        case 'Feat': return 'feat';
+        default: return 'other';
+      }
+    };
+
+    for (const feat of rawFeatures) {
+      const featureName = feat.name ?? 'Unknown Feature';
+      const description = feat.description ? flattenTipTapDoc(feat.description) : undefined;
+      const actionType = mapActionCategory(feat.actionCategory ?? 'None');
+      const source = mapFeatureSource(feat.featureCategory ?? '');
+
+      // Extract tracking info for uses
+      let usesMax: number | undefined;
+      let recharge: 'short_rest' | 'long_rest' | 'dawn' | 'none' | undefined;
+      if (feat.tracking) {
+        // For "Charisma Modifier" variant, compute from ability score
+        if (feat.tracking.variant === 'Charisma Modifier') {
+          usesMax = cha !== null ? Math.max(1, Math.floor((cha - 10) / 2)) : undefined;
+        } else if (feat.tracking.variant === 'Number') {
+          usesMax = feat.tracking.value ?? undefined;
+        }
+        // Determine recharge from restoreOn array
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const restoreOn: any[] = feat.tracking.restoreOn ?? [];
+        if (restoreOn.some((r) => r.restoreOn === 'Short Rest')) {
+          recharge = 'short_rest';
+        } else if (restoreOn.some((r) => r.restoreOn === 'Long Rest')) {
+          recharge = 'long_rest';
+        } else if (restoreOn.some((r) => r.restoreOn === 'Dawn')) {
+          recharge = 'dawn';
+        }
+      }
+
+      // Build human-readable string for the features array
+      const featureStr = description
+        ? `* ${featureName}\n${description}`
+        : `* ${featureName}`;
+      features.push(featureStr);
+
+      // Structured feature data
+      parsedFeatures.push({
+        name: featureName,
+        description: description?.slice(0, 2000),
+        actionType,
+        source,
+        usesMax,
+        recharge,
+      });
     }
 
+    // ── Resources ──────────────────────────────────────────────────────
+    // HeroDiary resources are separate from features — things like
+    // "Misty Step - EL", "Bardic Inspiration" uses, item charges, etc.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawResources: any[] = c.resources ?? [];
+    const resources: ParsedResource[] = [];
+    for (const res of rawResources) {
+      const resName = res.name ?? 'Unknown Resource';
+      const tracking = res.tracking;
+      if (!tracking) continue;
+
+      let max = tracking.value ?? 1;
+      if (tracking.variant === 'Charisma Modifier' && cha !== null) {
+        max = Math.max(1, Math.floor((cha - 10) / 2));
+      }
+
+      let recharge: 'short_rest' | 'long_rest' | 'dawn' | 'none' = 'none';
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const restoreOn: any[] = tracking.restoreOn ?? [];
+      if (restoreOn.some((r) => r.restoreOn === 'Short Rest')) {
+        recharge = 'short_rest';
+      } else if (restoreOn.some((r) => r.restoreOn === 'Long Rest')) {
+        recharge = 'long_rest';
+      } else if (restoreOn.some((r) => r.restoreOn === 'Dawn')) {
+        recharge = 'dawn';
+      }
+
+      resources.push({
+        name: resName,
+        max,
+        current: max - (tracking.expended ?? 0),
+        recharge,
+      });
+    }
+
+    // ── Defenses ──────────────────────────────────────────────────────
+    const defenses: string[] = Array.isArray(c.defenses) ? c.defenses.filter((d: unknown) => typeof d === 'string' && d.length > 0) : [];
+
     // ── Spells from HeroDiary ─────────────────────────────────────────
-    // HeroDiary may export spells under c.spellbook or c.spells
-    const rawSpells: Array<{ name: string; level?: number; prepared?: boolean }> =
-      c.spellbook?.spells ?? c.spells ?? [];
+    // HeroDiary stores spells under c.spellCasting.spells[] with full data:
+    // name, level, school, castingTime, range, components, duration,
+    // concentration, ritual, prepared, alwaysPrepared, description (TipTap), etc.
+    // Also supports older format: c.spellbook?.spells or c.spells
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawSpells: any[] = c.spellCasting?.spells ?? c.spellbook?.spells ?? c.spells ?? [];
     const hdSpells: ParsedSpell[] = rawSpells.map((s) => ({
-      name: s.name,
+      name: s.name ?? 'Unknown Spell',
       level: s.level ?? 0,
       prepared: s.prepared ?? false,
+      alwaysPrepared: s.alwaysPrepared ?? false,
+      school: s.school ?? undefined,
+      castingTime: s.castingTime ?? undefined,
+      range: s.range ?? undefined,
+      components: s.components ?? undefined,
+      duration: s.duration ?? undefined,
+      concentration: s.concentration ?? false,
+      ritual: s.ritual ?? false,
+      description: s.description ? flattenTipTapDoc(s.description) : undefined,
     }));
+
+    // ── Spell slots ────────────────────────────────────────────────────
+    // HeroDiary stores spell slots under c.spellCasting.slots with keys
+    // "level1" through "level9", each having totalLongRest, currentLongRest,
+    // totalShortRest, currentShortRest.
+    const spellSlots: ParsedSpellSlot[] = [];
+    if (c.spellCasting?.slots) {
+      for (let lvl = 1; lvl <= 9; lvl++) {
+        const slot = c.spellCasting.slots[`level${lvl}`];
+        if (slot && (slot.totalLongRest > 0 || slot.totalShortRest > 0)) {
+          spellSlots.push({
+            level: lvl,
+            total: (slot.totalLongRest ?? 0) + (slot.totalShortRest ?? 0),
+            used: ((slot.totalLongRest ?? 0) - (slot.currentLongRest ?? 0)) +
+                  ((slot.totalShortRest ?? 0) - (slot.currentShortRest ?? 0)),
+          });
+        }
+      }
+    }
+
+    // Spellcasting ability
+    const spellcastingAbility: string | undefined = c.spellCasting?.ability ?? undefined;
 
     const preview: ParsedCharacterPreview = {
       name,
@@ -943,6 +1246,7 @@ export async function createImportJobFromHeroDiaryJson(
       hitPointsMax: maxHp,
       armorClass: ac,
       speed: speedWalk,
+      speedMap: Object.keys(speedMap).length > 0 ? speedMap : undefined,
       proficiencyBonus: null,
       initiativeBonus: c.initiative ?? null,
       abilityScores: {
@@ -956,11 +1260,17 @@ export async function createImportJobFromHeroDiaryJson(
       saveProficiencies,
       skillProficiencies,
       spells: hdSpells,
+      spellSlots: spellSlots.length > 0 ? spellSlots : undefined,
+      spellcastingAbility,
       features,
+      parsedFeatures,
       items,
-      attacks: [],
+      attacks,
       proficiencies,
       currencies,
+      resources: resources.length > 0 ? resources : undefined,
+      defenses: defenses.length > 0 ? defenses : undefined,
+      jackOfAllTrades: jackOfAllTrades || undefined,
       parseConfidence: 0,
       warnings,
     };
@@ -1072,7 +1382,11 @@ export async function confirmImportJob(
     updates.hitPointsCurrent = hitPointsMax;
   }
   if (armorClass !== undefined) updates.armorClass = armorClass;
-  if (p.speed !== null) updates.speed = { walk: p.speed };
+  if (p.speedMap?.walk) {
+    updates.speed = { walk: p.speedMap.walk, ...p.speedMap };
+  } else if (p.speed !== null) {
+    updates.speed = { walk: p.speed };
+  }
   if (p.proficiencyBonus !== null) updates.proficiencyBonus = p.proficiencyBonus;
   if (p.initiativeBonus !== null) updates.initiativeBonus = p.initiativeBonus;
   // Apply save proficiencies from preview (map plain ability keys to SaveProficiencyMap keys)
@@ -1128,15 +1442,21 @@ export async function confirmImportJob(
     const { ilike } = await import('drizzle-orm');
     for (const spell of p.spells) {
       try {
-        // Find SRD spell by name (case-insensitive)
+        // Strip suffixes like " - EL", " - Smocze Oko (3 ładunki)" for SRD lookup
+        const cleanName = spell.name
+          .replace(/\s*-\s*(EL|Smocze Oko|[^)]*\([^)]*\)).*$/i, '')
+          .trim();
+
+        // Find SRD spell by clean name (case-insensitive)
         const srdSpell = await db.query.srdSpells.findFirst({
-          where: ilike(srdSpells.name, spell.name),
+          where: ilike(srdSpells.name, cleanName),
         });
         if (!srdSpell) continue; // Spell not in SRD — skip
 
         await depthService.addSpell(userId, characterId, {
           spellId: srdSpell.id,
-          prepared: spell.prepared ?? true,
+          prepared: spell.prepared ?? false,
+          alwaysPrepared: spell.alwaysPrepared ?? false,
           inSpellbook: true,
           known: true,
           source: spell.source ?? undefined,
@@ -1148,30 +1468,44 @@ export async function confirmImportJob(
   }
 
   // ── Features ───────────────────────────────────────────────────────────
-  // Features are already split into individual entries (up to 20) during parsing.
-  // Each entry is either a section block (=== HEADER ===) or a single feature.
-  for (const featureText of p.features) {
-    const trimmed = featureText.trim();
-    if (!trimmed || trimmed.length < 3) continue;
-    // Extract a clean name from the beginning of the block
-    // Patterns: "* Feature Name • Source\nDescription"  or plain text
-    const nameMatch = trimmed.match(/^\*?\s*([^\n•]+?)(?:\s+•[^\n]*)?(?:\n|$)/);
-    const featureName =
-      nameMatch?.[1]
-        ?.trim()
-        .replace(/^[|=\s*]+/, '')
-        .replace(/[|=\s*]+$/, '') ?? trimmed.slice(0, 80);
-    if (!featureName || featureName.length < 2) continue;
-    // The rest is the description
-    const featureDesc = trimmed.slice(trimmed.indexOf('\n') + 1).trim() || undefined;
-    try {
-      await depthService.createFeature(userId, characterId, {
-        name: featureName.slice(0, 80),
-        description: featureDesc?.slice(0, 2000) || undefined,
-        source: 'class',
-      });
-    } catch {
-      // Skip duplicates / errors
+  // Prefer structured parsedFeatures (from HeroDiary) over raw feature text blocks.
+  if (p.parsedFeatures && p.parsedFeatures.length > 0) {
+    for (const feat of p.parsedFeatures) {
+      try {
+        await depthService.createFeature(userId, characterId, {
+          name: feat.name.slice(0, 80),
+          description: feat.description?.slice(0, 2000) || undefined,
+          source: feat.source ?? 'other',
+          actionType: feat.actionType ?? undefined,
+          usesMax: feat.usesMax ?? undefined,
+          recharge: feat.recharge ?? undefined,
+        });
+      } catch {
+        // Skip duplicates / errors
+      }
+    }
+  } else {
+    // Fallback: parse from raw feature text blocks (PDF import path)
+    for (const featureText of p.features) {
+      const trimmed = featureText.trim();
+      if (!trimmed || trimmed.length < 3) continue;
+      const nameMatch = trimmed.match(/^\*?\s*([^\n•]+?)(?:\s+•[^\n]*)?(?:\n|$)/);
+      const featureName =
+        nameMatch?.[1]
+          ?.trim()
+          .replace(/^[|=\s*]+/, '')
+          .replace(/[|=\s*]+$/, '') ?? trimmed.slice(0, 80);
+      if (!featureName || featureName.length < 2) continue;
+      const featureDesc = trimmed.slice(trimmed.indexOf('\n') + 1).trim() || undefined;
+      try {
+        await depthService.createFeature(userId, characterId, {
+          name: featureName.slice(0, 80),
+          description: featureDesc?.slice(0, 2000) || undefined,
+          source: 'class',
+        });
+      } catch {
+        // Skip duplicates / errors
+      }
     }
   }
 
@@ -1181,7 +1515,9 @@ export async function confirmImportJob(
       await depthService.addItem(userId, characterId, {
         customName: item.name,
         quantity: item.quantity,
-        equipped: false,
+        equipped: item.equipped ?? false,
+        attuned: item.attuned ?? false,
+        notes: item.description?.slice(0, 500) || undefined,
       });
     } catch {
       // Skip
@@ -1191,19 +1527,58 @@ export async function confirmImportJob(
   // ── Attacks ────────────────────────────────────────────────────────────
   for (const attack of p.attacks) {
     try {
-      // Parse damage string "1d4+2 Piercing" → damageDice="1d4+2", damageType="Piercing"
-      const dmgParts = attack.damage.split(' ');
-      const damageDice = dmgParts[0] ?? '1d4';
-      const damageType = dmgParts.slice(1).join(' ') || undefined;
-      await depthService.createAttack(userId, characterId, {
-        name: attack.name,
-        damageDice,
-        damageType,
-        notes: attack.notes,
-        proficient: true,
-      });
+      // If we have structured data from HeroDiary, use it directly
+      if (attack.category || attack.ability) {
+        const abilityMap: Record<string, 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'> = {
+          Strength: 'str', Dexterity: 'dex', Constitution: 'con',
+          Intelligence: 'int', Wisdom: 'wis', Charisma: 'cha',
+        };
+        const attackTypeMap: Record<string, 'melee_weapon' | 'ranged_weapon'> = {
+          Melee: 'melee_weapon', Ranged: 'ranged_weapon',
+        };
+
+        await depthService.createAttack(userId, characterId, {
+          name: attack.name,
+          attackType: attackTypeMap[attack.category ?? 'Melee'] ?? 'melee_weapon',
+          ability: abilityMap[attack.ability ?? 'Strength'] ?? 'str',
+          proficient: attack.proficient ?? true,
+          magicBonus: attack.magicBonus ?? 0,
+          damageDice: attack.damage,
+          damageType: attack.damageType ?? undefined,
+          reachRange: attack.range ?? undefined,
+          notes: attack.notes ?? undefined,
+        });
+      } else {
+        // Fallback: parse from damage string "1d4+2 Piercing"
+        const dmgParts = attack.damage.split(' ');
+        const damageDice = dmgParts[0] ?? '1d4';
+        const damageType = attack.damageType ?? (dmgParts.slice(1).join(' ') || undefined);
+        await depthService.createAttack(userId, characterId, {
+          name: attack.name,
+          damageDice,
+          damageType,
+          notes: attack.notes,
+          proficient: true,
+        });
+      }
     } catch {
       // Skip
+    }
+  }
+
+  // ── Resources ─────────────────────────────────────────────────────────
+  if (p.resources?.length) {
+    for (const res of p.resources) {
+      try {
+        await depthService.createResource(userId, characterId, {
+          name: res.name,
+          max: res.max,
+          current: res.current,
+          recharge: res.recharge,
+        });
+      } catch {
+        // Skip
+      }
     }
   }
 
@@ -1219,20 +1594,20 @@ export async function confirmImportJob(
     }
   }
 
-  // ── Spell slots (pact magic and standard) ────────────────────────────────
-  // Create spell slot entries using direct DB upsert for each slot level.
-  const allSlots = p.pactSlots;
-  if (allSlots?.length) {
+  // ── Spell slots (standard + pact magic) ────────────────────────────────
+  // Prefer spellSlots from the preview (HeroDiary format) over pactSlots
+  const slotsToCreate = p.spellSlots ?? p.pactSlots?.map((s) => ({ ...s, used: 0 }));
+  if (slotsToCreate?.length) {
     const db = (await import('../../db/index.js')).getDb();
     const { characterSpellSlots } = await import('../../db/index.js');
-    for (const slot of allSlots) {
+    for (const slot of slotsToCreate) {
       try {
         await db
           .insert(characterSpellSlots)
-          .values({ characterId, slotLevel: slot.level, total: slot.total, used: 0 })
+          .values({ characterId, slotLevel: slot.level, total: slot.total, used: slot.used ?? 0 })
           .onConflictDoUpdate({
             target: [characterSpellSlots.characterId, characterSpellSlots.slotLevel],
-            set: { total: slot.total },
+            set: { total: slot.total, used: slot.used ?? 0 },
           });
       } catch {
         // Skip

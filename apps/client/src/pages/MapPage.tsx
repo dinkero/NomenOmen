@@ -102,7 +102,7 @@ import {
   ChatWidget,
   DmToolbar,
   TokenBar,
-  DmTokenEditPanel,
+
   DmGridPanel,
   DmFogPanel,
   DmWallPanel,
@@ -110,6 +110,7 @@ import {
   DmLightPanel,
   FloatingPanel,
   GameplayHud,
+  TokenHud,
 } from '../components/session';
 import { ShopModal } from '../components/session/ShopModal';
 import { DmShopPanel } from '../components/session/DmShopPanel';
@@ -133,7 +134,6 @@ import { useChatWidgetStore } from '../stores/chatWidgetStore';
 import { getPresetImageUrl } from '../components/session/tokenPresets';
 import { computeAllWallSplits } from '../components/map/wallUtils';
 import { DmCombatHpSetupModal } from '../components/session/DmCombatHpSetupModal';
-import { TokenInfoPopup } from '../components/session/TokenInfoPopup';
 import {
   TokenConditionTooltip,
   type TokenHoverInfo,
@@ -2341,20 +2341,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             onToolChange={handleToolChange}
           />
 
-          {/* Token edit panel — appears when a token is selected */}
-          <DmTokenEditPanel
-            token={selectedToken}
-            onUpdateToken={handleUpdateToken}
-            onDeleteToken={(tokenId) => {
-              deleteTokenMutation.mutate(tokenId);
-              setSelectedTokenId(null);
-            }}
-            isSaving={updateTokenMutation.isPending}
-            onClose={() => setSelectedTokenId(null)}
-            tokenHp={selectedToken ? tokenHpMap[selectedToken.id] : undefined}
-            onUpdateTokenHp={handleUpdateTokenHp}
-          />
-
           {/* Fog tool panel — opens when the ☁ Fog tool is active */}
           {activeTool === 'fog' && (
             <DmFogPanel
@@ -2502,24 +2488,6 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onRoll={handleChatRoll}
       />
 
-      {/* ── Token info popup — players only (DM uses DmTokenEditPanel) ── */}
-      {/* Only shown for non-own tokens (own token info is in GameplayHud) */}
-      {!session.isDm &&
-        selectedTokenId &&
-        selectedTokenId !== playerTokenId &&
-        (() => {
-          const tok = tokens.find((t) => t.id === selectedTokenId);
-          if (!tok) return null;
-          return (
-            <TokenInfoPopup
-              token={tok}
-              tokenHp={tokenHpMap[tok.id]}
-              isOwnToken={false}
-              onClose={() => setSelectedTokenId(null)}
-            />
-          );
-        })()}
-
       {/* ── Condition tooltip — shown on token hover if conditions active ── */}
       {tokenHoverInfo && (
         <TokenConditionTooltip
@@ -2528,12 +2496,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         />
       )}
 
-      {/* ── Gameplay HUD — top-right compact overlay (z-20) ──────────── */}
-      {/*   Player: always visible when they have an active character.      */}
-      {/*   DM: visible when activeCharacterId is set (token / party click).*/}
-      {/*   key= forces remount on character change so collapsed state resets. */}
-      <GameplayHud
-        key={activeCharacterId ?? 'none'}
+      {/* ── Unified Token HUD — top-right compact overlay (z-20) ────────
+          Works for: player characters, DM inspecting players, DM viewing
+          NPC tokens, and players viewing NPC tokens.
+          Replaces the old GameplayHud + DmTokenEditPanel + TokenInfoPopup.
+      ──────────────────────────────────────────────────────────────────── */}
+      <TokenHud
+        key={`${activeCharacterId ?? 'none'}-${selectedTokenId ?? ''}`}
         character={characterData?.character}
         abilityScores={characterData?.abilityScores}
         classes={characterData?.classes}
@@ -2546,9 +2515,17 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         skills={characterData?.skills}
         features={characterData?.features}
         srdSpellMap={srdSpellMap}
+        token={selectedToken}
+        tokenHp={selectedToken ? tokenHpMap[selectedToken.id] : undefined}
         isDm={session.isDm}
+        isOwnToken={selectedTokenId === playerTokenId}
         isLoading={characterQuery.isLoading && !!activeCharacterId}
-        onClose={session.isDm ? () => setActiveCharacterId(null) : undefined}
+        onClose={session.isDm
+          ? () => { setActiveCharacterId(null); setSelectedTokenId(null); }
+          : selectedTokenId && selectedTokenId !== playerTokenId
+            ? () => setSelectedTokenId(null)
+            : undefined
+        }
         onSpellSlotChange={canEditCharacter ? handleSpellSlotChange : undefined}
         onResourceChange={canEditCharacter ? handleResourceChange : undefined}
         onCastSpell={canEditCharacter ? handleCastSpell : undefined}
@@ -2568,6 +2545,13 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
             : playerToken?.visionRange
         }
         onVisionChange={canEditCharacter ? handleVisionChange : undefined}
+        onUpdateToken={session.isDm ? handleUpdateToken : undefined}
+        onDeleteToken={session.isDm ? (tokenId) => {
+          deleteTokenMutation.mutate(tokenId);
+          setSelectedTokenId(null);
+        } : undefined}
+        onUpdateTokenHp={session.isDm ? handleUpdateTokenHp : undefined}
+        isSaving={updateTokenMutation.isPending}
       />
 
       {/* ── Shop button — bottom-right (z-20) — all users ────────────────── */}
