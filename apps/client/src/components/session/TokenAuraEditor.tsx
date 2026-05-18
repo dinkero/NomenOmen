@@ -5,7 +5,7 @@
 // Each aura: radius (feet), color, opacity, optional label.
 // ---------------------------------------------------------------------------
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { TokenAura } from '@nomenomen/shared';
 
 const AURA_RADIUS_PRESETS = [5, 10, 15, 20, 30, 60] as const;
@@ -41,6 +41,27 @@ function AuraRow({
   onRemove: () => void;
   disabled?: boolean;
 }) {
+  // Local state for the label so typing doesn't trigger a server round-trip
+  // on every keystroke (which would cause the input to lose focus).
+  const [localLabel, setLocalLabel] = useState(aura.label ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Sync from prop when the server sends back updated data and the input
+  // is NOT focused (i.e. user isn't actively typing).
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setLocalLabel(aura.label ?? '');
+    }
+  }, [aura.label]);
+
+  const commitLabel = useCallback(() => {
+    const trimmed = localLabel.trim();
+    const newLabel = trimmed || undefined;
+    if (newLabel !== aura.label) {
+      onUpdate({ ...aura, label: newLabel });
+    }
+  }, [localLabel, aura, onUpdate]);
+
   return (
     <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-2 space-y-2">
       {/* Color + label row */}
@@ -109,12 +130,20 @@ function AuraRow({
         </div>
       </div>
 
-      {/* Optional label */}
+      {/* Optional label — local state, committed on blur / Enter */}
       <input
+        ref={inputRef}
         type="text"
-        value={aura.label ?? ''}
+        value={localLabel}
         disabled={disabled}
-        onChange={(e) => onUpdate({ ...aura, label: e.target.value || undefined })}
+        onChange={(e) => setLocalLabel(e.target.value)}
+        onBlur={commitLabel}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            commitLabel();
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
         placeholder="Label (optional)"
         className="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-0.5 text-[10px] outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
       />

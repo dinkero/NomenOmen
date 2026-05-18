@@ -1873,24 +1873,10 @@ export function GameplayHud({
                 onUpdateItem={onUpdateItem}
                 onDeleteItem={onDeleteItem}
                 isMutating={isMutating}
-                onOpenImport={hasAnyImport ? setImportModal : undefined}
               />
             )}
           </div>
         </div>
-      )}
-
-      {/* Import JSON modal */}
-      {importModal && (
-        <ImportJsonModal
-          target={importModal}
-          onClose={() => setImportModal(null)}
-          onImportSpells={onImportSpells}
-          onImportItems={onImportItems}
-          onImportAttacks={onImportAttacks}
-          onImportFeatures={onImportFeatures}
-          onImportResources={onImportResources}
-        />
       )}
     </div>
   );

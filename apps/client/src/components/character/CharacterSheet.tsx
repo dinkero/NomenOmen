@@ -68,6 +68,8 @@ import { formatModifier } from '../../utils/format';
 import { ApiRequestError } from '../../services/api';
 import { CharacterAvatar } from './CharacterAvatar';
 import { LevelUpWizard } from './LevelUpWizard';
+import { ImportJsonButton, ImportJsonModal } from '../session/ImportJsonModal';
+import type { ImportTarget } from '../session/ImportJsonModal';
 
 type TabId = 'stats' | 'skills' | 'combat' | 'spells' | 'inventory' | 'features' | 'notes';
 
@@ -1763,11 +1765,13 @@ function CombatPanel({
 }) {
   const [showAddAttack, setShowAddAttack] = useState(false);
   const [showAddResource, setShowAddResource] = useState(false);
+  const [importModal, setImportModal] = useState<ImportTarget | null>(null);
   const createAttackMutation = useCreateAttack(characterId);
   const deleteAttackMutation = useDeleteAttack(characterId);
   const createResourceMutation = useCreateResource(characterId);
   const updateResourceMutation = useUpdateResource(characterId);
   const deleteResourceMutation = useDeleteResource(characterId);
+  const createFeatureMutation = useCreateFeature(characterId);
 
   const [atkName, setAtkName] = useState('');
   const [atkType, setAtkType] = useState('melee_weapon');
@@ -1827,7 +1831,8 @@ function CombatPanel({
     <div>
       {/* Attacks */}
       <PanelSection title="Attacks" icon="⚔">
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <ImportJsonButton onClick={() => setImportModal('attack')} title="Import attacks from 5e.tools JSON" />
           <button
             onClick={() => setShowAddAttack(!showAddAttack)}
             className="btn-fantasy-ghost"
@@ -2010,7 +2015,8 @@ function CombatPanel({
 
       {/* Resources */}
       <PanelSection title="Class Resources" icon="⟡">
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <ImportJsonButton onClick={() => setImportModal('resource')} title="Import resources from 5e.tools JSON" />
           <button
             onClick={() => setShowAddResource(!showAddResource)}
             className="btn-fantasy-ghost"
@@ -2198,6 +2204,23 @@ function CombatPanel({
             Set action type on features in the Features tab.
           </p>
         </PanelSection>
+      )}
+
+      {/* Import JSON modal */}
+      {importModal && (
+        <ImportJsonModal
+          target={importModal}
+          onClose={() => setImportModal(null)}
+          onImportAttacks={async (items) => {
+            for (const item of items) await createAttackMutation.mutateAsync(item);
+          }}
+          onImportResources={async (items) => {
+            for (const item of items) await createResourceMutation.mutateAsync(item);
+          }}
+          onImportFeatures={async (items) => {
+            for (const item of items) await createFeatureMutation.mutateAsync(item);
+          }}
+        />
       )}
     </div>
   );
@@ -2418,6 +2441,7 @@ function SpellsPanel({
   const [showSpellSearch, setShowSpellSearch] = useState(false);
   const [spellSearchQuery, setSpellSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('');
+  const [importModal, setImportModal] = useState<ImportTarget | null>(null);
 
   const classNames = useMemo(
     () => Array.from(new Set(classes.map((c) => c.className).filter(Boolean))),
@@ -2624,7 +2648,10 @@ function SpellsPanel({
       )}
 
       <PanelSection title="Spellbook" icon="◈">
-        {/* ── Add spell inline search ── */}
+        {/* ── Import & Add spell ── */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+          <ImportJsonButton onClick={() => setImportModal('spell')} title="Import spells from 5e.tools JSON" />
+        </div>
         <div style={{ marginBottom: '1rem' }}>
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
             <input
@@ -2921,6 +2948,17 @@ function SpellsPanel({
           </div>
         )}
       </PanelSection>
+
+      {/* Import JSON modal */}
+      {importModal && (
+        <ImportJsonModal
+          target={importModal}
+          onClose={() => setImportModal(null)}
+          onImportSpells={async (items) => {
+            for (const item of items) await addSpellMutation.mutateAsync(item);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -2944,6 +2982,7 @@ function InventoryPanel({
   const [showAddItem, setShowAddItem] = useState(false);
   const [customName, setCustomName] = useState('');
   const [qty, setQty] = useState(1);
+  const [importModal, setImportModal] = useState<ImportTarget | null>(null);
   const [editCurrencies, setEditCurrencies] = useState(false);
   const [cp, setCp] = useState(currencies?.copper ?? 0);
   const [sp, setSp] = useState(currencies?.silver ?? 0);
@@ -3067,7 +3106,8 @@ function InventoryPanel({
       </PanelSection>
 
       <PanelSection title="Inventory" icon="⬡">
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <ImportJsonButton onClick={() => setImportModal('item')} title="Import items from 5e.tools JSON" />
           <button
             onClick={() => setShowAddItem(!showAddItem)}
             className="btn-fantasy-ghost"
@@ -3273,6 +3313,17 @@ function InventoryPanel({
           </div>
         )}
       </PanelSection>
+
+      {/* Import JSON modal */}
+      {importModal && (
+        <ImportJsonModal
+          target={importModal}
+          onClose={() => setImportModal(null)}
+          onImportItems={async (items) => {
+            for (const item of items) await addItemMutation.mutateAsync(item);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -3577,6 +3628,7 @@ function FeaturesPanel({
   const updateFeatureMutation = useUpdateFeature(characterId);
   const deleteFeatureMutation = useDeleteFeature(characterId);
   const [showAdd, setShowAdd] = useState(false);
+  const [importModal, setImportModal] = useState<ImportTarget | null>(null);
   const [fname, setFname] = useState('');
   const [fdesc, setFdesc] = useState('');
   const [fsource, setFsource] = useState('');
@@ -3605,7 +3657,8 @@ function FeaturesPanel({
 
   return (
     <PanelSection title="Features & Traits" icon="⟡">
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: '0.75rem' }}>
+        <ImportJsonButton onClick={() => setImportModal('feature')} title="Import features from 5e.tools JSON" />
         <button
           onClick={() => setShowAdd(!showAdd)}
           className="btn-fantasy-ghost"
@@ -3716,6 +3769,16 @@ function FeaturesPanel({
             />
           ))}
         </div>
+      )}
+      {/* Import JSON modal */}
+      {importModal && (
+        <ImportJsonModal
+          target={importModal}
+          onClose={() => setImportModal(null)}
+          onImportFeatures={async (items) => {
+            for (const item of items) await createFeatureMutation.mutateAsync(item);
+          }}
+        />
       )}
     </PanelSection>
   );
