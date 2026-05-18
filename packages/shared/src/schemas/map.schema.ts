@@ -89,6 +89,14 @@ export const createTokenSchema = z.object({
   bestiaryId: z.string().uuid().optional(),
 });
 
+export const tokenAuraSchema = z.object({
+  id: z.string(),
+  radiusFt: z.number().int().min(1).max(300),
+  color: z.string(),
+  opacity: z.number().min(0).max(1),
+  label: z.string().optional(),
+});
+
 export const updateTokenSchema = z.object({
   label: z.string().min(1).max(255).optional(),
   imageUrl: imageUrlSchema.nullable().optional(),
@@ -203,14 +211,6 @@ export const gameMapEntitySchema = z.object({
   gridOffsetY: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
-});
-
-export const tokenAuraSchema = z.object({
-  id: z.string(),
-  radiusFt: z.number().int().min(1).max(300),
-  color: z.string(),
-  opacity: z.number().min(0).max(1),
-  label: z.string().optional(),
 });
 
 export const mapTokenEntitySchema = z.object({

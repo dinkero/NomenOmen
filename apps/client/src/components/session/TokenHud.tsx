@@ -161,10 +161,10 @@ function hpPercent(current: number, max: number): number {
   return Math.min(100, Math.max(0, (current / max) * 100));
 }
 
-function hpBarClass(pct: number): string {
-  if (pct > 60) return 'hud-hp--high';
-  if (pct > 30) return 'hud-hp--mid';
-  return 'hud-hp--low';
+function hpColor(pct: number): string {
+  if (pct > 60) return '#4ade80';
+  if (pct > 30) return '#fbbf24';
+  return '#f87171';
 }
 
 function schoolAbbr(school: string | null | undefined): string {
@@ -322,7 +322,7 @@ function IconEye({ size = 12 }: { size?: number }) {
 // ── Section / Divider ─────────────────────────────────────────────────────────
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="hud-section-label">{children}</p>;
+  return <p className="hud-section-head">{children}</p>;
 }
 
 function Divider() {
@@ -331,6 +331,10 @@ function Divider() {
 
 // ── Tab Bar ───────────────────────────────────────────────────────────────────
 
+const TAB_ICONS: Record<HudTab, string> = {
+  vitals: '♥', combat: '⚔', spells: '✦', skills: '◎', inventory: '⊞', token: '⚙', bestiary: '📖',
+};
+
 interface TabConfig { id: HudTab; label: string; show: boolean; }
 
 function TabBar({ tabs, active, onChange }: { tabs: TabConfig[]; active: HudTab; onChange: (t: HudTab) => void }) {
@@ -338,8 +342,11 @@ function TabBar({ tabs, active, onChange }: { tabs: TabConfig[]; active: HudTab;
   return (
     <div className="hud-tab-bar">
       {visible.map((t) => (
-        <button key={t.id} type="button" onClick={() => onChange(t.id)} className={`hud-tab ${active === t.id ? 'hud-tab--active' : ''}`}>
-          {t.label}
+        <button key={t.id} type="button" onClick={() => onChange(t.id)}
+          className={`hud-tab ${active === t.id ? 'hud-tab--active' : ''}`}
+          title={t.label}>
+          <span className="hud-tab-icon">{TAB_ICONS[t.id]}</span>
+          <span className="hud-tab-label">{t.label}</span>
         </button>
       ))}
     </div>
@@ -408,32 +415,32 @@ function MicroBar({
     const pct = hpPercent(character.hitPointsCurrent, character.hitPointsMax);
     const classLabel = buildClassLabel(classes);
     return (
-      <button onClick={onExpand} className="hud-micro" aria-label="Expand character HUD">
-        <div className="hud-portrait hud-portrait--sm">
+      <button onClick={onExpand} className="hud-glow-bar" aria-label="Expand character HUD">
+        <div className="hud-ring-inner" style={{ width: 30, height: 30, borderRadius: '50%', overflow: 'hidden', background: 'rgba(10,14,24,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           {character.portraitUrl ? (
             <img src={character.portraitUrl} alt={character.name} className="h-full w-full rounded-full object-cover" />
           ) : (
-            <span>{character.name.charAt(0).toUpperCase()}</span>
+            <span className="hud-ring-initial">{character.name.charAt(0).toUpperCase()}</span>
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5">
-            <span className="hud-micro-name truncate">{character.name}</span>
-            {classLabel && <span className="hud-micro-class">{classLabel}</span>}
+        <div className="hud-glow-info">
+          <div className="hud-glow-name-row">
+            <span className="hud-glow-name">{character.name}</span>
+            {classLabel && <span className="hud-glow-class">{classLabel}</span>}
           </div>
-          <div className="mt-1 flex items-center gap-2">
-            <div className="hud-hp-track flex-1">
-              <div className={`hud-hp-fill ${hpBarClass(pct)}`} style={{ width: `${pct}%` }} />
-            </div>
-            <span className="hud-micro-hp">{character.hitPointsCurrent}/{character.hitPointsMax}</span>
+          <div className="hud-glow-hp-track">
+            <div className="hud-glow-hp-fill" style={{ width: `${pct}%`, background: hpColor(pct) }} />
+          </div>
+          <div className="hud-glow-hp-text">
+            <span style={{ color: hpColor(pct), fontWeight: 700 }}>{character.hitPointsCurrent}</span>
+            <span className="hud-glow-hp-sep">/{character.hitPointsMax} HP</span>
           </div>
         </div>
-        <div className="hud-stat-chip">
-          <span className="hud-stat-chip-value">{character.armorClass}</span>
-          <span className="hud-stat-chip-label">AC</span>
+        <div className="hud-glow-ac" title="Armor Class">
+          <span className="hud-glow-ac-val">{character.armorClass}</span>
         </div>
-        {character.heroicInspiration && <span className="hud-micro-inspiration" title="Heroic Inspiration active">★</span>}
-        <span className="hud-micro-chevron"><IconChevronDown size={9} /></span>
+        {character.heroicInspiration && <span className="hud-glow-star" title="Heroic Inspiration active">★</span>}
+        <span className="hud-glow-chevron"><IconChevronDown size={9} /></span>
       </button>
     );
   }
@@ -445,33 +452,35 @@ function MicroBar({
     const pct = hasHp ? hpPercent(hp.current, hp.max) : 0;
     const conditions = getActiveConditions((token.conditions as string[]) ?? []);
     return (
-      <button onClick={onExpand} className="hud-micro" aria-label="Expand token HUD">
-        <div className="hud-portrait hud-portrait--sm" style={token.color ? { borderColor: token.color, background: `${token.color}22` } : undefined}>
+      <button onClick={onExpand} className="hud-glow-bar" aria-label="Expand token HUD">
+        <div className="hud-ring-inner" style={{ width: 30, height: 30, borderRadius: '50%', overflow: 'hidden', background: token.color ? `${token.color}22` : 'rgba(10,14,24,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: token.color ? `1.5px solid ${token.color}66` : '1.5px solid rgba(124,92,191,0.25)' }}>
           {token.imageUrl ? (
             <img src={token.imageUrl} alt={token.label} className="h-full w-full rounded-full object-cover" />
           ) : (
-            <span style={token.color ? { color: token.color } : undefined}>{token.label.charAt(0).toUpperCase()}</span>
+            <span style={{ color: token.color ?? 'var(--color-primary)', fontWeight: 700, fontSize: 12 }}>{token.label.charAt(0).toUpperCase()}</span>
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5">
-            <span className="hud-micro-name truncate">{token.label}</span>
-            {conditions.length > 0 && <span className="hud-micro-class">{conditions.length} cond</span>}
+        <div className="hud-glow-info">
+          <div className="hud-glow-name-row">
+            <span className="hud-glow-name">{token.label}</span>
+            {conditions.length > 0 && <span className="hud-glow-class">{conditions.length} cond</span>}
           </div>
           {hasHp && (
-            <div className="mt-1 flex items-center gap-2">
-              <div className="hud-hp-track flex-1">
-                <div className={`hud-hp-fill ${hpBarClass(pct)}`} style={{ width: `${pct}%` }} />
+            <>
+              <div className="hud-glow-hp-track">
+                <div className="hud-glow-hp-fill" style={{ width: `${pct}%`, background: hpColor(pct) }} />
               </div>
-              {isDm ? (
-                <span className="hud-micro-hp">{hp.current}/{hp.max}</span>
-              ) : (
-                <span className="hud-micro-hp" style={{ color: hpGradientColor(pct / 100) }}>{healthLabel(pct / 100)}</span>
-              )}
-            </div>
+              <div className="hud-glow-hp-text">
+                {isDm ? (
+                  <><span style={{ color: hpColor(pct), fontWeight: 700 }}>{hp.current}</span><span className="hud-glow-hp-sep">/{hp.max} HP</span></>
+                ) : (
+                  <span style={{ color: hpGradientColor(pct / 100) }}>{healthLabel(pct / 100)}</span>
+                )}
+              </div>
+            </>
           )}
         </div>
-        <span className="hud-micro-chevron"><IconChevronDown size={9} /></span>
+        <span className="hud-glow-chevron"><IconChevronDown size={9} /></span>
       </button>
     );
   }
@@ -507,17 +516,17 @@ function IdentityStrip({
 
     return (
       <div className="hud-identity">
-        <div className="hud-portrait">
+        <div className="hud-ring-inner" style={{ width: 38, height: 38, borderRadius: '50%', overflow: 'hidden', background: 'rgba(10,14,24,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid rgba(124,92,191,0.25)' }}>
           {character.portraitUrl ? (
             <img src={character.portraitUrl} alt={character.name} className="h-full w-full rounded-full object-cover" />
           ) : (
-            <span>{character.name.charAt(0).toUpperCase()}</span>
+            <span className="hud-ring-initial">{character.name.charAt(0).toUpperCase()}</span>
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          {isDm && <p className="hud-inspecting-label">Inspecting</p>}
-          <p className="hud-character-name truncate">{character.name}</p>
-          <p className="hud-character-sub">{[character.race, classLabel].filter(Boolean).join(' · ')}</p>
+        <div className="hud-identity-text">
+          {isDm && <p className="hud-identity-dm">Inspecting</p>}
+          <p className="hud-identity-name">{character.name}</p>
+          <p className="hud-identity-sub">{[character.race, classLabel].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
     );
@@ -526,17 +535,17 @@ function IdentityStrip({
   if (token) {
     return (
       <div className="hud-identity">
-        <div className="hud-portrait" style={token.color ? { borderColor: token.color, background: `${token.color}22` } : undefined}>
+        <div className="hud-ring-inner" style={{ width: 38, height: 38, borderRadius: '50%', overflow: 'hidden', background: token.color ? `${token.color}22` : 'rgba(10,14,24,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: token.color ? `1.5px solid ${token.color}66` : '1.5px solid rgba(124,92,191,0.25)' }}>
           {token.imageUrl ? (
             <img src={token.imageUrl} alt={token.label} className="h-full w-full rounded-full object-cover" />
           ) : (
-            <span style={token.color ? { color: token.color } : undefined}>{token.label.charAt(0).toUpperCase()}</span>
+            <span style={{ color: token.color ?? 'var(--color-primary)', fontWeight: 700, fontSize: 15 }}>{token.label.charAt(0).toUpperCase()}</span>
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          {isDm && <p className="hud-inspecting-label">{isNpc ? 'NPC Token' : 'Token'}</p>}
-          <p className="hud-character-name truncate">{token.label}</p>
-          <p className="hud-character-sub">
+        <div className="hud-identity-text">
+          {isDm && <p className="hud-identity-dm">{isNpc ? 'NPC Token' : 'Token'}</p>}
+          <p className="hud-identity-name">{token.label}</p>
+          <p className="hud-identity-sub">
             {token.tokenType === 'character' ? 'Player' : token.tokenType === 'npc' ? 'Creature' : 'Object'}
             {token.width > 1 || token.height > 1 ? ` · ${token.width}×${token.height}` : ''}
             {!token.visible && ' · Hidden'}
@@ -563,25 +572,25 @@ function VisionRangeControl({ visionRange, onVisionChange, disabled }: { visionR
   const commit = () => { const v = parseInt(draft, 10); if (!isNaN(v) && v > 0 && v !== visionRange) onVisionChange!(Math.round(v / 5) * 5); setEditing(false); };
 
   return (
-    <div className="hud-vision-block">
-      <div className="hud-vision-header">
-        <span className="hud-section-label">Vision</span>
+    <div className="hud-vision-row">
+      <div className="hud-vision-body">
+        <span className="hud-section-head">Vision</span>
         {canEdit && !editing && <button type="button" disabled={disabled} onClick={startEdit} className="hud-btn hud-btn--ghost hud-btn--xs">Edit</button>}
       </div>
       {editing ? (
-        <div className="hud-vision-edit">
+        <div className="hud-vision-edit-row">
           <input ref={inputRef} type="number" min={5} max={600} step={5} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} className="hud-vision-input" />
-          <span className="hud-vision-unit">ft</span>
-          <div className="hud-vision-presets">
+          <span className="hud-vision-ft">ft</span>
+          <div className="hud-vision-edit-row">
             {VISION_PRESETS.map((p) => <button key={p} type="button" onClick={() => { onVisionChange!(p); setEditing(false); }} className={`hud-btn hud-btn--xs ${visionRange === p ? 'hud-btn--primary' : 'hud-btn--ghost'}`}>{p}</button>)}
           </div>
         </div>
       ) : (
-        <div className="hud-vision-display">
-          <button type="button" onClick={canEdit ? startEdit : undefined} disabled={disabled || !canEdit} className={`hud-vision-value ${canEdit ? 'hud-vision-value--editable' : ''}`} title={canEdit ? 'Click to change vision range' : undefined}>
+        <div className="hud-vision-body">
+          <button type="button" onClick={canEdit ? startEdit : undefined} disabled={disabled || !canEdit} className={`hud-vision-val ${canEdit ? 'hud-vision-btn--edit' : ''}`} title={canEdit ? 'Click to change vision range' : undefined}>
             <IconEye size={11} /><span>{visionRange} ft</span>
           </button>
-          <span className="hud-vision-hint">{visionRange <= 30 ? 'Normal' : visionRange <= 60 ? 'Darkvision' : 'Superior Darkvision'}</span>
+          <span className="hud-vision-type">{visionRange <= 30 ? 'Normal' : visionRange <= 60 ? 'Darkvision' : 'Superior Darkvision'}</span>
         </div>
       )}
     </div>
@@ -613,13 +622,13 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
 
   return (
     <div className="hud-tab-content">
-      <div className="hud-hp-block">
-        <div className="hud-hp-row">
-          <div className="hud-hp-values">
+      <div className="hud-hp-card">
+        <div className="hud-hp-main">
+          <div className="hud-hp-nums">
             {editingHp ? (
               <input ref={hpInputRef} type="number" value={hpDraft} onChange={(e) => setHpDraft(e.target.value)} onBlur={commitHp} onKeyDown={(e) => { if (e.key === 'Enter') commitHp(); if (e.key === 'Escape') setEditingHp(false); }} className="hud-hp-input" />
             ) : (
-              <button type="button" onClick={onHpChange ? startHp : undefined} className={`hud-hp-current ${onHpChange ? 'hud-hp-current--editable' : ''}`} title={onHpChange ? 'Click to edit HP' : undefined}>{character.hitPointsCurrent}</button>
+              <button type="button" onClick={onHpChange ? startHp : undefined} className={`hud-hp-big ${onHpChange ? 'hud-hp-big--edit' : ''}`} title={onHpChange ? 'Click to edit HP' : undefined}>{character.hitPointsCurrent}</button>
             )}
             <span className="hud-hp-sep">/ {character.hitPointsMax}</span>
             {character.hitPointsTemp > 0 && !editingTemp && (
@@ -630,22 +639,22 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
             )}
             {!character.hitPointsTemp && !editingTemp && onHpChange && <button type="button" onClick={startTemp} className="hud-thp-add">+THP</button>}
           </div>
-          <span className="hud-hp-label">HP</span>
+          <span className="hud-hp-unit">HP</span>
         </div>
-        <div className="hud-hp-track hud-hp-track--tall">
-          <div className={`hud-hp-fill ${hpBarClass(pct)}`} style={{ width: `${pct}%` }} />
+        <div className="hud-hp-track">
+          <div className="hud-hp-fill" style={{ width: `${pct}%`, background: hpColor(pct) }} />
         </div>
         {character.hitPointsTemp > 0 && (
-          <div className="hud-hp-track hud-hp-track--temp">
-            <div className="hud-hp-fill hud-hp--temp" style={{ width: `${Math.min(100, (character.hitPointsTemp / character.hitPointsMax) * 100)}%` }} />
+          <div className="hud-hp-track" style={{ marginTop: 2 }}>
+            <div className="hud-hp-temp-fill" style={{ width: `${Math.min(100, (character.hitPointsTemp / character.hitPointsMax) * 100)}%` }} />
           </div>
         )}
       </div>
-      <div className="hud-stats-row">
-        <div className="hud-stat-block"><div className="hud-stat-icon hud-stat-icon--gold"><IconShield size={11} /></div><span className="hud-stat-value">{character.armorClass}</span><span className="hud-stat-label">AC</span></div>
-        <div className="hud-stat-block"><span className="hud-stat-value">{walkSpeed}</span><span className="hud-stat-label">ft / spd</span></div>
-        <button type="button" onClick={onRollInitiative || onRollDice ? handleInit : undefined} className={`hud-stat-block ${onRollInitiative || onRollDice ? 'hud-stat-block--roll' : ''}`} title="Roll initiative"><span className="hud-stat-value">{formatModifier(character.initiativeBonus ?? 0)}</span><span className="hud-stat-label">Init</span></button>
-        <div className="hud-stat-block"><span className="hud-stat-value">{formatModifier(character.proficiencyBonus ?? 2)}</span><span className="hud-stat-label">Prof</span></div>
+      <div className="hud-stat-grid">
+        <div className="hud-stat-tile"><div className="hud-stat-tile-icon"><IconShield size={11} /></div><span className="hud-stat-tile-val">{character.armorClass}</span><span className="hud-stat-tile-lbl">AC</span></div>
+        <div className="hud-stat-tile"><span className="hud-stat-tile-val">{walkSpeed}</span><span className="hud-stat-tile-lbl">ft / spd</span></div>
+        <button type="button" onClick={onRollInitiative || onRollDice ? handleInit : undefined} className={`hud-stat-tile ${onRollInitiative || onRollDice ? 'hud-stat-tile--roll' : ''}`} title="Roll initiative"><span className="hud-stat-tile-val">{formatModifier(character.initiativeBonus ?? 0)}</span><span className="hud-stat-tile-lbl">Init</span></button>
+        <div className="hud-stat-tile"><span className="hud-stat-tile-val">{formatModifier(character.proficiencyBonus ?? 2)}</span><span className="hud-stat-tile-lbl">Prof</span></div>
       </div>
       {visionRange !== undefined && <VisionRangeControl visionRange={visionRange} onVisionChange={onVisionChange} disabled={isMutating} />}
       {hasRest && (
@@ -673,7 +682,7 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
 
 function AdvDisadvToggle({ mode, onChange }: { mode: RollMode; onChange: (m: RollMode) => void }) {
   return (
-    <div className="hud-adv-toggle-group">
+    <div className="hud-adv-group">
       <button type="button" onClick={() => onChange(mode === 'advantage' ? 'normal' : 'advantage')} className={`hud-adv-btn ${mode === 'advantage' ? 'hud-adv-btn--active hud-adv-btn--adv' : ''}`} title="Advantage — roll 2d20 keep highest">
         <span className="hud-adv-btn-icon">▲</span><span className="hud-adv-btn-label">ADV</span>
       </button>
@@ -690,12 +699,12 @@ type ActionEconomy = { action: boolean; bonusAction: boolean; reaction: boolean 
 
 function ActionEconomyTracker({ economy, onChange }: { economy: ActionEconomy; onChange: (next: ActionEconomy) => void }) {
   return (
-    <div className="hud-action-economy">
-      <span className="hud-section-label" style={{ marginBottom: 0 }}>Actions</span>
-      <div className="hud-action-dots">
+    <div className="hud-economy">
+      <span className="hud-section-head" style={{ marginBottom: 0 }}>Actions</span>
+      <div className="hud-economy" style={{ gap: 4 }}>
         {([{ key: 'action', label: 'Action' }, { key: 'bonusAction', label: 'Bonus' }, { key: 'reaction', label: 'Reaction' }] as const).map(({ key, label }) => (
-          <button key={key} type="button" onClick={() => onChange({ ...economy, [key]: !economy[key] })} className={`hud-action-dot ${economy[key] ? 'hud-action-dot--used' : ''}`} title={`${label}: ${economy[key] ? 'used (click to restore)' : 'available (click to use)'}`}>
-            <span className="hud-action-dot-label">{label[0]}</span>
+          <button key={key} type="button" onClick={() => onChange({ ...economy, [key]: !economy[key] })} className={`hud-economy-dot ${economy[key] ? 'hud-economy-dot--used' : ''}`} title={`${label}: ${economy[key] ? 'used (click to restore)' : 'available (click to use)'}`}>
+            <span className="hud-economy-letter">{label[0]}</span>
           </button>
         ))}
         <button type="button" onClick={() => onChange({ action: false, bonusAction: false, reaction: false })} className="hud-btn hud-btn--ghost hud-btn--xs" title="Reset all actions">↺</button>
@@ -708,24 +717,24 @@ function ActionEconomyTracker({ economy, onChange }: { economy: ActionEconomy; o
 
 function SpellSlotPips({ slots, onSpellSlotChange, isMutating }: { slots: CharacterSpellSlot[]; onSpellSlotChange?: (l: number, u: number) => void; isMutating?: boolean }) {
   return (
-    <div className="hud-slots">
+    <div className="hud-slots-grid">
       {slots.map((slot) => {
         const remaining = slot.total - slot.used;
         return (
-          <div key={slot.slotLevel} className="hud-slot-row">
-            <span className="hud-slot-level">{slot.slotLevel}</span>
-            <div className="hud-pips">
+          <div key={slot.slotLevel} className="hud-slot-entry">
+            <span className="hud-slot-lvl">{slot.slotLevel}</span>
+            <div className="hud-slot-pips">
               {Array.from({ length: slot.total }).map((_, i) => {
                 const filled = i < remaining;
                 if (onSpellSlotChange) {
                   return (
-                    <button key={i} type="button" disabled={isMutating} title={filled ? `Level ${slot.slotLevel} — click to expend` : `Level ${slot.slotLevel} — right-click to restore`} className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`}
+                    <button key={i} type="button" disabled={isMutating} title={filled ? `Level ${slot.slotLevel} — click to expend` : `Level ${slot.slotLevel} — right-click to restore`} className={`hud-slot-pip ${filled ? 'hud-slot-pip--full' : 'hud-slot-pip--empty'}`}
                       onClick={() => filled && onSpellSlotChange(slot.slotLevel, slot.used + 1)}
                       onContextMenu={(e) => { e.preventDefault(); if (!filled) onSpellSlotChange(slot.slotLevel, Math.max(0, slot.used - 1)); }}
                     />
                   );
                 }
-                return <span key={i} className={`hud-pip ${filled ? 'hud-pip--filled' : ''}`} />;
+                return <span key={i} className={`hud-slot-pip ${filled ? 'hud-slot-pip--full' : 'hud-slot-pip--empty'}`} />;
               })}
               <span className="hud-slot-count">{remaining}/{slot.total}</span>
             </div>
@@ -792,33 +801,33 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
       {heroicInspiration !== undefined && (
         <div className="hud-inspiration-block">
           <button type="button" onClick={onHeroicInspirationToggle} disabled={!onHeroicInspirationToggle} className={`hud-inspiration-btn ${heroicInspiration ? 'hud-inspiration-btn--active' : ''}`} title={heroicInspiration ? 'Heroic Inspiration — active (click to use)' : 'Heroic Inspiration — not active (click to gain)'}>
-            <span className="hud-inspiration-star">{heroicInspiration ? '★' : '☆'}</span>
-            <span className="hud-inspiration-label">Heroic Inspiration</span>
+            <span className="">{heroicInspiration ? '★' : '☆'}</span>
+            <span className="">Heroic Inspiration</span>
           </button>
         </div>
       )}
       <ActionEconomyTracker economy={economy} onChange={setEconomy} />
       {onRollDice && (
-        <div className="hud-adv-row">
-          <span className="hud-section-label" style={{ marginBottom: 0 }}>Roll Mode</span>
+        <div className="hud-adv-group">
+          <span className="hud-section-head" style={{ marginBottom: 0 }}>Roll Mode</span>
           <AdvDisadvToggle mode={rollMode} onChange={setRollMode} />
-          {rollMode !== 'normal' && <span className="hud-adv-label">{rollMode === 'advantage' ? 'Adv' : 'Disadv'}</span>}
+          {rollMode !== 'normal' && <span className="hud-glow-class">{rollMode === 'advantage' ? 'Adv' : 'Disadv'}</span>}
         </div>
       )}
       {spellAtk !== null && saveDC !== null && activeSpells.length > 0 && (
         <><Divider /><div className="hud-spell-stats">
-          <div className="hud-spell-stat"><span className="hud-spell-stat-value">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span><span className="hud-spell-stat-label">Spell Atk</span></div>
-          <div className="hud-spell-stat"><span className="hud-spell-stat-value">{saveDC}</span><span className="hud-spell-stat-label">Save DC</span></div>
-          {spellcastingAbility && <div className="hud-spell-stat hud-spell-stat--ability"><span className="hud-spell-stat-value">{(ABILITY_ABBREVIATIONS as Record<string, string>)[spellcastingAbility] ?? spellcastingAbility.slice(0, 3).toUpperCase()}</span><span className="hud-spell-stat-label">Ability</span></div>}
+          <div className="hud-spell-stat-chip"><span className="hud-spell-stat-v">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span><span className="hud-spell-stat-l">Spell Atk</span></div>
+          <div className="hud-spell-stat-chip"><span className="hud-spell-stat-v">{saveDC}</span><span className="hud-spell-stat-l">Save DC</span></div>
+          {spellcastingAbility && <div className="hud-spell-stat-chip hud-spell-stat-chip--ability"><span className="hud-spell-stat-v">{(ABILITY_ABBREVIATIONS as Record<string, string>)[spellcastingAbility] ?? spellcastingAbility.slice(0, 3).toUpperCase()}</span><span className="hud-spell-stat-l">Ability</span></div>}
         </div></>
       )}
       {concentratingSpell && concentratingSrd && (
-        <div className="hud-concentration-block"><div className="hud-concentration-header"><IconConcentration size={11} /><span className="hud-concentration-label">Concentrating</span></div>
-          <div className="hud-concentration-spell"><span className="hud-concentration-name">{concentratingSrd.name}</span>{concentratingSrd.duration && <span className="hud-concentration-dur">{concentratingSrd.duration}</span>}<button type="button" onClick={() => setConcentrationSpellId(null)} className="hud-btn hud-btn--ghost hud-btn--xs" title="Drop concentration">Drop</button></div>
+        <div className="hud-conc-block"><div className="hud-conc-header"><IconConcentration size={11} /><span className="hud-conc-title">Concentrating</span></div>
+          <div className="hud-conc-body"><span className="hud-conc-name">{concentratingSrd.name}</span>{concentratingSrd.duration && <span className="hud-conc-dur">{concentratingSrd.duration}</span>}<button type="button" onClick={() => setConcentrationSpellId(null)} className="hud-btn hud-btn--ghost hud-btn--xs" title="Drop concentration">Drop</button></div>
         </div>
       )}
       {attacks.length > 0 && (
-        <><Divider /><div className="hud-section-with-import"><SectionLabel>Attacks</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('attack')} title="Import attacks from 5e.tools JSON" />}</div><div className="hud-attacks">
+        <><Divider /><div className="hud-section-with-import"><SectionLabel>Attacks</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('attack')} title="Import attacks from 5e.tools JSON" />}</div><div className="hud-attacks-list">
           {attacks.slice(0, 8).map((atk) => {
             const canRoll = !!(onRollDice && abilityScores);
             const toHit = canRoll ? attackToHitNotation(atk, abilityScores!, prof, rollMode) : null;
@@ -827,7 +836,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
             return (
               <div key={atk.id} className="hud-attack-row" title={[atk.attackType, atk.reachRange, atk.damageType, atk.notes].filter(Boolean).join(' · ') || undefined}>
                 <span className="hud-attack-name">{atk.name}</span>
-                {atk.damageType && <span className="hud-attack-type">{atk.damageType}</span>}
+                {atk.damageType && <span className="hud-attack-tag">{atk.damageType}</span>}
                 {toHit && displayHit && <button type="button" onClick={() => onRollDice!(toHit, `${atk.name} attack${rollMode !== 'normal' ? ` (${rollMode})` : ''}`)} className={`hud-roll-btn hud-roll-btn--hit ${rollMode === 'advantage' ? 'hud-roll-btn--adv' : rollMode === 'disadvantage' ? 'hud-roll-btn--disadv' : ''}`} title={`To-hit: ${toHit}`}><IconD20 size={10} /><span>{displayHit}</span></button>}
                 {dmg && <button type="button" onClick={() => onRollDice!(dmg, `${atk.name} damage`)} className="hud-roll-btn hud-roll-btn--dmg" title={`Damage: ${dmg}`}><IconSword size={9} /><span>{dmg}</span></button>}
                 {!canRoll && atk.damageDice && <span className="hud-attack-dice">{atk.damageDice}</span>}
@@ -840,7 +849,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
         <><Divider /><SectionLabel>Spells</SectionLabel>
           {spellLevels.map((lvl) => (
             <div key={lvl}>
-              <p className="hud-spell-level-header">{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</p>
+              <p className="hud-spell-level-label">{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</p>
               <div className="hud-spell-list">
                 {(byLevel[lvl] ?? []).map((spell) => {
                   const srd = srdSpellMap[spell.spellId]; const name = srd?.name ?? spell.spellId; const school = schoolAbbr(srd?.school);
@@ -880,11 +889,11 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
       {resources.length > 0 && (
         <><Divider /><div className="hud-section-with-import"><SectionLabel>Resources</SectionLabel>{onOpenImport && <ImportJsonButton onClick={() => onOpenImport('resource')} title="Import resources from 5e.tools JSON" />}</div><div className="hud-resources">
           {resources.map((res) => (
-            <div key={res.id} className="hud-resource-row"><span className="hud-resource-name">{res.name}</span><div className="hud-pips">
+            <div key={res.id} className="hud-resource-row"><span className="hud-resource-name">{res.name}</span><div className="hud-slot-pips">
               {Array.from({ length: Math.min(res.max, 12) }).map((_, i) => {
                 const filled = i < res.current;
-                if (onResourceChange) return <button key={i} type="button" disabled={isMutating} title={filled ? 'Click to expend' : 'Right-click to restore'} className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`} onClick={() => filled && onResourceChange(res.id, Math.max(0, res.current - 1))} onContextMenu={(e) => { e.preventDefault(); if (!filled) onResourceChange(res.id, Math.min(res.max, res.current + 1)); }} />;
-                return <span key={i} className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`} />;
+                if (onResourceChange) return <button key={i} type="button" disabled={isMutating} title={filled ? 'Click to expend' : 'Right-click to restore'} className={`hud-res-pip ${filled ? 'hud-res-pip--full' : ''}`} onClick={() => filled && onResourceChange(res.id, Math.max(0, res.current - 1))} onContextMenu={(e) => { e.preventDefault(); if (!filled) onResourceChange(res.id, Math.min(res.max, res.current + 1)); }} />;
+                return <span key={i} className={`hud-res-pip ${filled ? 'hud-res-pip--full' : ''}`} />;
               })}
               {res.max > 12 && <span className="hud-slot-count">{res.current}/{res.max}</span>}
             </div></div>
@@ -900,11 +909,11 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
                 <p className="hud-feature-type-label" style={{ color: ACTION_TYPE_COLORS[type] }}><span className="hud-feature-type-dot" style={{ background: ACTION_TYPE_COLORS[type] }} />{ACTION_TYPE_LABELS[type]}</p>
                 {group.map((feat) => (
                   <div key={feat.id} className="hud-feature-row"><div className="hud-feature-info"><span className="hud-feature-name">{feat.name}</span>{feat.source && <span className="hud-feature-source">{feat.source}</span>}</div>
-                    {feat.usesMax !== null && <div className="hud-pips">
+                    {feat.usesMax !== null && <div className="hud-slot-pips">
                       {Array.from({ length: Math.min(feat.usesMax, 10) }).map((_, i) => {
                         const filled = i < (feat.usesRemaining ?? 0);
-                        if (onFeatureUse) return <button key={i} type="button" disabled={isMutating || !filled} title={filled ? 'Click to use' : 'Expended'} className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`} onClick={() => filled && onFeatureUse(feat.id)} />;
-                        return <span key={i} className={`hud-pip hud-pip--square ${filled ? 'hud-pip--res-filled' : ''}`} />;
+                        if (onFeatureUse) return <button key={i} type="button" disabled={isMutating || !filled} title={filled ? 'Click to use' : 'Expended'} className={`hud-res-pip ${filled ? 'hud-res-pip--full' : ''}`} onClick={() => filled && onFeatureUse(feat.id)} />;
+                        return <span key={i} className={`hud-res-pip ${filled ? 'hud-res-pip--full' : ''}`} />;
                       })}
                       {feat.usesMax > 10 && <span className="hud-slot-count">{feat.usesRemaining ?? 0}/{feat.usesMax}</span>}
                     </div>}
@@ -964,14 +973,14 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onSpellSlotCh
       {onOpenImport && <div className="hud-section-with-import" style={{ marginBottom: 4 }}><SectionLabel>Spellbook</SectionLabel><ImportJsonButton onClick={() => onOpenImport('spell')} title="Import spells from 5e.tools JSON" /></div>}
       {(spellAtk !== null || saveDC !== null) && abilityScores && (
         <div className="hud-spell-stats">
-          {spellAtk !== null && <div className="hud-spell-stat"><span className="hud-spell-stat-value">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span><span className="hud-spell-stat-label">Atk</span></div>}
-          {saveDC !== null && <div className="hud-spell-stat"><span className="hud-spell-stat-value">{saveDC}</span><span className="hud-spell-stat-label">Save DC</span></div>}
-          {spellcastingAbility && <div className="hud-spell-stat hud-spell-stat--ability"><span className="hud-spell-stat-value">{(ABILITY_ABBREVIATIONS as Record<string, string>)[spellcastingAbility] ?? spellcastingAbility.slice(0, 3).toUpperCase()}</span><span className="hud-spell-stat-label">Ability</span></div>}
+          {spellAtk !== null && <div className="hud-spell-stat-chip"><span className="hud-spell-stat-v">{spellAtk >= 0 ? `+${spellAtk}` : `${spellAtk}`}</span><span className="hud-spell-stat-l">Atk</span></div>}
+          {saveDC !== null && <div className="hud-spell-stat-chip"><span className="hud-spell-stat-v">{saveDC}</span><span className="hud-spell-stat-l">Save DC</span></div>}
+          {spellcastingAbility && <div className="hud-spell-stat-chip hud-spell-stat-chip--ability"><span className="hud-spell-stat-v">{(ABILITY_ABBREVIATIONS as Record<string, string>)[spellcastingAbility] ?? spellcastingAbility.slice(0, 3).toUpperCase()}</span><span className="hud-spell-stat-l">Ability</span></div>}
         </div>
       )}
       {concentratingSpell && concentratingSrd && (
-        <div className="hud-concentration-block"><div className="hud-concentration-header"><IconConcentration size={11} /><span className="hud-concentration-label">Concentrating</span></div>
-          <div className="hud-concentration-spell"><span className="hud-concentration-name">{concentratingSrd.name}</span>{concentratingSrd.duration && <span className="hud-concentration-dur">{concentratingSrd.duration}</span>}<button type="button" onClick={() => setConcentrationSpellId(null)} className="hud-btn hud-btn--ghost hud-btn--xs" title="Drop concentration">Drop</button></div>
+        <div className="hud-conc-block"><div className="hud-conc-header"><IconConcentration size={11} /><span className="hud-conc-title">Concentrating</span></div>
+          <div className="hud-conc-body"><span className="hud-conc-name">{concentratingSrd.name}</span>{concentratingSrd.duration && <span className="hud-conc-dur">{concentratingSrd.duration}</span>}<button type="button" onClick={() => setConcentrationSpellId(null)} className="hud-btn hud-btn--ghost hud-btn--xs" title="Drop concentration">Drop</button></div>
         </div>
       )}
       {activeSlots.length > 0 && (<><SectionLabel>Spell Slots</SectionLabel><SpellSlotPips slots={activeSlots} onSpellSlotChange={onSpellSlotChange} isMutating={isMutating} />{active.length > 0 && <Divider />}</>)}
@@ -1027,7 +1036,7 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
 
   return (
     <div className="hud-tab-content">
-      <div className="hud-prof-bonus-row"><span className="hud-section-label">Proficiency Bonus</span><span className="hud-prof-bonus-badge">{formatModifier(proficiencyBonus)}</span></div>
+      <div className="hud-section-head"><span className="hud-section-head">Proficiency Bonus</span><span className="hud-glow-ac-val">{formatModifier(proficiencyBonus)}</span></div>
       <Divider />
       <SectionLabel>Saving Throws</SectionLabel>
       <div className="hud-skill-list">
@@ -1037,7 +1046,7 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
           const bonus = isProficient ? mod + proficiencyBonus : mod;
           const n = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
           return (
-            <button key={ability} type="button" onClick={onRollDice ? () => onRollDice(n, `${label} Save`) : undefined} className={`hud-skill-row ${onRollDice ? 'hud-skill-row--clickable' : 'cursor-default'}`} title={onRollDice ? `Roll ${label} save (${n})` : undefined}>
+            <button key={ability} type="button" onClick={onRollDice ? () => onRollDice(n, `${label} Save`) : undefined} className={`hud-skill-row ${onRollDice ? 'hud-skill-row--roll' : ''}`} title={onRollDice ? `Roll ${label} save (${n})` : undefined}>
               <span className="hud-skill-pip" style={{ background: isProficient ? 'var(--color-primary)' : 'transparent', borderColor: isProficient ? 'transparent' : 'rgba(30,40,64,0.8)', boxShadow: isProficient ? '0 0 4px rgba(124,92,191,0.4)' : 'none' }} title={isProficient ? 'Proficient' : 'Not proficient'} />
               <span className="hud-skill-name">{abbr} Save</span>
               <span className="hud-skill-bonus">{formatModifier(bonus)}</span>
@@ -1047,11 +1056,11 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
       </div>
       <Divider />
       <SectionLabel>Ability Checks</SectionLabel>
-      <div className="hud-ability-grid">
+      <div className="hud-ability-strip">
         {ABILITY_NAMES.map((ability) => {
           const score = abilityScores[ability]; const mod = abilityModifier(score); const abbr = ABILITY_ABBREVIATIONS[ability]; const label = ability.charAt(0).toUpperCase() + ability.slice(1);
           const n = mod >= 0 ? `1d20+${mod}` : `1d20${mod}`;
-          return <button key={ability} type="button" onClick={onRollDice ? () => onRollDice(n, `${label} check`) : undefined} className={`hud-ability-badge ${onRollDice ? '' : 'cursor-default'}`} title={onRollDice ? `${label}: ${score} — roll ${n}` : `${label}: ${score}`}><span className="hud-ability-mod">{formatModifier(mod)}</span><span className="hud-ability-abbr">{abbr}</span></button>;
+          return <button key={ability} type="button" onClick={onRollDice ? () => onRollDice(n, `${label} check`) : undefined} className={`hud-ability-hex ${onRollDice ? 'hud-ability-hex--roll' : ''}`} title={onRollDice ? `${label}: ${score} — roll ${n}` : `${label}: ${score}`}><span className="hud-ability-mod">{formatModifier(mod)}</span><span className="hud-ability-abbr">{abbr}</span></button>;
         })}
       </div>
       <Divider /><SectionLabel>Skills</SectionLabel>
@@ -1061,7 +1070,7 @@ function SkillsTab({ abilityScores, skills, proficiencyBonus, onRollDice }: {
           const bonus = skillBonus(skillName, abilityScores, proficient, expertise, proficiencyBonus);
           const n = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
           return (
-            <button key={skillName} type="button" onClick={onRollDice ? () => onRollDice(n, `${skillName} check`) : undefined} className={`hud-skill-row ${onRollDice ? 'hud-skill-row--clickable' : 'cursor-default'}`} title={onRollDice ? `Roll ${skillName} (${n})` : undefined}>
+            <button key={skillName} type="button" onClick={onRollDice ? () => onRollDice(n, `${skillName} check`) : undefined} className={`hud-skill-row ${onRollDice ? 'hud-skill-row--roll' : ''}`} title={onRollDice ? `Roll ${skillName} (${n})` : undefined}>
               <span className="hud-skill-pip" style={{ background: expertise ? '#fcd34d' : proficient ? 'var(--color-primary)' : 'transparent', borderColor: expertise || proficient ? 'transparent' : 'rgba(30,40,64,0.8)', boxShadow: expertise ? '0 0 4px rgba(252,211,77,0.5)' : proficient ? '0 0 4px rgba(124,92,191,0.4)' : 'none' }} title={expertise ? 'Expertise' : proficient ? 'Proficient' : 'Not proficient'} />
               <span className="hud-skill-name">{skillName}</span>
               <span className="hud-skill-bonus">{formatModifier(bonus)}</span>
@@ -1136,15 +1145,15 @@ function InventoryTab({ items, currencies, onCurrencyChange, onAddItem, onUpdate
                 onMouseEnter={() => srdItem && setHoveredItemId(item.id)}
                 onMouseLeave={() => setHoveredItemId(null)}
               >
-                {onUpdateItem && <button type="button" disabled={isMutating} onClick={() => onUpdateItem(item.id, { equipped: !item.equipped })} className={`hud-equip-btn ${item.equipped ? 'hud-equip-btn--on' : ''}`} title={item.equipped ? 'Unequip' : 'Equip'}>{item.equipped ? 'Eq' : '—'}</button>}
-                <span className={`hud-item-name min-w-0 flex-1 truncate ${!item.equipped ? 'opacity-60' : ''}`} title={item.notes ?? name}>{name}</span>
+                {onUpdateItem && <button type="button" disabled={isMutating} onClick={() => onUpdateItem(item.id, { equipped: !item.equipped })} className={`hud-equip-toggle ${item.equipped ? 'hud-equip-toggle--on' : ''}`} title={item.equipped ? 'Unequip' : 'Equip'}>{item.equipped ? 'Eq' : '—'}</button>}
+                <span className={`hud-item-name truncate ${!item.equipped ? 'opacity-60' : ''}`} title={item.notes ?? name}>{name}</span>
                 {item.attuned && <span className="hud-badge hud-badge--violet">Att</span>}
                 {isEditQty ? (
                   <input type="number" min={1} autoFocus value={qtyDraft} onChange={(e) => setQtyDraft(Math.max(1, parseInt(e.target.value, 10) || 1))} onBlur={() => { onUpdateItem?.(item.id, { quantity: qtyDraft }); setEditingQtyId(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { onUpdateItem?.(item.id, { quantity: qtyDraft }); setEditingQtyId(null); } if (e.key === 'Escape') setEditingQtyId(null); }} className="hud-qty-input" />
                 ) : (
                   <button type="button" disabled={!onUpdateItem || isMutating} onClick={() => { if (onUpdateItem) { setQtyDraft(item.quantity); setEditingQtyId(item.id); } }} className="hud-qty-badge">×{item.quantity}</button>
                 )}
-                {onDeleteItem && <button type="button" disabled={isMutating} onClick={() => onDeleteItem(item.id)} className="hud-delete-btn" title="Remove"><IconX size={9} /></button>}
+                {onDeleteItem && <button type="button" disabled={isMutating} onClick={() => onDeleteItem(item.id)} className="hud-item-del" title="Remove"><IconX size={9} /></button>}
                 {isHovered && srdItem && <ItemTooltip srdItem={srdItem} />}
               </div>
             );
@@ -1278,13 +1287,13 @@ function TokenTab({ token, onUpdateToken, onDeleteToken, onUpdateTokenHp, tokenH
     <div className="hud-tab-content">
       {/* Name */}
       <div>
-        <label className="hud-section-label">Name</label>
+        <label className="hud-section-head">Name</label>
         <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-[var(--color-primary)]" placeholder="Token name" />
       </div>
 
       {/* Size */}
       <div>
-        <label className="hud-section-label">Size</label>
+        <label className="hud-section-head">Size</label>
         <div className="mb-1.5 flex flex-wrap gap-1">
           {CREATURE_SIZE_PRESETS.map((p) => {
             const isActive = sizePreset === p.value && width === p.width && height === p.height;
@@ -1304,7 +1313,7 @@ function TokenTab({ token, onUpdateToken, onDeleteToken, onUpdateTokenHp, tokenH
       {/* NPC Disposition */}
       {isNpc && (
         <div>
-          <label className="hud-section-label">Disposition</label>
+          <label className="hud-section-head">Disposition</label>
           <div className="flex gap-1.5">
             {(['friendly', 'neutral', 'enemy'] as NpcStatus[]).map((status) => {
               const isActive = (persistedNpcStatus ?? npcStatus) === status;
@@ -1372,7 +1381,7 @@ function TokenTab({ token, onUpdateToken, onDeleteToken, onUpdateTokenHp, tokenH
         </div>
       ) : (
         <div>
-          <label className="hud-section-label">Hit Points</label>
+          <label className="hud-section-head">Hit Points</label>
           <div className="mb-2 h-2 w-full overflow-hidden rounded-full" style={{ background: 'var(--color-border)' }}>
             <div className="h-full rounded-full transition-all duration-150" style={{ width: `${hpPct * 100}%`, background: hpBarColor }} />
           </div>
@@ -1460,7 +1469,7 @@ function NpcPlayerView({ token, tokenHp, onClose }: { token: CanvasToken; tokenH
           <div className="hud-tab-content">
             {hasHp ? (
               <>
-                <div className="hud-hp-track hud-hp-track--tall">
+                <div className="hud-hp-track">
                   <div className="hud-hp-fill" style={{ width: `${pct * 100}%`, background: barColor, borderRadius: '99px', boxShadow: `0 0 8px ${barColor}60` }} />
                 </div>
                 <p className="text-center text-xs font-medium" style={{ color: barColor }}>{healthLabel(pct)}</p>
@@ -1574,7 +1583,7 @@ export function TokenHud({
               <IconChevronUp size={9} />
             </button>
             <div className="flex items-center gap-1.5">
-              {(isMutating || isSaving) && <span className="gameplay-hud-spinner" title="Saving…" />}
+              {(isMutating || isSaving) && <span className="hud-spinner" title="Saving…" />}
               {onClose && (
                 <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); }} className="hud-close-btn" aria-label="Close HUD">
                   <IconX size={9} />
@@ -1598,16 +1607,16 @@ export function TokenHud({
                 if (!hasHp) return null;
                 const pct = hpPercent(hp.current, hp.max);
                 return (
-                  <div className="hud-hp-block">
-                    <div className="hud-hp-row">
-                      <div className="hud-hp-values">
-                        <span className="hud-hp-current">{hp.current}</span>
+                  <div className="hud-hp-card">
+                    <div className="hud-hp-main">
+                      <div className="hud-hp-nums">
+                        <span className="hud-hp-big">{hp.current}</span>
                         <span className="hud-hp-sep">/ {hp.max}</span>
                       </div>
-                      <span className="hud-hp-label">HP</span>
+                      <span className="hud-hp-unit">HP</span>
                     </div>
-                    <div className="hud-hp-track hud-hp-track--tall">
-                      <div className={`hud-hp-fill ${hpBarClass(pct)}`} style={{ width: `${pct}%` }} />
+                    <div className="hud-hp-track">
+                      <div className="hud-hp-fill" style={{ width: `${pct}%`, background: hpColor(pct) }} />
                     </div>
                   </div>
                 );
