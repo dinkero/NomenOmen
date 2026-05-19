@@ -556,6 +556,8 @@ export function useSessionSocket({
       const { message, roll } = payload;
 
       const rolls = roll.dice.flatMap((g) => g.results);
+      // Check if any die group has keptIndex (advantage/disadvantage roll)
+      const hasKeptIndex = roll.dice.some((g) => g.keptIndex !== undefined);
       const msg: SessionChatMessage = {
         id: message.id,
         author: message.username,
@@ -567,6 +569,8 @@ export function useSessionSocket({
           rolls,
           total: roll.total,
           modifier: roll.modifier,
+          // Include dice groups for advantage/disadvantage display
+          ...(hasKeptIndex && { diceGroups: roll.dice }),
         },
       };
 

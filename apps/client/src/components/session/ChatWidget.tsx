@@ -97,10 +97,14 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
   }
 
   if (isRoll && msg.rollDetails) {
-    const { notation, rolls, total, modifier } = msg.rollDetails;
+    const { notation, rolls, total, modifier, diceGroups } = msg.rollDetails;
     const modStr = modifier > 0 ? `+${modifier}` : modifier < 0 ? `${modifier}` : '';
     const hasMultipleDice = rolls.length > 1;
     const diceSum = total - modifier;
+
+    // Check for advantage/disadvantage roll (has keptIndex)
+    const advGroup = diceGroups?.find((g) => g.keptIndex !== undefined);
+    const isAdvantageRoll = !!advGroup;
 
     return (
       <div className={`chat-msg-roll ${isOwn ? 'chat-msg-roll--own' : ''}`}>
@@ -117,7 +121,25 @@ function MessageBubble({ msg, currentUser }: { msg: ChatMessage; currentUser: st
             {modStr && <span className="chat-msg-roll-mod">{modStr}</span>}
           </span>
         </div>
-        {hasMultipleDice && (
+        {/* Advantage/disadvantage breakdown: show both dice, strike-through the discarded one */}
+        {isAdvantageRoll && advGroup && (
+          <div className="chat-msg-roll-breakdown">
+            {advGroup.results.map((r: number, i: number) => (
+              <span
+                key={i}
+                className={`chat-msg-roll-die ${i !== advGroup.keptIndex ? 'chat-msg-roll-die--discarded' : ''}`}
+                style={i !== advGroup.keptIndex ? { textDecoration: 'line-through', opacity: 0.5 } : undefined}
+              >
+                {r}
+              </span>
+            ))}
+            {modifier !== 0 && (
+              <span className="chat-msg-roll-modchip">{modStr}</span>
+            )}
+          </div>
+        )}
+        {/* Normal multi-dice breakdown (non-advantage rolls only) */}
+        {!isAdvantageRoll && hasMultipleDice && (
           <div className="chat-msg-roll-breakdown">
             {rolls.map((r: number, i: number) => (
               <span key={i} className="chat-msg-roll-die">{r}</span>

@@ -109,6 +109,8 @@ export interface SessionChatMessage {
     rolls: number[];
     total: number;
     modifier: number;
+    /** Original die groups — present for advantage/disadvantage rolls with keptIndex. */
+    diceGroups?: Array<{ count: number; sides: number; results: number[]; keptIndex?: number }>;
   };
   /**
    * Client-generated ID used to match an optimistic local message against its

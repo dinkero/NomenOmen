@@ -42,6 +42,13 @@ export interface DieGroup {
   sides: number;
   /** Individual results for each die rolled. */
   results: number[];
+  /**
+   * Index into `results` of the die that was kept for the total.
+   * Present only when a keep-highest (kh) or keep-lowest (kl) filter was applied
+   * (e.g. advantage/disadvantage rolls like "2d20kh1").
+   * When set, only `results[keptIndex]` contributes to the total.
+   */
+  keptIndex?: number;
 }
 
 /** Full result of evaluating a dice expression like "2d20+5". */

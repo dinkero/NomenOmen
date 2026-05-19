@@ -22,6 +22,7 @@ export const dieGroupSchema = z.object({
   count: z.number().int().min(1),
   sides: z.number().int().min(1),
   results: z.array(z.number().int().min(1)),
+  keptIndex: z.number().int().min(0).optional(),
 });
 
 export const diceRollResultSchema = z.object({

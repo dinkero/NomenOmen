@@ -102,9 +102,15 @@ interface ResultBannerProps {
 /**
  * Simplified result banner.
  * Shows: "[RollerName rolled] Rolled N" — avoids the redundant "1d20 13 = 13" format.
+ * For advantage/disadvantage rolls, shows both dice with the discarded one struck through.
  * Individual die faces are listed only when there are multiple dice.
  */
 function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
+  // Detect advantage/disadvantage: a die group with keptIndex set
+  const advGroup = roll.dice.find((g) => g.keptIndex !== undefined);
+  const isAdvantageRoll = !!advGroup;
+
+  // For non-advantage rolls, show normal multi-dice breakdown
   const allRolls = roll.dice.flatMap((g) => g.results);
   const hasMultipleDice = allRolls.length > 1;
 
@@ -121,10 +127,32 @@ function ResultBanner({ roll, onDismiss }: ResultBannerProps) {
               {roll.rollerName}
             </p>
           )}
-          {/* Primary result: the final total (die roll + modifier already summed) */}
+          {/* Primary result: the final total (kept die + modifier) */}
           <p className="font-mono text-3xl font-bold text-amber-300 leading-none">{roll.total}</p>
-          {/* Secondary line: breakdown only for multi-dice rolls */}
-          {hasMultipleDice && (
+          {/* Advantage/disadvantage breakdown: show both dice, strike-through the discarded one */}
+          {isAdvantageRoll && advGroup && (
+            <p className="mt-1 text-[10px] font-mono flex items-center gap-1">
+              {advGroup.results.map((r, i) => (
+                <span
+                  key={i}
+                  className={
+                    i === advGroup.keptIndex
+                      ? 'text-amber-300 font-bold'
+                      : 'text-amber-400/40 line-through'
+                  }
+                >
+                  {r}
+                </span>
+              ))}
+              {roll.modifier !== 0 && (
+                <span className="text-amber-400/60">
+                  {roll.modifier > 0 ? `+${roll.modifier}` : roll.modifier}
+                </span>
+              )}
+            </p>
+          )}
+          {/* Normal multi-dice breakdown (non-advantage rolls only) */}
+          {!isAdvantageRoll && hasMultipleDice && (
             <p className="mt-1 text-[10px] text-amber-400/60 font-mono">
               {allRolls.join(' + ')}
               {roll.modifier !== 0 && (
