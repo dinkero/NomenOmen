@@ -24,6 +24,19 @@ import {
   srdSubclasses,
 } from '../schema/index.js';
 
+import {
+  parseRace,
+  parseClass,
+  parseSubclass,
+  parseBackground,
+} from '@nomenomen/shared/parsers/5etools';
+import type {
+  FivetoolsRace,
+  FivetoolsClass,
+  FivetoolsSubclass,
+  FivetoolsBackground,
+} from '@nomenomen/shared/parsers/5etools';
+
 // ── Inline utilities ────────────────────────────────────────────────────────
 
 function readJsonFile<T>(filePath: string): T | null {
@@ -387,61 +400,70 @@ async function seedItems(db: ReturnType<typeof drizzle>, dataDir: string): Promi
 // ── Race seeder ─────────────────────────────────────────────────────────────
 
 async function seedRaces(db: ReturnType<typeof drizzle>, dataDir: string): Promise<void> {
-  const data = readJsonFile<{ race?: Record<string, unknown>[] }>(
+  const data = readJsonFile<{ race?: FivetoolsRace[] }>(
     join(dataDir, 'races.json'),
   );
   if (!data?.race) return;
 
   let count = 0;
   for (const race of data.race) {
-    if (!isSrd(race)) continue;
-    const name = String(race['name'] ?? '');
+    if (!isSrd(race as unknown as Record<string, unknown>)) continue;
+    const name = race.name ?? '';
     if (!name) continue;
 
-    const abilityBonuses: Record<string, number> = {};
-    for (const abilitySet of (race['ability'] as Record<string, unknown>[]) ?? []) {
-      for (const [k, v] of Object.entries(abilitySet)) {
-        if (typeof v === 'number') abilityBonuses[k] = v;
-      }
-    }
+    // Use the shared enriched parser
+    const parsed = parseRace(race);
 
-    const speedRaw = race['speed'];
-    const speed =
-      typeof speedRaw === 'number'
-        ? speedRaw
-        : (speedRaw as Record<string, unknown>)?.['walk'] as number ?? 30;
+    // Resolve walking speed (schema column is integer)
+    const speed = typeof parsed.speed === 'number'
+      ? parsed.speed
+      : (parsed.speed as Record<string, number>)['walk'] ?? 30;
+
+    // Map traits to schema format: Array<{ name, description }>
+    const traits = parsed.traits.map((t) => ({
+      name: t.name,
+      description: t.text,
+    }));
+
+    // Map subraces to a useful JSONB structure
+    const subraces = (parsed.subraces ?? []).map((sr) => ({
+      name: sr.name,
+      source: sr.source,
+      abilityBonuses: sr.abilityBonuses ?? {},
+      traits: (sr.traits ?? []).map((t) => ({
+        name: t.name,
+        description: t.text,
+      })),
+      skillProficiencies: sr.skillProficiencies ?? [],
+      damageResistances: sr.damageResistances ?? [],
+    }));
 
     await db
       .insert(srdRaces)
       .values({
         name,
-        size: String(
-          Array.isArray(race['size']) ? race['size'][0] : race['size'] ?? 'M',
-        ).toLowerCase(),
+        size: parsed.size.toLowerCase(),
         speed,
-        abilityBonuses,
-        darkvision: (race['darkvision'] as number) ?? 0,
-        traits: ((race['entries'] as unknown[]) ?? [])
-          .filter(
-            (e) =>
-              typeof e === 'object' &&
-              e !== null &&
-              (e as Record<string, unknown>)['type'] === 'entries',
-          )
-          .map((e) => ({
-            name: String((e as Record<string, unknown>)['name'] ?? ''),
-            description: entriesToText(
-              ((e as Record<string, unknown>)['entries'] as unknown[]) ?? [],
-            ),
-          })),
-        languages: [],
-        subraces: [],
+        abilityBonuses: parsed.abilityBonuses ?? {},
+        darkvision: parsed.darkvision ?? 0,
+        traits,
+        languages: parsed.languages ?? [],
+        subraces,
+        description: parsed.traits.length > 0
+          ? parsed.traits.map((t) => `${t.name}: ${t.text}`).join('\n\n')
+          : undefined,
       })
       .onConflictDoUpdate({
         target: srdRaces.name,
         set: {
+          size: sql`excluded.size`,
           speed: sql`excluded.speed`,
           abilityBonuses: sql`excluded.ability_bonuses`,
+          darkvision: sql`excluded.darkvision`,
+          traits: sql`excluded.traits`,
+          languages: sql`excluded.languages`,
+          subraces: sql`excluded.subraces`,
+          description: sql`excluded.description`,
         },
       });
     count++;
@@ -453,21 +475,56 @@ async function seedRaces(db: ReturnType<typeof drizzle>, dataDir: string): Promi
 // ── Background seeder ───────────────────────────────────────────────────────
 
 async function seedBackgrounds(db: ReturnType<typeof drizzle>, dataDir: string): Promise<void> {
-  const data = readJsonFile<{ background?: Record<string, unknown>[] }>(
+  const data = readJsonFile<{ background?: FivetoolsBackground[] }>(
     join(dataDir, 'backgrounds.json'),
   );
   if (!data?.background) return;
 
   let count = 0;
   for (const bg of data.background) {
-    if (!isSrd(bg)) continue;
-    const name = String(bg['name'] ?? '');
+    if (!isSrd(bg as unknown as Record<string, unknown>)) continue;
+    const name = bg.name ?? '';
     if (!name) continue;
 
-    const skillProfs: string[] = [];
-    for (const sp of (bg['skillProficiencies'] as Record<string, unknown>[]) ?? []) {
-      for (const [k, v] of Object.entries(sp)) {
-        if (v === true) skillProfs.push(k);
+    // Use the shared enriched parser
+    const parsed = parseBackground(bg);
+
+    // Extract feature name and description from entries if present
+    // Backgrounds typically have entries like: { type: "entries", name: "Feature: ...", entries: [...] }
+    let featureName: string | undefined;
+    let featureDescription: string | undefined;
+    const entries = (bg.entries ?? []) as unknown[];
+    for (const entry of entries) {
+      if (typeof entry === 'object' && entry !== null) {
+        const e = entry as Record<string, unknown>;
+        const entryName = e['name'] as string | undefined;
+        if (entryName && (entryName.toLowerCase().startsWith('feature:') || e['type'] === 'entries')) {
+          featureName = entryName;
+          const subEntries = (e['entries'] as unknown[]) ?? [];
+          featureDescription = entriesToText(subEntries);
+          break; // Only take the first feature
+        }
+      }
+    }
+
+    // Extract equipment from startingEquipment if present
+    const equipment: Array<{ name: string; quantity: number; notes?: string }> = [];
+    const startingEquipment = bg.startingEquipment as unknown[];
+    if (Array.isArray(startingEquipment)) {
+      for (const item of startingEquipment) {
+        if (typeof item === 'string') {
+          equipment.push({ name: item, quantity: 1 });
+        } else if (typeof item === 'object' && item !== null) {
+          const itemObj = item as Record<string, unknown>;
+          const itemName = itemObj['item'] ?? itemObj['name'];
+          if (typeof itemName === 'string') {
+            equipment.push({
+              name: itemName,
+              quantity: typeof itemObj['quantity'] === 'number' ? itemObj['quantity'] : 1,
+              notes: typeof itemObj['displayName'] === 'string' ? itemObj['displayName'] : undefined,
+            });
+          }
+        }
       }
     }
 
@@ -475,11 +532,12 @@ async function seedBackgrounds(db: ReturnType<typeof drizzle>, dataDir: string):
       .insert(srdBackgrounds)
       .values({
         name,
-        skillProficiencies: skillProfs,
-        toolProficiencies: [],
-        languages: [],
-        equipment: [],
-        featureDescription: entriesToText((bg['entries'] as unknown[]) ?? []),
+        skillProficiencies: parsed.skillProficiencies ?? [],
+        toolProficiencies: parsed.toolProficiencies ?? [],
+        languages: parsed.languageProficiencies ?? [],
+        equipment,
+        featureName,
+        featureDescription: featureDescription ?? parsed.description,
         personalityTraits: [],
         ideals: [],
         bonds: [],
@@ -489,6 +547,11 @@ async function seedBackgrounds(db: ReturnType<typeof drizzle>, dataDir: string):
         target: srdBackgrounds.name,
         set: {
           skillProficiencies: sql`excluded.skill_proficiencies`,
+          toolProficiencies: sql`excluded.tool_proficiencies`,
+          languages: sql`excluded.languages`,
+          equipment: sql`excluded.equipment`,
+          featureName: sql`excluded.feature_name`,
+          featureDescription: sql`excluded.feature_description`,
         },
       });
     count++;
@@ -580,53 +643,85 @@ async function seedClasses(db: ReturnType<typeof drizzle>, dataDir: string): Pro
 
   for (const file of files) {
     const data = readJsonFile<{
-      class?: Record<string, unknown>[];
-      subclass?: Record<string, unknown>[];
+      class?: FivetoolsClass[];
+      subclass?: FivetoolsSubclass[];
     }>(join(classDir, file));
     if (!data) continue;
 
     for (const cls of data.class ?? []) {
-      if (!isSrd(cls)) continue;
-      const name = String(cls['name'] ?? '');
+      if (!isSrd(cls as unknown as Record<string, unknown>)) continue;
+      const name = cls.name ?? '';
       if (!name) continue;
 
-      const hd = cls['hd'] as Record<string, number> | undefined;
-      const isSpellcaster = !!(cls['spellcastingAbility']);
-      const prog = cls['casterProgression'];
+      // Use the shared enriched parser
+      const parsed = parseClass(cls);
+
+      const isSpellcaster = !!parsed.spellcastingAbility;
       const spellProgression = isSpellcaster
-        ? String(prog ?? 'full')
+        ? (parsed.casterProgression ?? 'full')
         : 'none';
+
+      // Map armor proficiency strings (parser returns string[] of raw values like "light", "medium", "heavy", "shields")
+      const armorProfs = (parsed.armorProficiencies ?? []).map((p) =>
+        typeof p === 'string' ? p : String(p),
+      );
+
+      // Map weapon proficiency strings
+      const weaponProfs = (parsed.weaponProficiencies ?? []).map((p) =>
+        typeof p === 'string' ? p : String(p),
+      );
+
+      // Map tool proficiency strings
+      const toolProfs = (parsed.toolProficiencies ?? []).map((p) =>
+        typeof p === 'string' ? p : String(p),
+      );
 
       await db
         .insert(srdClasses)
         .values({
           name,
-          hitDie: hd?.['faces'] ?? 8,
-          savingThrowProficiencies: [],
-          armorProficiencies: [],
-          weaponProficiencies: [],
-          toolProficiencies: [],
-          spellcastingAbility: cls['spellcastingAbility'] as string | undefined,
+          hitDie: parsed.hitDie,
+          savingThrowProficiencies: parsed.savingThrows ?? [],
+          armorProficiencies: armorProfs,
+          weaponProficiencies: weaponProfs,
+          toolProficiencies: toolProfs,
+          skillChoices: parsed.skillChoices ?? null,
+          spellcastingAbility: parsed.spellcastingAbility,
           isSpellcaster,
           spellProgression,
-          description: undefined,
+          description: parsed.features.length > 0
+            ? parsed.features
+                .filter((f) => f.text)
+                .map((f) => `Level ${f.level} — ${f.name}: ${f.text}`)
+                .join('\n\n')
+            : undefined,
         })
         .onConflictDoUpdate({
           target: srdClasses.name,
           set: {
             hitDie: sql`excluded.hit_die`,
+            savingThrowProficiencies: sql`excluded.saving_throw_proficiencies`,
+            armorProficiencies: sql`excluded.armor_proficiencies`,
+            weaponProficiencies: sql`excluded.weapon_proficiencies`,
+            toolProficiencies: sql`excluded.tool_proficiencies`,
+            skillChoices: sql`excluded.skill_choices`,
+            spellcastingAbility: sql`excluded.spellcasting_ability`,
             isSpellcaster: sql`excluded.is_spellcaster`,
             spellProgression: sql`excluded.spell_progression`,
+            description: sql`excluded.description`,
           },
         });
       classCount++;
     }
 
     for (const sub of data.subclass ?? []) {
-      if (!isSrd(sub)) continue;
-      const subName = String(sub['name'] ?? '');
-      const className = String(sub['className'] ?? '');
+      if (!isSrd(sub as unknown as Record<string, unknown>)) continue;
+      const subName = sub.name ?? '';
+      const className = sub.className ?? '';
       if (!subName || !className) continue;
+
+      // Use the shared enriched parser for subclass
+      const parsedSub = parseSubclass(sub);
 
       // Find the parent class id
       const parentClassRows = await db
@@ -637,13 +732,23 @@ async function seedClasses(db: ReturnType<typeof drizzle>, dataDir: string): Pro
       const parentClass = parentClassRows[0];
       if (!parentClass) continue;
 
+      // Build description from subclass features if any have text
+      const subDescription = parsedSub.features.length > 0
+        ? parsedSub.features
+            .filter((f) => f.text)
+            .map((f) => `Level ${f.level} — ${f.name}: ${f.text}`)
+            .join('\n\n') || undefined
+        : undefined;
+
       await db
         .insert(srdSubclasses)
         .values({
           classId: parentClass.id,
           name: subName,
-          description: undefined,
-          subclassLevel: 3,
+          description: subDescription,
+          subclassLevel: parsedSub.features.length > 0
+            ? parsedSub.features[0]!.level
+            : 3,
         })
         .onConflictDoNothing();
       subclassCount++;
