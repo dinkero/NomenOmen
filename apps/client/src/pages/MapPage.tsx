@@ -1922,6 +1922,34 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
     ],
   );
 
+
+
+  /**
+   * Toggle heroic inspiration on the active character.
+   * Optimistically patches the cache, then persists via PATCH.
+   */
+  const handleHeroicInspirationToggle = useCallback(() => {
+    if (!activeCharacterId || !canEditCharacter) return;
+    const current = characterData?.character?.heroicInspiration ?? false;
+    const next = !current;
+
+    patchCharacterCache((old) => ({
+      ...old,
+      character: { ...old.character, heroicInspiration: next },
+    }));
+
+    updateCharacterMutation.mutate(
+      { id: activeCharacterId, input: { heroicInspiration: next } },
+      {
+        onError: () => {
+          queryClient.invalidateQueries({
+            queryKey: ['characters', activeCharacterId, 'full'],
+          });
+        },
+      },
+    );
+  }, [activeCharacterId, canEditCharacter, characterData, patchCharacterCache, updateCharacterMutation, queryClient]);
+
   /**
    * Cast a prepared spell, consuming a slot.
    * On success the server returns the updated slot array which we apply
@@ -2562,6 +2590,7 @@ function MapPageCore({ campaignId, urlMapId, userId, username }: MapPageCoreProp
         onRollDice={handleHudRollDice}
         onRollInitiative={canEditCharacter ? handleHudRollInitiative : undefined}
         onHpChange={canEditCharacter ? handleHudHpChange : undefined}
+        onHeroicInspirationToggle={canEditCharacter ? handleHeroicInspirationToggle : undefined}
         visionRange={
           session.isDm
             ? tokens.find((t) => t.characterId === activeCharacterId)?.visionRange

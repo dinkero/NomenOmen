@@ -9444,6 +9444,11 @@ button.hud-res-pip--full:hover:not(:disabled) { background: rgba(251,191,36,0.85
 
 /* ── Spells ────────────────────────────────────────────────────────────────── */
 .thud-spell-level { font-family: var(--font-ui); font-size: 8px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 3px; margin-top: 3px; opacity: 0.65; }
+.thud-spell-level-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; margin-top: 3px; }
+.thud-spell-level-row .thud-spell-level { margin-bottom: 0; margin-top: 0; }
+.thud-spell-level-row .thud-section { margin-bottom: 0; }
+.thud-slot-pips--inline { display: flex; gap: 2px; align-items: center; flex-shrink: 0; }
+.thud-pip--sm { width: 8px; height: 8px; border-radius: 2px; }
 .thud-spell-list { display: flex; flex-direction: column; gap: 0; }
 .thud-spell { display: flex; align-items: center; gap: 4px; padding: 4px 7px 4px 4px; border-radius: 6px; background: rgba(8,12,20,0.3); border: 1px solid rgba(40,52,84,0.45); margin-bottom: 2px; transition: border-color 0.15s; }
 .thud-spell:hover { border-color: rgba(129,140,248,0.25); }

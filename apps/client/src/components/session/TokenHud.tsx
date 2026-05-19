@@ -465,31 +465,6 @@ function VitalsTab({ character, onRollDice, onRollInitiative, onHpChange, onShor
 
 // ── Spell Slot Pips ───────────────────────────────────────────────────────────
 
-function SlotPips({ slots, onSpellSlotChange, isMutating }: { slots: CharacterSpellSlot[]; onSpellSlotChange?: (l: number, u: number) => void; isMutating?: boolean }) {
-  return (
-    <div className="thud-slots">
-      {slots.map((slot) => {
-        const rem = slot.total - slot.used;
-        return (
-          <div key={slot.slotLevel} className="thud-slot-row">
-            <span className="thud-slot-lvl">{slot.slotLevel}</span>
-            <div className="thud-slot-pips">
-              {Array.from({ length: slot.total }).map((_, i) => {
-                const filled = i < rem;
-                if (onSpellSlotChange) {
-                  return (<button key={i} type="button" disabled={isMutating} title={filled ? `L${slot.slotLevel} — click to expend` : `L${slot.slotLevel} — right-click to restore`} className={`thud-pip ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} onClick={() => filled && onSpellSlotChange(slot.slotLevel, slot.used + 1)} onContextMenu={(e) => { e.preventDefault(); if (!filled) onSpellSlotChange(slot.slotLevel, Math.max(0, slot.used - 1)); }} />);
-                }
-                return <span key={i} className={`thud-pip ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} />;
-              })}
-              <span className="thud-pip-count">{rem}/{slot.total}</span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // ── Combat Tab ────────────────────────────────────────────────────────────────
 
 function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots, resources, spells, srdSpellMap, features, classes, onRollDice, onSpellSlotChange, onResourceChange, onCastSpell, onFeatureUse, isMutating, heroicInspiration, onHeroicInspirationToggle }: {
@@ -609,7 +584,7 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
         <><Divider /><Section>Spells</Section>
           {spLvls.map((lvl) => (
             <div key={lvl}>
-              <p className="thud-spell-level">{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</p>
+              <div className="thud-spell-level-row"><p className="thud-spell-level">{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</p>{lvl > 0 && (() => { const sl = activeSlots.find((s) => s.slotLevel === lvl); if (!sl) return null; const rem = sl.total - sl.used; return <div className="thud-slot-pips thud-slot-pips--inline">{Array.from({ length: sl.total }).map((_, i) => { const filled = i < rem; if (onSpellSlotChange) { return <button key={i} type="button" disabled={isMutating} className={`thud-pip thud-pip--sm ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} onClick={() => filled && onSpellSlotChange(sl.slotLevel, sl.used + 1)} onContextMenu={(e) => { e.preventDefault(); if (!filled) onSpellSlotChange(sl.slotLevel, Math.max(0, sl.used - 1)); }} />; } return <span key={i} className={`thud-pip thud-pip--sm ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} />; })}</div>; })()}</div>
               <div className="thud-spell-list">
                 {(byLvl[lvl] ?? []).map((spell) => {
                   const srd = srdSpellMap[spell.spellId]; const nm = srd?.name ?? spell.spellId; const sc = schoolAbbr(srd?.school);
@@ -641,9 +616,6 @@ function CombatTab({ attacks, abilityScores, proficiencyBonus: prof, spellSlots,
           ))}
         </>
       )}
-
-      {/* Spell Slots */}
-      {activeSlots.length > 0 && (<><Divider /><Section>Spell Slots</Section><SlotPips slots={activeSlots} onSpellSlotChange={onSpellSlotChange} isMutating={isMutating} /></>)}
 
       {/* Resources */}
       {resources.length > 0 && (
@@ -741,9 +713,8 @@ function SpellsTab({ spells, srdSpellMap, spellSlots, onCastSpell, onSpellSlotCh
           <div className="thud-conc__body"><span className="thud-conc__name">{concSrd.name}</span>{concSrd.duration && <span className="thud-conc__dur">{concSrd.duration}</span>}<button type="button" onClick={() => setConcId(null)} className="thud-btn thud-btn--ghost thud-btn--xs">Drop</button></div>
         </div>
       )}
-      {activeSlots.length > 0 && (<><Section>Spell Slots</Section><SlotPips slots={activeSlots} onSpellSlotChange={onSpellSlotChange} isMutating={isMutating} />{active.length > 0 && <Divider />}</>)}
       {lvls.map((lvl, li) => (
-        <div key={lvl}>{li > 0 && <Divider />}<Section>{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</Section>
+        <div key={lvl}>{li > 0 && <Divider />}<div className="thud-spell-level-row"><Section>{lvl === 0 ? 'Cantrips' : `Level ${lvl}`}</Section>{lvl > 0 && (() => { const sl = activeSlots.find((s) => s.slotLevel === lvl); if (!sl) return null; const rem = sl.total - sl.used; return <div className="thud-slot-pips thud-slot-pips--inline">{Array.from({ length: sl.total }).map((_, i) => { const filled = i < rem; if (onSpellSlotChange) { return <button key={i} type="button" disabled={isMutating} className={`thud-pip thud-pip--sm ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} onClick={() => filled && onSpellSlotChange(sl.slotLevel, sl.used + 1)} onContextMenu={(e) => { e.preventDefault(); if (!filled) onSpellSlotChange(sl.slotLevel, Math.max(0, sl.used - 1)); }} />; } return <span key={i} className={`thud-pip thud-pip--sm ${filled ? 'thud-pip--full' : 'thud-pip--empty'}`} />; })}</div>; })()}</div>
           <div className="thud-spell-list">
             {(byLvl[lvl] ?? []).map((spell) => {
               const srd = srdSpellMap[spell.spellId]; const nm = srd?.name ?? spell.spellId; const sc = schoolAbbr(srd?.school);
