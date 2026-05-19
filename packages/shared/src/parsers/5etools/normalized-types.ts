@@ -85,8 +85,37 @@ export interface NormalizedClass {
   weaponProficiencies?: string[];
   toolProficiencies?: string[];
   skillChoices?: { from: string[]; count: number };
-  features: Array<{ level: number; name: string; text: string }>;
+  features: Array<{ level: number; name: string; text: string; entries?: unknown[]; isClassFeatureVariant?: boolean }>;
   isSrd: boolean;
+
+  // Enriched fields (Phase A.2)
+  optionalfeatureProgression?: Array<{
+    featureType: string;
+    progression: Record<string, number>;
+  }>;
+  classTableGroups?: Array<{
+    title?: string;
+    colLabels: string[];
+    rows: (string | number)[][];
+  }>;
+  multiclassing?: {
+    requirements?: Record<string, number>;
+    proficienciesGained?: {
+      armor?: string[];
+      weapons?: string[];
+      tools?: string[];
+      skills?: { from: string[]; count: number };
+    };
+  };
+  startingEquipment?: {
+    default?: string[];
+    goldAlternative?: string;
+    entries?: unknown[];
+  };
+  cantripProgression?: number[];
+  spellsKnownProgression?: number[];
+  subclassTitle?: string;
+  entriesJson?: unknown[];
 }
 
 export interface NormalizedSubclass {
@@ -95,7 +124,7 @@ export interface NormalizedSubclass {
   source: string;
   className: string;
   classSource: string;
-  features: Array<{ level: number; name: string; text: string }>;
+  features: Array<{ level: number; name: string; text: string; entries?: unknown[] }>;
   isSrd: boolean;
 }
 
@@ -109,6 +138,39 @@ export interface NormalizedRace {
   languages?: string[];
   traits: Array<{ name: string; text: string }>;
   isSrd: boolean;
+
+  // Enriched fields (Phase A.1)
+  skillProficiencies?: string[];
+  skillProficiencyChoices?: { from: string[]; count: number };
+  weaponProficiencies?: string[];
+  toolProficiencies?: string[];
+  damageResistances?: string[];
+  damageImmunities?: string[];
+  conditionImmunities?: string[];
+  creatureType?: string;
+  innateSpellcasting?: Array<{
+    name: string;
+    level?: number;
+    ability?: string;
+    atWill?: boolean;
+    dailyUses?: number;
+  }>;
+  subraces?: Array<{
+    name: string;
+    source: string;
+    abilityBonuses?: Record<string, number>;
+    traits?: Array<{ name: string; text: string; entries?: unknown[] }>;
+    skillProficiencies?: string[];
+    damageResistances?: string[];
+    innateSpellcasting?: Array<{
+      name: string;
+      level?: number;
+      ability?: string;
+      atWill?: boolean;
+      dailyUses?: number;
+    }>;
+  }>;
+  entriesJson?: unknown[];
 }
 
 export interface NormalizedBackground {

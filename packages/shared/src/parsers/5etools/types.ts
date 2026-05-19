@@ -171,6 +171,7 @@ export interface FivetoolsClass {
   spellsKnownProgression?: number[];
   classFeatures?: Array<string | { classFeature: string; gainSubclassFeature?: boolean }>;
   subclasses?: FivetoolsSubclass[];
+  subclassTitle?: string;
   startingProficiencies?: {
     armor?: string[];
     weapons?: string[];
@@ -179,6 +180,11 @@ export interface FivetoolsClass {
   };
   startingEquipment?: unknown;
   multiclassing?: unknown;
+  optionalfeatureProgression?: unknown[];
+  classTableGroups?: unknown[];
+  spellsKnownProgressionFixed?: unknown[];
+  preparedSpells?: unknown;
+  fluff?: unknown[];
   srd?: boolean;
   srd52?: boolean;
   basicRules?: boolean;
@@ -201,6 +207,15 @@ export interface FivetoolsRace {
   languageProficiencies?: Array<Record<string, boolean | number>>;
   entries?: unknown[];
   traitTags?: string[];
+  skillProficiencies?: Array<Record<string, boolean | { choose?: { from?: string[]; count?: number } }>>;
+  weaponProficiencies?: Array<Record<string, boolean | string>>;
+  toolProficiencies?: Array<Record<string, boolean | string>>;
+  resist?: Array<string | { resist: string[]; note?: string; cond?: boolean }>;
+  immune?: Array<string | { immune: string[]; note?: string }>;
+  conditionImmune?: string[];
+  creatureTypes?: Array<{ type: string } | string>;
+  additionalSpells?: unknown[];
+  subraces?: unknown[];
   srd?: boolean;
   srd52?: boolean;
   basicRules?: boolean;

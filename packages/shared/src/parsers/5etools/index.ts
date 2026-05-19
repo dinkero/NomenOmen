@@ -51,7 +51,7 @@ export type {
 } from './normalized-types.js';
 
 // Entries / tag utilities
-export { entriesToText, stripTags } from './entries.js';
+export { entriesToStructured, entriesToText, stripTags } from './entries.js';
 
 // Copy resolver
 export { resolveCopies } from './copy-resolver.js';

@@ -1,4 +1,14 @@
 /**
+ * Return the entries array as-is for structured storage.
+ * Performs basic validation/cleanup but preserves the full structure.
+ * This is for storing in JSONB alongside the flat text version.
+ */
+export function entriesToStructured(entries: unknown[]): unknown[] | undefined {
+  if (!entries || !Array.isArray(entries) || entries.length === 0) return undefined;
+  return entries;
+}
+
+/**
  * Convert 5etools entries array to plain text.
  * Handles all entry types recursively and strips {@tag} markup.
  */
