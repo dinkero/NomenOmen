@@ -135,7 +135,7 @@ export function rollDice(expression: string): DiceRollResult {
   for (const group of diceGroups) {
     if (group.keptIndex !== undefined) {
       // Advantage/disadvantage: only the kept die contributes
-      diceSum += group.results[group.keptIndex];
+      diceSum += group.results[group.keptIndex] ?? 0;
     } else {
       // Normal: sum all results
       diceSum += group.results.reduce((a, b) => a + b, 0);

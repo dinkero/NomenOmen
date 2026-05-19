@@ -59,6 +59,11 @@ export interface Dice3DRollResult {
     count: number;
     sides: number;
     results: number[];
+    /**
+     * Index into `results` of the die that was kept for the total.
+     * Present only for advantage/disadvantage rolls (e.g. "2d20kh1").
+     */
+    keptIndex?: number;
   }>;
   /** Sum of all modifiers */
   modifier: number;
@@ -255,18 +260,48 @@ export const useDice3DStore = create<Dice3DState>((set) => ({
       if (physicsGroups.length > 0) {
         // Build dice groups from physics data.  Each PhysicsRollGroup has
         // `rolls` (array of { value, sides }).
-        const dice = physicsGroups.map((g) => ({
-          count: g.rolls.length,
-          sides: typeof g.sides === 'string' ? parseInt(g.sides, 10) : (g.sides as number),
-          results: g.rolls.map((r) => r.value),
-        }));
+        const dice = physicsGroups.map((g, groupIdx) => {
+          const results = g.rolls.map((r) => r.value);
+          const sides = typeof g.sides === 'string' ? parseInt(g.sides, 10) : (g.sides as number);
+
+          // Preserve keptIndex from the original server-rolled data if present.
+          // For advantage/disadvantage rolls the server sets keptIndex, but we
+          // need to recompute it for the physics-derived results since the
+          // actual face-up values may differ from the pre-rolled server values.
+          const origGroup = state.resolvedRoll?.dice[groupIdx];
+          let keptIndex: number | undefined;
+          if (origGroup?.keptIndex !== undefined && results.length > 1) {
+            // Determine keep direction from the expression: kh = keep highest, kl = keep lowest
+            const expr = state.resolvedRoll?.expression ?? '';
+            const isKeepHighest = /kh\d/i.test(expr);
+            if (isKeepHighest) {
+              keptIndex = results.indexOf(Math.max(...results));
+            } else {
+              keptIndex = results.indexOf(Math.min(...results));
+            }
+          }
+
+          return {
+            count: results.length,
+            sides,
+            results,
+            ...(keptIndex !== undefined && { keptIndex }),
+          };
+        });
 
         // Use the server-authoritative modifier (NOT from physics groups, which
         // are always 0 because dice-box never receives the modifier).
         const modifier = state.resolvedRoll?.modifier ?? 0;
 
-        // Sum all individual die results and add the server modifier.
-        const diceSum = dice.reduce((acc, g) => acc + g.results.reduce((a, b) => a + b, 0), 0);
+        // Sum die results. For groups with keptIndex, only count the kept die.
+        let diceSum = 0;
+        for (const g of dice) {
+          if (g.keptIndex !== undefined) {
+            diceSum += g.results[g.keptIndex] ?? 0;
+          } else {
+            diceSum += g.results.reduce((a, b) => a + b, 0);
+          }
+        }
         const total = diceSum + modifier;
 
         nextResolvedRoll = {

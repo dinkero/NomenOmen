@@ -4,7 +4,7 @@
 //          subclass selection (at appropriate levels), multiclassing option.
 // ---------------------------------------------------------------------------
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { CharacterClass, CharacterAbilityScores } from '../../types';
 import type { RechargeType } from '@nomenomen/shared';
 import { useLevelUp, useCreateFeature, useUpdateCharacter, useAddMulticlass } from '../../hooks/useCharacters';
@@ -22,7 +22,10 @@ import {
   meetsMulticlassPrerequisite,
   multiclassPrerequisiteLabel,
   getClassProficiencies,
+  getSpellSlotsForLevel,
 } from '@nomenomen/shared';
+import { SubclassPicker, SpellPicker, FeatPicker, OptionalFeaturePicker } from '../content/pickers';
+import { useContentDetail } from '../../hooks/useContentLibrary';
 
 // ── ASI levels per class ────────────────────────────────────────────────────
 
@@ -500,6 +503,7 @@ interface LevelUpWizardProps {
   classes: CharacterClass[];
   abilityScores: CharacterAbilityScores;
   onClose: () => void;
+  campaignId?: string;
 }
 
 export function LevelUpWizard({
@@ -509,6 +513,7 @@ export function LevelUpWizard({
   classes,
   abilityScores,
   onClose,
+  campaignId,
 }: LevelUpWizardProps) {
   const newLevel = currentLevel + 1;
   const primaryClass = classes.find((c) => c.isPrimary) ?? classes[0];
@@ -576,10 +581,67 @@ export function LevelUpWizard({
   const asiPointsTotal = 2;
   const asiPointsUsed = Object.values(asiDeltas).reduce((s: number, v) => s + (v ?? 0), 0);
 
+  // ── New state: ASI vs Feat choice ──────────────────────────────────────
+  const [featChoice, setFeatChoice] = useState<'asi' | 'feat'>('asi');
+  const [selectedFeat, setSelectedFeat] = useState<{ id: string; name: string; data: Record<string, unknown> } | null>(null);
+  const [showFeatPicker, setShowFeatPicker] = useState(false);
+
+  // ── New state: Spell picker for casters ────────────────────────────────
+  const [newSpells, setNewSpells] = useState<Array<{ id: string; name: string; data: Record<string, unknown> }>>([]);
+  const [showSpellPicker, setShowSpellPicker] = useState(false);
+
+  // ── New state: Optional feature picker ─────────────────────────────────
+  const [selectedOptionalFeatures, setSelectedOptionalFeatures] = useState<Array<{ id: string; name: string; data: Record<string, unknown> }>>([]);
+  const [showOptFeaturePicker, setShowOptFeaturePicker] = useState(false);
+
+  // ── New state: SubclassPicker (content picker) toggle ──────────────────
+  const [showSubclassPicker, setShowSubclassPicker] = useState(false);
+
+  // ── Spellcasting detection ─────────────────────────────────────────────
+  const targetClassName = targetClass?.className ?? '';
+  const spellSlotsAtNewLevel = useMemo(
+    () => (levelMode === 'existing' && targetClassName ? getSpellSlotsForLevel(targetClassName, newClassLevel) : {}),
+    [levelMode, targetClassName, newClassLevel],
+  );
+  const isCasterClass = Object.keys(spellSlotsAtNewLevel).length > 0;
+  const maxSpellLevel = isCasterClass ? Math.max(...Object.keys(spellSlotsAtNewLevel).map(Number)) : 0;
+
+  // ── Optional feature progression detection ─────────────────────────────
+  // Fetch enriched class data from content library when campaignId available
+  const classContentQuery = useContentDetail(
+    campaignId ?? '',
+    'class',
+    srdClass?.id ?? '',
+  );
+  const enrichedClassData = classContentQuery.data?.content?.resolvedData;
+
+  // Check if this level has optional feature progression entries
+  const optionalFeatureAtLevel = useMemo(() => {
+    if (!enrichedClassData || levelMode !== 'existing') return null;
+    const ofp = enrichedClassData.optionalfeatureProgression;
+    if (!Array.isArray(ofp)) return null;
+    // Check each feature type's progression for this level
+    for (const entry of ofp) {
+      if (typeof entry !== 'object' || entry === null) continue;
+      const e = entry as { featureType?: string; progression?: Record<string, number> };
+      if (e.progression && e.featureType) {
+        const levelStr = String(newClassLevel);
+        if (e.progression[levelStr] && e.progression[levelStr] > 0) {
+          return { featureType: e.featureType, count: e.progression[levelStr] };
+        }
+      }
+    }
+    return null;
+  }, [enrichedClassData, levelMode, newClassLevel]);
+
   // Reset ASI when closing/reopening
   useEffect(() => {
     setAsiDeltas({});
     setSelectedSubclass('');
+    setFeatChoice('asi');
+    setSelectedFeat(null);
+    setNewSpells([]);
+    setSelectedOptionalFeatures([]);
   }, [characterId]);
 
   // Update hp roll default when hitDie changes
@@ -596,7 +658,7 @@ export function LevelUpWizard({
   const canSubmit =
     levelMode === 'new'
       ? !!newClassName
-      : !isAsiLevel || asiPointsUsed === asiPointsTotal;
+      : !isAsiLevel || (featChoice === 'asi' ? asiPointsUsed === asiPointsTotal : !!selectedFeat);
 
   const handleLevelUp = async () => {
     setSubmitting(true);
@@ -634,19 +696,27 @@ export function LevelUpWizard({
         });
       }
 
-      // Apply ASI if applicable
-      if (isAsiLevel && asiPointsUsed > 0) {
-        const abilityScoreUpdates: Partial<Record<string, number>> = {};
-        for (const [ability, delta] of Object.entries(asiDeltas)) {
-          if (delta && delta > 0) {
-            abilityScoreUpdates[ability] =
-              (abilityScores[ability as keyof CharacterAbilityScores] as number) + delta;
+      // Apply ASI or Feat if applicable
+      if (isAsiLevel) {
+        if (featChoice === 'asi' && asiPointsUsed > 0) {
+          const abilityScoreUpdates: Partial<Record<string, number>> = {};
+          for (const [ability, delta] of Object.entries(asiDeltas)) {
+            if (delta && delta > 0) {
+              abilityScoreUpdates[ability] =
+                (abilityScores[ability as keyof CharacterAbilityScores] as number) + delta;
+            }
           }
-        }
-        if (Object.keys(abilityScoreUpdates).length > 0) {
-          await updateCharacterMutation.mutateAsync({
-            id: characterId,
-            input: { abilityScores: abilityScoreUpdates },
+          if (Object.keys(abilityScoreUpdates).length > 0) {
+            await updateCharacterMutation.mutateAsync({
+              id: characterId,
+              input: { abilityScores: abilityScoreUpdates },
+            });
+          }
+        } else if (featChoice === 'feat' && selectedFeat) {
+          await createFeatureMutation.mutateAsync({
+            name: `Feat: ${selectedFeat.name}`,
+            description: `Feat selected in place of Ability Score Improvement at level ${newClassLevel}.`,
+            source: 'class',
           });
         }
       }
@@ -663,6 +733,24 @@ export function LevelUpWizard({
         await createFeatureMutation.mutateAsync({
           name: `Subclass: ${selectedSubclass}`,
           description: `${targetClass.className} subclass selected at level ${newClassLevel}.`,
+          source: 'class',
+        });
+      }
+
+      // Save new spells learned
+      for (const spell of newSpells) {
+        await createFeatureMutation.mutateAsync({
+          name: `Spell: ${spell.name}`,
+          description: `Spell learned at ${targetClass?.className ?? 'class'} level ${newClassLevel}.`,
+          source: 'class',
+        });
+      }
+
+      // Save optional features chosen
+      for (const optFeat of selectedOptionalFeatures) {
+        await createFeatureMutation.mutateAsync({
+          name: optFeat.name,
+          description: `Optional feature selected at ${targetClass?.className ?? 'class'} level ${newClassLevel}.`,
           source: 'class',
         });
       }
@@ -785,6 +873,9 @@ export function LevelUpWizard({
               {levelMode === 'existing' &&
                 newFeatures.length > 0 &&
                 ` · ${newFeatures.length} new feature${newFeatures.length > 1 ? 's' : ''} added`}
+              {selectedFeat && ` · Feat: ${selectedFeat.name}`}
+              {newSpells.length > 0 && ` · ${newSpells.length} spell${newSpells.length > 1 ? 's' : ''} learned`}
+              {selectedOptionalFeatures.length > 0 && ` · ${selectedOptionalFeatures.length} optional feature${selectedOptionalFeatures.length > 1 ? 's' : ''}`}
             </p>
             <button
               onClick={onClose}
@@ -1114,16 +1205,90 @@ export function LevelUpWizard({
                           </span>
                         )}
                       </p>
-                      <SubclassChooser
-                        classId={srdClass.id}
-                        selected={selectedSubclass}
-                        onSelect={setSelectedSubclass}
-                      />
+
+                      {/* Use content picker SubclassPicker when campaignId available */}
+                      {campaignId ? (
+                        <>
+                          {selectedSubclass ? (
+                            <div
+                              style={{
+                                ...card,
+                                borderLeft: '2px solid var(--color-gold)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                              }}
+                            >
+                              <div>
+                                <span
+                                  style={{
+                                    fontFamily: 'var(--font-display)',
+                                    fontSize: '0.85rem',
+                                    fontWeight: 600,
+                                    color: 'var(--color-gold)',
+                                  }}
+                                >
+                                  {selectedSubclass}
+                                </span>
+                                <div style={{ fontSize: '0.68rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
+                                  Selected subclass
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => setShowSubclassPicker(true)}
+                                style={{
+                                  ...input,
+                                  cursor: 'pointer',
+                                  fontSize: '0.72rem',
+                                  padding: '0.3rem 0.6rem',
+                                }}
+                              >
+                                Change
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setShowSubclassPicker(true)}
+                              style={{
+                                width: '100%',
+                                padding: '0.75rem',
+                                borderRadius: 6,
+                                border: '1px dashed var(--color-gold)',
+                                background: 'rgba(201,168,76,0.06)',
+                                cursor: 'pointer',
+                                fontFamily: 'var(--font-display)',
+                                fontSize: '0.8rem',
+                                color: 'var(--color-gold)',
+                                transition: 'all 0.2s ease',
+                              }}
+                            >
+                              Browse & Select a Subclass
+                            </button>
+                          )}
+                          <SubclassPicker
+                            campaignId={campaignId}
+                            className={targetClass?.className ?? ''}
+                            isOpen={showSubclassPicker}
+                            onClose={() => setShowSubclassPicker(false)}
+                            onSelect={(sub) => {
+                              setSelectedSubclass(sub.name);
+                              setShowSubclassPicker(false);
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <SubclassChooser
+                          classId={srdClass.id}
+                          selected={selectedSubclass}
+                          onSelect={setSelectedSubclass}
+                        />
+                      )}
                     </div>
                   </section>
                 )}
 
-                {/* ── ASI Chooser ──────────────────────────────────────────── */}
+                {/* ── ASI / Feat Chooser ─────────────────────────────────── */}
                 {isAsiLevel && (
                   <section style={{ marginBottom: '1.5rem' }}>
                     <div style={{ ...card, borderLeft: '2px solid var(--color-gold)' }}>
@@ -1132,7 +1297,7 @@ export function LevelUpWizard({
                           display: 'flex',
                           alignItems: 'center',
                           gap: '0.5rem',
-                          marginBottom: '1rem',
+                          marginBottom: '0.75rem',
                         }}
                       >
                         <span style={{ fontSize: '0.8rem', color: 'var(--color-gold)' }}>✦</span>
@@ -1146,6 +1311,214 @@ export function LevelUpWizard({
                           Ability Score Improvement
                         </span>
                       </div>
+
+                      {/* ASI / Feat toggle tabs */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '0.25rem',
+                          marginBottom: '0.875rem',
+                          borderRadius: 6,
+                          overflow: 'hidden',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <button
+                          onClick={() => { setFeatChoice('asi'); setSelectedFeat(null); }}
+                          style={{
+                            flex: 1,
+                            padding: '0.45rem 0.6rem',
+                            border: 'none',
+                            cursor: 'pointer',
+                            fontFamily: 'var(--font-display)',
+                            fontSize: '0.75rem',
+                            letterSpacing: '0.04em',
+                            background: featChoice === 'asi'
+                              ? 'rgba(201,168,76,0.15)'
+                              : 'var(--color-surface)',
+                            color: featChoice === 'asi'
+                              ? 'var(--color-gold)'
+                              : 'var(--color-text-muted)',
+                            borderRight: '1px solid var(--color-border)',
+                            transition: 'all 0.2s ease',
+                          }}
+                        >
+                          Ability Score Increase
+                        </button>
+                        <button
+                          onClick={() => { setFeatChoice('feat'); setAsiDeltas({}); }}
+                          style={{
+                            flex: 1,
+                            padding: '0.45rem 0.6rem',
+                            border: 'none',
+                            cursor: 'pointer',
+                            fontFamily: 'var(--font-display)',
+                            fontSize: '0.75rem',
+                            letterSpacing: '0.04em',
+                            background: featChoice === 'feat'
+                              ? 'rgba(124,92,191,0.12)'
+                              : 'var(--color-surface)',
+                            color: featChoice === 'feat'
+                              ? 'var(--color-primary-hover)'
+                              : 'var(--color-text-muted)',
+                            transition: 'all 0.2s ease',
+                            opacity: campaignId ? 1 : 0.5,
+                          }}
+                          disabled={!campaignId}
+                          title={!campaignId ? 'Requires campaign content library' : undefined}
+                        >
+                          Feat
+                        </button>
+                      </div>
+
+                      {featChoice === 'asi' ? (
+                        <>
+                          <p
+                            style={{
+                              fontSize: '0.78rem',
+                              color: 'var(--color-text-dim)',
+                              marginBottom: '0.875rem',
+                              fontFamily: 'var(--font-body)',
+                            }}
+                          >
+                            You can increase one ability score by 2, or two ability scores by 1 each.
+                            No score can exceed 20.
+                          </p>
+                          <AsiChooser
+                            abilityScores={abilityScores}
+                            asiPoints={asiPointsTotal}
+                            asiDeltas={asiDeltas}
+                            onChange={setAsiDeltas}
+                          />
+                        </>
+                      ) : (
+                        /* Feat selection */
+                        <div>
+                          <p
+                            style={{
+                              fontSize: '0.78rem',
+                              color: 'var(--color-text-dim)',
+                              marginBottom: '0.875rem',
+                              fontFamily: 'var(--font-body)',
+                            }}
+                          >
+                            Instead of increasing ability scores, you may choose a feat.
+                          </p>
+
+                          {selectedFeat ? (
+                            <div
+                              style={{
+                                ...card,
+                                borderLeft: '2px solid var(--color-primary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                              }}
+                            >
+                              <div>
+                                <span
+                                  style={{
+                                    fontFamily: 'var(--font-display)',
+                                    fontSize: '0.85rem',
+                                    fontWeight: 600,
+                                    color: 'var(--color-primary-hover)',
+                                  }}
+                                >
+                                  {selectedFeat.name}
+                                </span>
+                                <div style={{ fontSize: '0.68rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
+                                  Selected feat
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => setShowFeatPicker(true)}
+                                style={{
+                                  ...input,
+                                  cursor: 'pointer',
+                                  fontSize: '0.72rem',
+                                  padding: '0.3rem 0.6rem',
+                                }}
+                              >
+                                Change
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setShowFeatPicker(true)}
+                              style={{
+                                width: '100%',
+                                padding: '0.75rem',
+                                borderRadius: 6,
+                                border: '1px dashed var(--color-primary)',
+                                background: 'rgba(124,92,191,0.06)',
+                                cursor: 'pointer',
+                                fontFamily: 'var(--font-display)',
+                                fontSize: '0.8rem',
+                                color: 'var(--color-primary-hover)',
+                                transition: 'all 0.2s ease',
+                              }}
+                            >
+                              Browse & Select a Feat
+                            </button>
+                          )}
+
+                          {/* FeatPicker modal */}
+                          {campaignId && (
+                            <FeatPicker
+                              campaignId={campaignId}
+                              isOpen={showFeatPicker}
+                              onClose={() => setShowFeatPicker(false)}
+                              onSelect={(feat) => {
+                                setSelectedFeat(feat);
+                                setShowFeatPicker(false);
+                              }}
+                              characterLevel={newLevel}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* ── Spell Picker for Caster Classes ──────────────────────── */}
+                {isCasterClass && campaignId && (
+                  <section style={{ marginBottom: '1.5rem' }}>
+                    <div style={{ ...card, borderLeft: '2px solid var(--color-primary)' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          marginBottom: '0.875rem',
+                        }}
+                      >
+                        <span style={{ fontSize: '0.8rem', color: 'var(--color-primary-hover)' }}>✦</span>
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-display)',
+                            fontSize: '0.9rem',
+                            fontWeight: 600,
+                            flex: 1,
+                          }}
+                        >
+                          Learn New Spells
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.6rem',
+                            padding: '0.1rem 0.4rem',
+                            borderRadius: 3,
+                            background: 'rgba(124,92,191,0.1)',
+                            color: 'var(--color-primary)',
+                            border: '1px solid rgba(124,92,191,0.25)',
+                            fontFamily: 'var(--font-display)',
+                          }}
+                        >
+                          Max level {maxSpellLevel}
+                        </span>
+                      </div>
                       <p
                         style={{
                           fontSize: '0.78rem',
@@ -1154,14 +1527,232 @@ export function LevelUpWizard({
                           fontFamily: 'var(--font-body)',
                         }}
                       >
-                        You can increase one ability score by 2, or two ability scores by 1 each.
-                        No score can exceed 20.
+                        {targetClass?.className} can learn spells up to level {maxSpellLevel} at this class level.
+                        {newSpells.length > 0 && (
+                          <span style={{ color: 'var(--color-primary-hover)', marginLeft: 4 }}>
+                            {newSpells.length} spell{newSpells.length !== 1 ? 's' : ''} selected
+                          </span>
+                        )}
                       </p>
-                      <AsiChooser
-                        abilityScores={abilityScores}
-                        asiPoints={asiPointsTotal}
-                        asiDeltas={asiDeltas}
-                        onChange={setAsiDeltas}
+
+                      {/* Selected spells list */}
+                      {newSpells.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginBottom: '0.75rem' }}>
+                          {newSpells.map((spell) => (
+                            <div
+                              key={spell.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '0.35rem 0.6rem',
+                                borderRadius: 5,
+                                background: 'rgba(124,92,191,0.06)',
+                                border: '1px solid rgba(124,92,191,0.15)',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontFamily: 'var(--font-display)',
+                                  fontSize: '0.78rem',
+                                  color: 'var(--color-primary-hover)',
+                                }}
+                              >
+                                {spell.name}
+                              </span>
+                              <button
+                                onClick={() => setNewSpells((prev) => prev.filter((s) => s.id !== spell.id))}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  color: 'var(--color-text-dim)',
+                                  fontSize: '0.7rem',
+                                  padding: '0 0.3rem',
+                                }}
+                                title="Remove"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        onClick={() => setShowSpellPicker(true)}
+                        style={{
+                          width: '100%',
+                          padding: '0.6rem',
+                          borderRadius: 6,
+                          border: '1px dashed var(--color-primary)',
+                          background: 'rgba(124,92,191,0.06)',
+                          cursor: 'pointer',
+                          fontFamily: 'var(--font-display)',
+                          fontSize: '0.78rem',
+                          color: 'var(--color-primary-hover)',
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        {newSpells.length > 0 ? 'Add More Spells' : 'Browse & Select Spells'}
+                      </button>
+
+                      <SpellPicker
+                        campaignId={campaignId}
+                        isOpen={showSpellPicker}
+                        onClose={() => setShowSpellPicker(false)}
+                        onSelect={(spell) => {
+                          setNewSpells((prev) => {
+                            if (prev.some((s) => s.id === spell.id)) return prev;
+                            return [...prev, spell];
+                          });
+                          setShowSpellPicker(false);
+                        }}
+                        classFilter={targetClass?.className?.toLowerCase()}
+                        maxLevel={maxSpellLevel}
+                        multiSelect
+                        onMultiSelect={(spells) => {
+                          setNewSpells(spells);
+                          setShowSpellPicker(false);
+                        }}
+                      />
+                    </div>
+                  </section>
+                )}
+
+                {/* ── Optional Feature Picker ──────────────────────────────── */}
+                {optionalFeatureAtLevel && campaignId && (
+                  <section style={{ marginBottom: '1.5rem' }}>
+                    <div style={{ ...card, borderLeft: '2px solid var(--color-primary)' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          marginBottom: '0.875rem',
+                        }}
+                      >
+                        <span style={{ fontSize: '0.8rem', color: 'var(--color-primary-hover)' }}>◈</span>
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-display)',
+                            fontSize: '0.9rem',
+                            fontWeight: 600,
+                            flex: 1,
+                          }}
+                        >
+                          Optional Features
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.6rem',
+                            padding: '0.1rem 0.4rem',
+                            borderRadius: 3,
+                            background: 'rgba(124,92,191,0.1)',
+                            color: 'var(--color-primary)',
+                            border: '1px solid rgba(124,92,191,0.25)',
+                            fontFamily: 'var(--font-display)',
+                          }}
+                        >
+                          {optionalFeatureAtLevel.featureType}
+                        </span>
+                      </div>
+                      <p
+                        style={{
+                          fontSize: '0.78rem',
+                          color: 'var(--color-text-dim)',
+                          marginBottom: '0.875rem',
+                          fontFamily: 'var(--font-body)',
+                        }}
+                      >
+                        At this level, you can choose {optionalFeatureAtLevel.count} optional
+                        feature{optionalFeatureAtLevel.count !== 1 ? 's' : ''}.
+                        {selectedOptionalFeatures.length > 0 && (
+                          <span style={{ color: 'var(--color-primary-hover)', marginLeft: 4 }}>
+                            {selectedOptionalFeatures.length} selected
+                          </span>
+                        )}
+                      </p>
+
+                      {/* Selected optional features list */}
+                      {selectedOptionalFeatures.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginBottom: '0.75rem' }}>
+                          {selectedOptionalFeatures.map((feat) => (
+                            <div
+                              key={feat.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '0.35rem 0.6rem',
+                                borderRadius: 5,
+                                background: 'rgba(124,92,191,0.06)',
+                                border: '1px solid rgba(124,92,191,0.15)',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontFamily: 'var(--font-display)',
+                                  fontSize: '0.78rem',
+                                  color: 'var(--color-primary-hover)',
+                                }}
+                              >
+                                {feat.name}
+                              </span>
+                              <button
+                                onClick={() => setSelectedOptionalFeatures((prev) => prev.filter((f) => f.id !== feat.id))}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  color: 'var(--color-text-dim)',
+                                  fontSize: '0.7rem',
+                                  padding: '0 0.3rem',
+                                }}
+                                title="Remove"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        onClick={() => setShowOptFeaturePicker(true)}
+                        style={{
+                          width: '100%',
+                          padding: '0.6rem',
+                          borderRadius: 6,
+                          border: '1px dashed var(--color-primary)',
+                          background: 'rgba(124,92,191,0.06)',
+                          cursor: 'pointer',
+                          fontFamily: 'var(--font-display)',
+                          fontSize: '0.78rem',
+                          color: 'var(--color-primary-hover)',
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        {selectedOptionalFeatures.length > 0 ? 'Change Selection' : 'Browse & Select'}
+                      </button>
+
+                      <OptionalFeaturePicker
+                        campaignId={campaignId}
+                        isOpen={showOptFeaturePicker}
+                        onClose={() => setShowOptFeaturePicker(false)}
+                        onSelect={(feat) => {
+                          setSelectedOptionalFeatures((prev) => {
+                            if (prev.some((f) => f.id === feat.id)) return prev;
+                            return [...prev, feat];
+                          });
+                          setShowOptFeaturePicker(false);
+                        }}
+                        featureTypeFilter={optionalFeatureAtLevel.featureType}
+                        multiSelect={optionalFeatureAtLevel.count > 1}
+                        onMultiSelect={(feats) => {
+                          setSelectedOptionalFeatures(feats);
+                          setShowOptFeaturePicker(false);
+                        }}
                       />
                     </div>
                   </section>
@@ -1210,18 +1801,32 @@ export function LevelUpWizard({
               </button>
             </div>
 
-            {isAsiLevel && asiPointsUsed < asiPointsTotal && levelMode === 'existing' && (
-              <p
-                style={{
-                  textAlign: 'right',
-                  fontSize: '0.72rem',
-                  color: 'var(--color-warning)',
-                  fontFamily: 'var(--font-display)',
-                  marginTop: '0.4rem',
-                }}
-              >
-                Assign all {asiPointsTotal} ASI points to continue
-              </p>
+            {isAsiLevel && levelMode === 'existing' && (
+              featChoice === 'asi' && asiPointsUsed < asiPointsTotal ? (
+                <p
+                  style={{
+                    textAlign: 'right',
+                    fontSize: '0.72rem',
+                    color: 'var(--color-warning)',
+                    fontFamily: 'var(--font-display)',
+                    marginTop: '0.4rem',
+                  }}
+                >
+                  Assign all {asiPointsTotal} ASI points to continue
+                </p>
+              ) : featChoice === 'feat' && !selectedFeat ? (
+                <p
+                  style={{
+                    textAlign: 'right',
+                    fontSize: '0.72rem',
+                    color: 'var(--color-warning)',
+                    fontFamily: 'var(--font-display)',
+                    marginTop: '0.4rem',
+                  }}
+                >
+                  Select a feat to continue
+                </p>
+              ) : null
             )}
           </>
         )}

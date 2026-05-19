@@ -41,6 +41,7 @@ export {
   effectiveCasterLevel,
   multiclassSpellSlots,
   maxPreparedSpells,
+  maxPreparedSpellsForClass,
   cantripDiceCount,
   remainingSlots,
   hasSlotAvailable,
@@ -48,11 +49,17 @@ export {
   getSpellSlotsForLevel,
   getMulticlassSpellSlots,
   getWarlockSlots,
+  getSpellPrepType,
+  maxCantripsKnown,
+  highestSpellLevel,
+  canRitualCast,
+  getSpellcastingAbility,
 } from './spellcasting.js';
 export type {
   SlotState,
   SpellSlotMap,
   SpellcastingClassEntry,
+  SpellPrepType,
 } from './spellcasting.js';
 
 export {

@@ -292,6 +292,169 @@ export function getWarlockSlots(warlockLevel: number): { slots: number; level: n
   return { slots: pact.total, level: pact.slotLevel };
 }
 
+// ── Spell preparation types ────────────────────────────────────────────────
+
+/** How a class manages its spell list. */
+export type SpellPrepType = 'known' | 'prepared' | 'spellbook' | 'none';
+
+/**
+ * Determine the spell preparation type for a given class.
+ *
+ * - Known: Sorcerer, Bard, Ranger, Warlock
+ * - Prepared: Cleric, Druid, Paladin
+ * - Spellbook: Wizard
+ * - None: non-casters (Barbarian, Fighter, Monk, Rogue, etc.)
+ *
+ * @param className - Class name (case-insensitive).
+ */
+export function getSpellPrepType(className: string): SpellPrepType {
+  const lc = className.toLowerCase();
+  if (lc === 'wizard') return 'spellbook';
+  if (lc === 'cleric' || lc === 'druid' || lc === 'paladin') return 'prepared';
+  if (lc === 'sorcerer' || lc === 'bard' || lc === 'ranger' || lc === 'warlock') return 'known';
+  return 'none';
+}
+
+/**
+ * Calculate the maximum number of prepared spells for a specific class,
+ * accounting for class-specific formulas.
+ *
+ * - Cleric/Druid/Wizard: classLevel + ability modifier (min 1)
+ * - Paladin: floor(classLevel / 2) + ability modifier (min 1)
+ * - Known casters (Sorcerer, Bard, Ranger, Warlock): N/A — return 0
+ *   (they use "spells known" progression, not preparation)
+ *
+ * @param className - Class name (case-insensitive).
+ * @param classLevel - Levels in the spellcasting class.
+ * @param abilityModifierValue - Already-computed ability modifier (not raw score).
+ */
+export function maxPreparedSpellsForClass(
+  className: string,
+  classLevel: number,
+  abilityModifierValue: number,
+): number {
+  const lc = className.toLowerCase();
+  if (lc === 'cleric' || lc === 'druid' || lc === 'wizard') {
+    return Math.max(1, classLevel + abilityModifierValue);
+  }
+  if (lc === 'paladin') {
+    return Math.max(1, Math.floor(classLevel / 2) + abilityModifierValue);
+  }
+  // Known casters and non-casters don't prepare
+  return 0;
+}
+
+// ── Cantrip progression ────────────────────────────────────────────────────
+
+/**
+ * Cantrip progression tables per class.
+ * Returns the number of cantrips known at each class level (index 0 = level 1).
+ */
+const CANTRIP_PROGRESSION: Record<string, readonly number[]> = {
+  bard:      [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  cleric:    [3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+  druid:     [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  sorcerer:  [4, 4, 4, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+  warlock:   [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  wizard:    [3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+  artificer: [2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4],
+};
+
+/**
+ * Calculate the maximum number of cantrips known for a class at a given level.
+ *
+ * @param className - Class name (case-insensitive).
+ * @param classLevel - Class level (1-20).
+ * @returns Number of cantrips known, or 0 for non-casters.
+ */
+export function maxCantripsKnown(className: string, classLevel: number): number {
+  const table = CANTRIP_PROGRESSION[className.toLowerCase()];
+  if (!table) return 0;
+  const idx = Math.max(0, Math.min(classLevel - 1, 19));
+  return table[idx]!;
+}
+
+// ── Highest spell level ────────────────────────────────────────────────────
+
+/**
+ * Calculate the highest spell level a class has access to at a given level.
+ *
+ * - Full casters (Wizard, Cleric, Druid, Bard, Sorcerer): ceil(level / 2), capped at 9
+ * - Half casters (Paladin, Ranger): ceil(level / 4), capped at 5
+ * - Third casters (Eldritch Knight, Arcane Trickster): ceil(level / 7), capped at 4
+ * - Pact magic (Warlock): from PACT_MAGIC_TABLE slotLevel
+ * - Non-casters: 0
+ *
+ * @param className - Class name (case-insensitive).
+ * @param classLevel - Class level (1-20).
+ */
+export function highestSpellLevel(className: string, classLevel: number): number {
+  const lc = className.toLowerCase();
+
+  if (lc === 'warlock') {
+    const pact = pactMagicSlots(classLevel);
+    return pact.slotLevel;
+  }
+
+  if (
+    lc === 'wizard' || lc === 'cleric' || lc === 'druid' ||
+    lc === 'bard' || lc === 'sorcerer' || lc === 'artificer'
+  ) {
+    return Math.min(9, Math.ceil(classLevel / 2));
+  }
+
+  if (lc === 'paladin' || lc === 'ranger') {
+    return classLevel < 2 ? 0 : Math.min(5, Math.ceil(classLevel / 4));
+  }
+
+  if (lc === 'eldritch knight' || lc === 'arcane trickster') {
+    return classLevel < 3 ? 0 : Math.min(4, Math.ceil(classLevel / 7));
+  }
+
+  return 0;
+}
+
+// ── Ritual casting ─────────────────────────────────────────────────────────
+
+/**
+ * Check whether a class has the ritual casting feature.
+ *
+ * - Wizard: can cast any ritual in spellbook without preparing
+ * - Cleric, Druid: can cast ritual spells if prepared
+ * - Bard: can cast ritual spells if known
+ * - Others: no ritual casting feature
+ *
+ * @param className - Class name (case-insensitive).
+ */
+export function canRitualCast(className: string): boolean {
+  const lc = className.toLowerCase();
+  return lc === 'wizard' || lc === 'cleric' || lc === 'druid' || lc === 'bard';
+}
+
+// ── Spellcasting ability mapping ───────────────────────────────────────────
+
+/**
+ * Return the spellcasting ability for a given class.
+ *
+ * @param className - Class name (case-insensitive).
+ * @returns The ability name, or null for non-casters.
+ */
+export function getSpellcastingAbility(
+  className: string,
+): 'intelligence' | 'wisdom' | 'charisma' | null {
+  const lc = className.toLowerCase();
+  if (lc === 'wizard' || lc === 'artificer' || lc === 'eldritch knight' || lc === 'arcane trickster') {
+    return 'intelligence';
+  }
+  if (lc === 'cleric' || lc === 'druid' || lc === 'ranger') {
+    return 'wisdom';
+  }
+  if (lc === 'bard' || lc === 'sorcerer' || lc === 'paladin' || lc === 'warlock') {
+    return 'charisma';
+  }
+  return null;
+}
+
 // ── Slot availability helpers ──────────────────────────────────────────────
 
 /**
