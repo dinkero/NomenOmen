@@ -214,6 +214,16 @@ export const WS_EVENTS = {
   /** Server → campaign room: DM has overridden a content entry. */
   CONTENT_OVERRIDE_UPDATED: 'content:override_updated',
 
+  // ── Combat engine ─────────────────────────────────────────────────────
+  COMBAT_ATTACK_ROLL: 'combat:attack_roll',
+  COMBAT_ATTACK_RESULT: 'combat:attack_result',
+  COMBAT_DAMAGE_APPLIED: 'combat:damage_applied',
+  COMBAT_DEATH_SAVE_ROLL: 'combat:death_save_roll',
+  COMBAT_DEATH_SAVE_RESULT: 'combat:death_save_result',
+  COMBAT_CONCENTRATION_CHECK: 'combat:concentration_check',
+  COMBAT_CONCENTRATION_BROKEN: 'combat:concentration_broken',
+  COMBAT_CONCENTRATION_SET: 'combat:concentration_set',
+
   // ── Error ────────────────────────────────────────────────────────────
   ERROR: 'error',
 } as const;
@@ -864,6 +874,12 @@ export interface ServerToClientEvents {
   [WS_EVENTS.SHOP_CLOSED]: (payload: ShopClosedPayload) => void;
   [WS_EVENTS.SHOP_UPDATED]: (payload: ShopUpdatedPayload) => void;
   [WS_EVENTS.SHOP_PURCHASE_SUCCESS]: (payload: ShopPurchaseSuccessPayload) => void;
+  // Combat engine
+  [WS_EVENTS.COMBAT_ATTACK_RESULT]: (payload: import('./combat.js').AttackResult) => void;
+  [WS_EVENTS.COMBAT_DAMAGE_APPLIED]: (payload: import('./combat.js').DamageApplication) => void;
+  [WS_EVENTS.COMBAT_DEATH_SAVE_RESULT]: (payload: import('./combat.js').DeathSaveResult) => void;
+  [WS_EVENTS.COMBAT_CONCENTRATION_CHECK]: (payload: import('./combat.js').ConcentrationCheck) => void;
+  [WS_EVENTS.COMBAT_CONCENTRATION_BROKEN]: (payload: { casterId: string; spellName: string }) => void;
   [WS_EVENTS.ERROR]: (payload: WsErrorPayload) => void;
 }
 
@@ -915,4 +931,8 @@ export interface ClientToServerEvents {
   [WS_EVENTS.SHORT_REST]: (payload: ShortRestPayload) => void;
   /** Client → server: player uses/restores an action economy slot. */
   [WS_EVENTS.ACTION_USED]: (payload: ActionUsedPayload) => void;
+  // Combat engine
+  [WS_EVENTS.COMBAT_ATTACK_ROLL]: (payload: import('./combat.js').AttackRoll) => void;
+  [WS_EVENTS.COMBAT_DEATH_SAVE_ROLL]: (payload: import('./combat.js').DeathSaveRoll) => void;
+  [WS_EVENTS.COMBAT_CONCENTRATION_SET]: (payload: import('./combat.js').ConcentrationState) => void;
 }

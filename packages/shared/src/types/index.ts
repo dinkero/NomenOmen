@@ -251,3 +251,23 @@ export type {
   ContentDetailResponse,
   ContentImportResponse,
 } from './content-library.js';
+
+// ── Combat Engine (Phase C) ────────────────────────────────────────────────
+
+export type {
+  AdvantageState,
+  AttackRoll,
+  AttackResult,
+  DamageApplication,
+  DeathSaveRoll,
+  DeathSaveResult,
+  ConcentrationCheck,
+  ConcentrationState,
+  CombatantState,
+  CombatState,
+} from './combat.js';
+
+export type {
+  DeathSaveState as CombatDeathSaveState,
+  CombatModifiers as CombatEngineModifiers,
+} from './combat.js';

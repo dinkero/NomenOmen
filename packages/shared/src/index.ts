@@ -217,6 +217,19 @@ export type {
   ImportedSourcesResponse,
   ContentDetailResponse,
   ContentImportResponse,
+  // Combat Engine (Phase C)
+  AdvantageState,
+  AttackRoll,
+  AttackResult,
+  DamageApplication,
+  DeathSaveRoll,
+  DeathSaveResult,
+  ConcentrationCheck,
+  ConcentrationState,
+  CombatantState,
+  CombatState,
+  CombatDeathSaveState,
+  CombatEngineModifiers,
 } from './types/index.js';
 
 export { WS_EVENTS } from './types/index.js';
@@ -571,6 +584,10 @@ export {
   rechargeDawnResources,
   availableHitDice,
   rechargesOnRest,
+  // Encounters (Phase E)
+  crToXp,
+  calculateBudget,
+  analyzeEncounter,
 } from './rules/index.js';
 export type {
   // Character Creator / Multiclassing rule types
@@ -589,4 +606,14 @@ export type {
   HitDiceState,
   ShortRestResult,
   LongRestResult,
+  // Encounters (Phase E)
+  EncounterDifficulty,
+  EncounterBudget,
+  EncounterAnalysis,
 } from './rules/index.js';
+
+// Phase C
+export { initialDeathSaveState, resolveDeathSave, damageAtZeroHp, needsDeathSave } from './rules/index.js';
+export type { DeathSaveState } from './rules/index.js';
+export { defaultModifiers, getModifiersFromConditions, resolveAdvantageState, concentrationDC, breaksConcentration, getEffectiveSpeed } from './rules/index.js';
+export type { CombatModifiers } from './rules/index.js';
