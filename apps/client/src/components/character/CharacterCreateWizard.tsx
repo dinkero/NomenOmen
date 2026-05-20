@@ -31,6 +31,7 @@ import { ApiRequestError } from '../../services/api';
 import { formatModifier } from '../../utils/format';
 import { WizardSelectionCard as PixelCard } from './WizardSelectionCard';
 import { WizardStepper, type StepDef } from './WizardStepper';
+import { RacePicker, ClassPicker, BackgroundPicker } from '../content/pickers';
 
 // ── Step meta ────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,9 @@ const CLASS_ROLE_COLOR: Partial<Record<string, 'violet' | 'gold' | 'crimson' | '
 
 interface WizardState {
   race: string; subrace: string;
+  raceData?: Record<string, unknown> | null;
   className: string;
+  classData?: Record<string, unknown> | null;
   abilityScores: AbilityScoreMap;
   abilityMethod: 'standard' | 'point_buy' | 'manual';
   standardAssignments: Partial<AbilityScoreMap>;
@@ -204,7 +207,11 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 // ── Main wizard ───────────────────────────────────────────────────────────────
 
-export function CharacterCreateWizard() {
+interface CharacterCreateWizardProps {
+  campaignId?: string;
+}
+
+export function CharacterCreateWizard({ campaignId }: CharacterCreateWizardProps = {}) {
   const navigate = useNavigate();
   const createMutation = useCreateCharacter();
   const backgroundsQuery = useSrdBackgrounds();
@@ -212,6 +219,9 @@ export function CharacterCreateWizard() {
   const [step, setStep] = useState<StepIndex>(0);
   const [state, setState] = useState<WizardState>(initState);
   const [validationError, setValidationError] = useState('');
+  const [showRacePicker, setShowRacePicker] = useState(false);
+  const [showClassPicker, setShowClassPicker] = useState(false);
+  const [showBackgroundPicker, setShowBackgroundPicker] = useState(false);
 
   const update = (partial: Partial<WizardState>) =>
     setState((prev) => ({ ...prev, ...partial }));
@@ -298,8 +308,24 @@ export function CharacterCreateWizard() {
 
   const stepComponent = () => {
     switch (step) {
-      case 0: return <StepRace state={state} update={update} />;
-      case 1: return <StepClass state={state} update={update} />;
+      case 0: return (
+            <StepRace
+              state={state}
+              update={update}
+              campaignId={campaignId}
+              showRacePicker={showRacePicker}
+              setShowRacePicker={setShowRacePicker}
+            />
+          );
+      case 1: return (
+            <StepClass
+              state={state}
+              update={update}
+              campaignId={campaignId}
+              showClassPicker={showClassPicker}
+              setShowClassPicker={setShowClassPicker}
+            />
+          );
       case 2: return <StepAbilities state={state} update={update} />;
       case 3: return (
         <StepBackground
@@ -310,6 +336,9 @@ export function CharacterCreateWizard() {
               ? (backgroundsQuery.data.backgrounds as { name: string }[]).map((b) => b.name)
               : STATIC_BACKGROUNDS
           }
+          campaignId={campaignId}
+          showBackgroundPicker={showBackgroundPicker}
+          setShowBackgroundPicker={setShowBackgroundPicker}
         />
       );
       case 4: return <StepEquipment state={state} update={update} />;
@@ -490,16 +519,71 @@ const RACE_LORE: Partial<Record<string, string>> = {
   Dragonborn: 'Draconic lineage. Breath weapon.',
 };
 
-function StepRace({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+function StepRace({ state, update, campaignId, showRacePicker, setShowRacePicker }: {
+  state: WizardState;
+  update: (p: Partial<WizardState>) => void;
+  campaignId?: string;
+  showRacePicker: boolean;
+  setShowRacePicker: (v: boolean) => void;
+}) {
   const subraces = state.race ? SUBRACES[state.race as keyof typeof SUBRACES] ?? [] : [];
 
   // Get race defaults for the currently selected race/subrace for the info panel
   const effectiveRace = state.subrace || state.race;
   const selectedRaceDefaults = effectiveRace ? getRaceDefaults(effectiveRace) : null;
 
+  // Handle race selection from the picker
+  const handleRacePickerSelect = (selection: { id: string; name: string; data: Record<string, unknown> }) => {
+    update({
+      race: selection.name,
+      subrace: '',
+      raceData: selection.data,
+    });
+    setShowRacePicker(false);
+  };
+
   return (
     <div>
       <StepHeader title="Choose Your Race" subtitle="Your lineage shapes your innate abilities and traits." />
+
+      {/* Browse All Races button - only shown when campaignId is available */}
+      {campaignId && (
+        <div style={{ marginBottom: '1rem' }}>
+          <button
+            type="button"
+            onClick={() => setShowRacePicker(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.5rem 0.85rem',
+              fontSize: '0.72rem',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.05em',
+              color: 'var(--color-primary)',
+              background: 'transparent',
+              border: '1px solid var(--color-primary)',
+              borderRadius: 4,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--color-primary)';
+              e.currentTarget.style.color = 'var(--color-bg)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = 'var(--color-primary)';
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            Browse All Races
+          </button>
+        </div>
+      )}
 
       <div style={{
         display: 'grid',
@@ -638,14 +722,38 @@ function StepRace({ state, update }: { state: WizardState; update: (p: Partial<W
           </div>
         </div>
       )}
+
+      {/* Race Picker modal — uses campaign content browser */}
+      {campaignId && (
+        <RacePicker
+          campaignId={campaignId}
+          isOpen={showRacePicker}
+          onClose={() => setShowRacePicker(false)}
+          onSelect={handleRacePickerSelect}
+        />
+      )}
     </div>
   );
 }
 
 // ── Step 2: Class ─────────────────────────────────────────────────────────────
 
-function StepClass({ state, update }: { state: WizardState; update: (p: Partial<WizardState>) => void }) {
+function StepClass({ state, update, campaignId, showClassPicker, setShowClassPicker }: {
+  state: WizardState;
+  update: (p: Partial<WizardState>) => void;
+  campaignId?: string;
+  showClassPicker: boolean;
+  setShowClassPicker: (v: boolean) => void;
+}) {
   const selectedClassData = state.className ? getClassProficiencies(state.className) : null;
+
+  const handleClassPickerSelect = (selection: { id: string; name: string; data: Record<string, unknown> }) => {
+    update({
+      className: selection.name,
+      classData: selection.data,
+    });
+    setShowClassPicker(false);
+  };
 
   return (
     <div>
@@ -1017,11 +1125,14 @@ function StepAbilities({ state, update }: { state: WizardState; update: (p: Part
 // ── Step 4: Background ────────────────────────────────────────────────────────
 
 function StepBackground({
-  state, update, backgrounds,
+  state, update, backgrounds, campaignId, showBackgroundPicker, setShowBackgroundPicker,
 }: {
   state: WizardState;
   update: (p: Partial<WizardState>) => void;
   backgrounds: string[];
+  campaignId?: string;
+  showBackgroundPicker: boolean;
+  setShowBackgroundPicker: (v: boolean) => void;
 }) {
   const toggleSkill = (skill: string) => {
     if (state.skillProficiencies.includes(skill)) {
@@ -1029,6 +1140,11 @@ function StepBackground({
     } else if (state.skillProficiencies.length < 2) {
       update({ skillProficiencies: [...state.skillProficiencies, skill] });
     }
+  };
+
+  const handleBackgroundPickerSelect = (selection: { id: string; name: string; data: Record<string, unknown> }) => {
+    update({ background: selection.name });
+    setShowBackgroundPicker(false);
   };
 
   return (
@@ -1062,6 +1178,45 @@ function StepBackground({
           </PixelCard>
         ))}
       </div>
+
+      {/* Browse All Backgrounds button - only shown when campaignId is available */}
+      {campaignId && (
+        <div style={{ marginBottom: '1rem' }}>
+          <button
+            type="button"
+            onClick={() => setShowBackgroundPicker(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.5rem 0.85rem',
+              fontSize: '0.72rem',
+              fontFamily: 'var(--font-display)',
+              letterSpacing: '0.05em',
+              color: 'var(--color-primary)',
+              background: 'transparent',
+              border: '1px solid var(--color-primary)',
+              borderRadius: 4,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--color-primary)';
+              e.currentTarget.style.color = 'var(--color-bg)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = 'var(--color-primary)';
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            Browse All Backgrounds
+          </button>
+        </div>
+      )}
 
       {state.background && (
         <>
@@ -1125,6 +1280,16 @@ function StepBackground({
             })}
           </div>
         </>
+      )}
+
+      {/* Background Picker modal — uses campaign content browser */}
+      {campaignId && (
+        <BackgroundPicker
+          campaignId={campaignId}
+          isOpen={showBackgroundPicker}
+          onClose={() => setShowBackgroundPicker(false)}
+          onSelect={handleBackgroundPickerSelect}
+        />
       )}
     </div>
   );
