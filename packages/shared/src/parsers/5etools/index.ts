@@ -99,3 +99,19 @@ export { buildSpellClassMap } from './spell-source-parser.js';
 
 // Misc parsers
 export { parseAction, parseVariantRule, parseDisease, parseHazard, parseTrap } from './misc-parsers.js';
+
+// Language parser
+export { parseLanguage } from './language-parser.js';
+export type { NormalizedLanguage } from './language-parser.js';
+
+// Object parser
+export { parseObject } from './object-parser.js';
+export type { NormalizedObject } from './object-parser.js';
+
+// Bastion parser
+export { parseBastion } from './bastion-parser.js';
+export type { NormalizedBastion } from './bastion-parser.js';
+
+// Cult & Boon parser
+export { parseCult, parseBoon } from './cult-boon-parser.js';
+export type { NormalizedCultBoon } from './cult-boon-parser.js';

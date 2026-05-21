@@ -230,9 +230,11 @@ export type {
   CombatState,
   CombatDeathSaveState,
   CombatEngineModifiers,
+  // Campaign Settings (Phase D)
+  CampaignSettings,
 } from './types/index.js';
 
-export { WS_EVENTS } from './types/index.js';
+export { WS_EVENTS, defaultCampaignSettings } from './types/index.js';
 
 // ── Zod schemas ────────────────────────────────────────────────────────────
 export {
@@ -410,6 +412,9 @@ export {
   contentImportCompletedPayloadSchema,
   contentSourceRemovedPayloadSchema,
   contentOverrideUpdatedPayloadSchema,
+  combatAttackRollPayloadSchema,
+  combatDeathSaveRollPayloadSchema,
+  combatConcentrationSetPayloadSchema,
   // Content Library request/browse schemas
   contentTypeSchema,
   contentImportRequestSchema,
@@ -617,3 +622,7 @@ export { initialDeathSaveState, resolveDeathSave, damageAtZeroHp, needsDeathSave
 export type { DeathSaveState } from './rules/index.js';
 export { defaultModifiers, getModifiersFromConditions, resolveAdvantageState, concentrationDC, breaksConcentration, getEffectiveSpeed } from './rules/index.js';
 export type { CombatModifiers } from './rules/index.js';
+
+// Loot tables (Phase E)
+export { getLootTier, rollIndividualTreasure, rollHoardTreasure, formatCoins, totalGpValue } from './rules/index.js';
+export type { LootTier, LootResult } from './rules/index.js';

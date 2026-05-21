@@ -271,3 +271,8 @@ export type {
   DeathSaveState as CombatDeathSaveState,
   CombatModifiers as CombatEngineModifiers,
 } from './combat.js';
+
+// ── Campaign Settings (Phase D) ────────────────────────────────────────────
+
+export type { CampaignSettings } from './campaign-settings.js';
+export { defaultCampaignSettings } from './campaign-settings.js';

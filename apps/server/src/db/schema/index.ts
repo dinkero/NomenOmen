@@ -50,3 +50,6 @@ export { campaignShops } from './campaign-shops.js';
 // ── Content Library (5etools) ──────────────────────────────────────────────
 export { campaignContent } from './campaign-content.js';
 export { campaignContentSources } from './campaign-content-sources.js';
+
+// ── Encounter Builder (Phase E) ───────────────────────────────────────────
+export { encounters } from './encounters.js';

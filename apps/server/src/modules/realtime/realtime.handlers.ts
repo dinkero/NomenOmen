@@ -54,6 +54,9 @@ import {
   sessionEndPayloadSchema,
   longRestPayloadSchema,
   shortRestPayloadSchema,
+  combatAttackRollPayloadSchema,
+  combatDeathSaveRollPayloadSchema,
+  combatConcentrationSetPayloadSchema,
 } from '@nomenomen/shared';
 
 import type {
@@ -79,9 +82,21 @@ import type {
   WS_EVENTS,
   InitiativeEntryPayload,
   TokenHpEntry,
+  AttackResult,
+  DamageApplication,
+  DeathSaveState,
+  DeathSaveResult,
+  ConcentrationState,
 } from '@nomenomen/shared';
 
 import { WS_EVENTS as EV } from '@nomenomen/shared';
+import {
+  resolveDeathSave,
+  initialDeathSaveState,
+  getModifiersFromConditions,
+  resolveAdvantageState,
+  concentrationDC,
+} from '@nomenomen/shared';
 
 import type { NomenOmenIO, NomenOmenSocket } from './realtime.types.js';
 import { campaignRoom, mapRoom } from './realtime.types.js';
@@ -148,6 +163,12 @@ const mapCombatActive = new Map<string, boolean>();
  * Session-only (not persisted to DB).
  */
 const mapTokenHp = new Map<string, Record<string, TokenHpEntry>>();
+
+/** Module-scoped map: mapId → { characterId → DeathSaveState }. Session-only. */
+const mapDeathSaves = new Map<string, Record<string, DeathSaveState>>();
+
+/** Module-scoped map: mapId → { casterId → ConcentrationState }. Session-only. */
+const mapConcentration = new Map<string, Record<string, ConcentrationState>>();
 
 // ── DTO conversion helpers (mirrors maps.service.ts) ──────────────────────
 

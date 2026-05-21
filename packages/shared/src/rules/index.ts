@@ -102,3 +102,7 @@ export type { DeathSaveState } from './death-saves.js';
 // Conditions (Phase C)
 export { defaultModifiers, getModifiersFromConditions, resolveAdvantageState, concentrationDC, breaksConcentration, getEffectiveSpeed } from './conditions.js';
 export type { CombatModifiers } from './conditions.js';
+
+// Loot tables (Phase E)
+export { getLootTier, rollIndividualTreasure, rollHoardTreasure, formatCoins, totalGpValue } from './loot.js';
+export type { LootTier, LootResult } from './loot.js';

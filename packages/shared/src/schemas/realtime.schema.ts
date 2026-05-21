@@ -364,6 +364,32 @@ export const contentOverrideUpdatedPayloadSchema = z.object({
   name: z.string(),
 });
 
+// ── Combat engine schemas ──────────────────────────────────────────────────
+
+export const combatAttackRollPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  attackerId: z.string(),
+  targetId: z.string(),
+  attackBonus: z.number().int(),
+  damageExpression: z.string().min(1),
+  damageType: z.string().min(1),
+  advantageState: z.enum(['normal', 'advantage', 'disadvantage']),
+  isCritical: z.boolean().optional(),
+  weaponName: z.string().optional(),
+});
+
+export const combatDeathSaveRollPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  characterId: z.string(),
+});
+
+export const combatConcentrationSetPayloadSchema = z.object({
+  mapId: z.string().uuid(),
+  casterId: z.string(),
+  spellName: z.string().min(1),
+  spellId: z.string().optional(),
+});
+
 // ── Inferred types ─────────────────────────────────────────────────────────
 
 export type ChatMessagePayloadSchema = z.infer<typeof chatMessagePayloadSchema>;

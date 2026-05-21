@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { env } from '../../config/index.js';
 import type { NomenOmenIO } from './realtime.types.js';
 import { registerSocketHandlers } from './realtime.handlers.js';
+import { registerCombatHandlers } from './combat.handlers.js';
 
 let _io: NomenOmenIO | null = null;
 
@@ -114,6 +115,7 @@ export async function initRealtimeServer(app: FastifyInstance): Promise<NomenOme
     app.log.debug({ socketId: socket.id, userId: socket.data.userId }, 'Socket connected');
 
     registerSocketHandlers(io, socket);
+    registerCombatHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
       if (process.env.NODE_ENV !== 'production') {

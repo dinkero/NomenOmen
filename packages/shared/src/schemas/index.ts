@@ -261,6 +261,9 @@ export {
   contentImportCompletedPayloadSchema,
   contentSourceRemovedPayloadSchema,
   contentOverrideUpdatedPayloadSchema,
+  combatAttackRollPayloadSchema,
+  combatDeathSaveRollPayloadSchema,
+  combatConcentrationSetPayloadSchema,
 } from './realtime.schema.js';
 export type {
   ChatMessagePayloadSchema,
