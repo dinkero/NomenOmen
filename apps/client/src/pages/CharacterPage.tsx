@@ -101,6 +101,7 @@ export function CharacterPage() {
     items,
     attacks,
     proficiencies,
+    campaignId,
   } = characterQuery.data;
 
   const srdSpellMap: Record<string, SrdSpell> = {};
@@ -176,6 +177,7 @@ export function CharacterPage() {
         items={items}
         attacks={attacks}
         proficiencies={proficiencies}
+        campaignId={campaignId}
       />
     </div>
   );

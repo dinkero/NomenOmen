@@ -664,7 +664,7 @@ export function CampaignPage() {
                   <div style={{ textAlign: 'center', padding: '2rem' }}>
                     <div style={{ fontSize: '2rem', marginBottom: '0.75rem', opacity: 0.2 }}>⚔</div>
                     <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginBottom: '1rem' }}>No characters found. Forge your hero first.</p>
-                    <Link to="/characters/new" className="btn-fantasy" style={{ textDecoration: 'none' }}>Create Character</Link>
+                    <Link to={`/characters/new?campaignId=${campaign.id}`} className="btn-fantasy" style={{ textDecoration: 'none' }}>Create Character</Link>
                   </div>
                 ) : (
                   <>
@@ -681,6 +681,9 @@ export function CampaignPage() {
                           disabled={assignCharacterMutation.isPending}
                         />
                       ))}
+                    </div>
+                    <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+                      <Link to={`/characters/new?campaignId=${campaign.id}`} className="btn-fantasy" style={{ textDecoration: 'none', fontSize: '0.75rem', padding: '0.4rem 1rem' }}>+ Create Character</Link>
                     </div>
                   </>
                 )}

@@ -305,6 +305,8 @@ export interface CharacterFullDetailResponse {
   items: CharacterItem[];
   attacks: CharacterAttack[];
   proficiencies: CharacterProficiency[];
+  /** The campaign this character is assigned to (if any). */
+  campaignId?: string | null;
 }
 
 // ── CRUD DTOs ──────────────────────────────────────────────────────────────

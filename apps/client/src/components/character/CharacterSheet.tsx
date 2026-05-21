@@ -87,6 +87,7 @@ interface CharacterSheetProps {
   items?: CharacterItem[];
   attacks?: CharacterAttack[];
   proficiencies?: CharacterProficiency[];
+  campaignId?: string | null;
 }
 
 // ── Shared style helpers ──────────────────────────────────────────────────────
@@ -355,6 +356,7 @@ export function CharacterSheet({
   items = [],
   attacks = [],
   proficiencies = [],
+  campaignId,
 }: CharacterSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const [editing, setEditing] = useState(false);
@@ -954,6 +956,7 @@ export function CharacterSheet({
           classes={classes}
           abilityScores={abilityScores}
           onClose={() => setShowLevelUp(false)}
+          campaignId={campaignId ?? undefined}
         />
       )}
     </div>

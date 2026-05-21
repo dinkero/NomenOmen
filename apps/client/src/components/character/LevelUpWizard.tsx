@@ -515,7 +515,9 @@ export function LevelUpWizard({
   onClose,
   campaignId,
 }: LevelUpWizardProps) {
-  const newLevel = currentLevel + 1;
+  const [targetLevel, setTargetLevel] = useState(currentLevel + 1);
+  const newLevel = targetLevel;
+  const levelsToGain = targetLevel - currentLevel;
   const primaryClass = classes.find((c) => c.isPrimary) ?? classes[0];
 
   // ── Multiclass mode toggle ─────────────────────────────────────────────────
@@ -529,7 +531,7 @@ export function LevelUpWizard({
     levelMode === 'existing'
       ? (classes.find((c) => c.id === targetClassId) ?? primaryClass)
       : undefined;
-  const newClassLevel = ((targetClass?.level ?? currentLevel) + 1);
+  const newClassLevel = ((targetClass?.level ?? currentLevel) + levelsToGain);
 
   // For "new class" mode
   const [newClassName, setNewClassName] = useState('');
@@ -678,12 +680,16 @@ export function LevelUpWizard({
         return;
       }
 
-      // Standard level-up
-      const lvResult = await levelUpMutation.mutateAsync({
-        classId: targetClassId,
-        hpRoll: hpChoice === 'roll' ? hpRoll : undefined,
-        conScore,
-      });
+      // Standard level-up — apply each level sequentially
+      let totalHpGained = 0;
+      for (let i = 0; i < levelsToGain; i++) {
+        const lvResult = await levelUpMutation.mutateAsync({
+          classId: targetClassId,
+          hpRoll: i === levelsToGain - 1 && hpChoice === 'roll' ? hpRoll : undefined,
+          conScore,
+        });
+        totalHpGained += lvResult.hitPointsGained;
+      }
 
       // Add new features to the character
       for (const feat of newFeatures) {
@@ -755,7 +761,7 @@ export function LevelUpWizard({
         });
       }
 
-      setResult({ hpGained: lvResult.hitPointsGained });
+      setResult({ hpGained: totalHpGained });
       setDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -859,7 +865,7 @@ export function LevelUpWizard({
                 marginBottom: '0.5rem',
               }}
             >
-              Level {newLevel} Achieved!
+              Level {newLevel} Achieved!{levelsToGain > 1 && ` (${levelsToGain} levels gained)`}
             </h3>
             <p
               style={{
@@ -963,6 +969,56 @@ export function LevelUpWizard({
                       Requires ability score prerequisites
                     </div>
                   </button>
+                </div>
+              </section>
+            )}
+
+            {/* ── Target Level Selector ─────────────────────────────── */}
+            {levelMode === 'existing' && (
+              <section style={{ marginBottom: '1.5rem' }}>
+                <div style={sectionLabel}>Target Level</div>
+                <div style={{ ...card, display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                    Level {currentLevel} →
+                  </span>
+                  <select
+                    value={targetLevel}
+                    onChange={(e) => setTargetLevel(Number(e.target.value))}
+                    style={{ ...input, minWidth: 80 }}
+                  >
+                    {Array.from({ length: 20 - currentLevel }, (_, i) => currentLevel + 1 + i).map((lvl) => (
+                      <option key={lvl} value={lvl}>Level {lvl}</option>
+                    ))}
+                  </select>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                    ({levelsToGain} level{levelsToGain > 1 ? 's' : ''})
+                  </span>
+                </div>
+              </section>
+            )}
+
+            {/* ── Level Progression Preview ────────────────────────────── */}
+            {levelMode === 'existing' && levelsToGain > 1 && (
+              <section style={{ marginBottom: '1.5rem' }}>
+                <div style={sectionLabel}>Level Progression Preview</div>
+                <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  {Array.from({ length: levelsToGain }, (_, i) => {
+                    const lvl = currentLevel + 1 + i;
+                    const isAsi = asiLevels.includes(lvl);
+                    const isSub = lvl === subclassLevel && !targetClass?.subclassName;
+                    return (
+                      <div key={lvl} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.3rem 0', borderBottom: i < levelsToGain - 1 ? '1px solid var(--color-border)' : 'none' }}>
+                        <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.8rem', fontWeight: 700, minWidth: 60, color: 'var(--color-primary-hover)' }}>
+                          Lvl {lvl}
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', flex: 1 }}>
+                          +HP ({Math.ceil(hitDie / 2) + 1} avg)
+                          {isAsi ? ' · ASI / Feat' : ''}
+                          {isSub ? ' · Subclass' : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}

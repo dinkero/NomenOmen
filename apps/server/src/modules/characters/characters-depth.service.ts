@@ -348,6 +348,7 @@ export async function getFullCharacter(
     items,
     attacks,
     proficiencies,
+    campaignPlayerRow,
   ] = await Promise.all([
     db.query.characterAbilityScores.findFirst({
       where: eq(characterAbilityScores.characterId, characterId),
@@ -367,6 +368,10 @@ export async function getFullCharacter(
       .select()
       .from(characterProficiencies)
       .where(eq(characterProficiencies.characterId, characterId)),
+    db.select({ campaignId: campaignPlayers.campaignId })
+      .from(campaignPlayers)
+      .where(eq(campaignPlayers.characterId, characterId))
+      .limit(1),
   ]);
 
   if (!scores) throw new Error('Character ability scores not found');
@@ -389,6 +394,7 @@ export async function getFullCharacter(
     items,
     attacks: attacks.map(toAttackDto),
     proficiencies: proficiencies.map(toProficiencyDto),
+    campaignId: campaignPlayerRow[0]?.campaignId ?? null,
   };
 }
 
