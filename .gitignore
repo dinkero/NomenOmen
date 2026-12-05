@@ -46,3 +46,5 @@ text.txt
 
 5etools-v2.28.0
 
+# Personal files and external project artifacts
+/personal/
